@@ -51,27 +51,28 @@ const SubtitleOverlay: React.FC<{
   return (
     <div style={{
       position: 'absolute',
-      bottom: isLandscape ? '3.5%' : '3.5%',
-      left: '8%',
-      right: '8%',
+      bottom: isLandscape ? '5%' : '9%',
+      left: '7%',
+      right: '7%',
       display: 'flex',
       justifyContent: 'center',
       flexWrap: 'wrap',
       alignItems: 'center',
-      gap: minimal ? '3px' : '4px',
-      zIndex: 30,
+      gap: minimal ? '4px' : '6px',
+      zIndex: 35,
       pointerEvents: 'none',
-      padding: ticker ? '6px 10px' : documentary ? '5px 9px' : '5px 9px',
-      borderLeft: ticker || documentary ? `2px solid ${themeColor}` : 'none',
+      padding: ticker ? '6px 12px' : '6px 12px',
+      borderLeft: ticker || documentary ? `3px solid ${themeColor}` : 'none',
       background: ticker
-        ? 'rgba(3,7,13,0.88)'
+        ? 'rgba(3,7,13,0.92)'
         : documentary
-          ? 'linear-gradient(90deg,rgba(3,7,13,0.72),transparent)'
-          : 'transparent',
-      maxWidth: isLandscape ? '76%' : '84%',
-      maxHeight: '6%',
+          ? 'linear-gradient(90deg,rgba(3,7,13,0.85),rgba(3,7,13,0.4))'
+          : 'rgba(3,7,13,0.72)',
+      borderRadius: 6,
+      maxWidth: isLandscape ? '76%' : '86%',
       overflow: 'hidden',
-      margin: isLandscape && !ticker && !documentary ? '0 auto' : undefined,
+      margin: '0 auto',
+      backdropFilter: 'blur(8px)',
     }}>
       {visibleWords.map((item, index) => {
         const current = index === 0;

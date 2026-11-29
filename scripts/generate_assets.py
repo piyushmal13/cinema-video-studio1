@@ -43,6 +43,7 @@ if __package__:
     from .visual_quality import audit_visual_plan
     from .kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from .reference_analyzer import prepare_reference_images, reference_prompt_context
+    from .stock_video_engine import fetch_best_real_video, resolve_concrete_subject
 else:
     from prompt_intent import compose_story_prompt, parse_prompt_intent, validate_storyboard
     from viral_engineer import (
@@ -69,6 +70,7 @@ else:
     from visual_quality import audit_visual_plan
     from kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from reference_analyzer import prepare_reference_images, reference_prompt_context
+    from stock_video_engine import fetch_best_real_video, resolve_concrete_subject
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 RAW_PROMPT = os.environ.get("PROMPT", "Create a cinematic short film on how AI is transforming global finance").strip()
@@ -267,11 +269,11 @@ def build_fallback_storyboard(
             ]
         specs = [
             ("cinema_hero", "THE QUESTION", "What does it actually do", "real hardware lab environment", "dolly_push", "boom"),
-            ("editorial_montage", "THE COMPONENTS", "Look inside the system", "macro circuit board hands assembly", "pan_left", "whoosh"),
+            ("editorial_montage", "THE COMPONENTS", "Look inside the system", "macro circuit board components inspection", "pan_left", "whoosh"),
             ("process_diagram", "THE MECHANISM", "Follow the information flow", "technical process schematic sequence", "zoom_in", "pulse"),
             ("data_viz", "THE EVIDENCE", "Measure what can be measured", "software interface actual metrics display", "pan_right", "whoosh"),
             ("split_compare", "THE LIMITS", "Understand the tradeoffs", "technology use case comparison scene", "zoom_out", "pulse"),
-            ("cinema_outro", "THE IMPACT", "Why this changes the workflow", "human using technology environment", "dolly_push", "boom"),
+            ("cinema_outro", "THE IMPACT", "Why this changes the workflow", "datacenter server infrastructure monitoring room", "dolly_push", "boom"),
         ]
     else:
         if is_hinglish:
@@ -312,7 +314,7 @@ def build_fallback_storyboard(
             ("process_diagram", "THE MECHANISM", "Make the process visible", "topic process demonstration sequence", "zoom_in", "pulse"),
             ("data_viz", "THE CONTEXT", "Add useful supporting context", "relevant real world information display", "pan_right", "whoosh"),
             ("split_compare", "THE COUNTERPOINT", "Show what changes the view", "contrasting real world situation", "zoom_out", "pulse"),
-            ("cinema_outro", "THE TAKEAWAY", "Finish on the practical meaning", "subject relevant human environment", "dolly_push", "boom"),
+            ("cinema_outro", "THE TAKEAWAY", "Finish on the practical meaning", "authentic subject architectural environment", "dolly_push", "boom"),
         ]
 
     narration_parts = list(blocks)
@@ -341,7 +343,7 @@ def build_fallback_storyboard(
             "visualQuery": visual_query,
             "cameraMotion": motion,
             "sfxCue": cue,
-            "mediaMode": "video" if index in {0, len(specs) - 1} else "image",
+            "mediaMode": "graphic" if scene_type in {"candlestick_chart", "kinetic_type"} else "video",
         })
     return {
         "title": f"{topic.title()} | Studio Production",
@@ -617,6 +619,17 @@ def try_generate_ai_video_clip(
                     return True
     except Exception as error:
         print(f"Optional ComfyUI video route unavailable for scene {idx}: {error}")
+
+    # If high-definition stock video API key (Pexels / Pixabay) is provided, use it first
+    if os.environ.get("PEXELS_API_KEY") or os.environ.get("PIXABAY_API_KEY"):
+        try:
+            if fetch_best_real_video(prompt, out_mp4, orientation):
+                if _is_valid_mp4(out_mp4):
+                    cache.store(prompt, orientation, out_mp4, "video", variation=JOB_ID)
+                    print(f"Generated scene {idx} real cinematography video clip via stock video engine.")
+                    return True
+        except Exception as error:
+            print(f"Stock video engine route for scene {idx}: {error}")
 
     deadline = time.monotonic() + max(15, int(os.environ.get("CINEMA_VIDEO_CLIP_TIMEOUT", "45")))
     width, height = (832, 480) if orientation == "landscape" else (480, 832)
@@ -944,6 +957,10 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
     if os.environ.get("CINEMA_OFFLINE") == "1":
         return "", "none"
     clip_path = os.path.join("public", "media", f"scene_{idx}_stock.mp4")
+    # If API keys are supplied for professional stock video, check them first
+    if os.environ.get("PEXELS_API_KEY") or os.environ.get("PIXABAY_API_KEY"):
+        if fetch_best_real_video(query, clip_path, orientation):
+            return f"media/scene_{idx}_stock.mp4", "video"
     if try_archive_org_video(query, idx, orientation, clip_path):
         return f"media/scene_{idx}_stock.mp4", "video"
     if try_wikimedia_video(query, idx, orientation, clip_path):
@@ -986,11 +1003,14 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
     try:
         width, height = (1280, 720) if orientation == "landscape" else (768, 1344)
         subjects = ", ".join(_visual_subject_terms(query))
+        concrete_target = resolve_concrete_subject(query)
         locked_prompt = (
             f"Photorealistic documentary cinematography of exactly {subjects}; "
             f"the visible subject must directly match {subjects}. {query}. "
+            f"Physical environment: {concrete_target}. "
             "Natural photographic detail, physically plausible light, real camera optics, "
-            "use a scene-specific natural grade appropriate to the subject. NEGATIVE: NO anime, NO cartoon, "
+            "use a scene-specific natural grade appropriate to the subject, unoccupied physical scene. "
+            "NEGATIVE: NO anime, NO cartoon, "
             "NO illustration, NO random portrait, NO text, NO watermark, NO logo, "
             "NO collage, NO clip-art, NO unrelated subject."
         )

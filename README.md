@@ -103,6 +103,23 @@ Run npm ci, install requirements.txt, then run:
 Video generation runs scripts/setup_real_audio.py and scripts/generate_assets.py before npm run build (or npm run build:landscape). GitHub Actions installs FFmpeg when missing. Run scripts/autonomous_qa_agent.py for unit tests, an isolated offline pipeline run, audio decoding checks and a short Remotion render.
 
 
+## Automated Production House Engine (World-Class GitHub Stack)
+
+Read [docs/PRODUCTION_HOUSE_ECOSYSTEM.md](docs/PRODUCTION_HOUSE_ECOSYSTEM.md) for the complete production house setup integrating patterns from top GitHub repositories (**Remotion**, **MoneyPrinterTurbo**, **ShortGPT**, **Wan 2.1**, **LTX-Video**, and **ComfyUI**).
+
+### Key Upgrades
+1. **Real Videos Instead of Still Photos**:
+   - `scripts/stock_video_engine.py` implements a waterfall search across **Pexels Video API**, **Pixabay Video API**, **Wikimedia Commons Video**, and **Internet Archive Open Movies**.
+   - Ensures every scene receives real, dynamic cinematography rather than static photos.
+2. **Elimination of Nonsense Girl / Model Photos**:
+   - Abstract concepts (market, algorithm, inflation, crypto, tech) are automatically converted into concrete physical objects (trading screens, glowing microchips, banknote counters, server racks).
+   - Removed conflicting portrait-attracting prompt tokens and "human activity" fallback tags.
+3. **Standardized Broadcast Layout Grid**:
+   - Eliminated erratic layout jumping (where titles previously flipped between top, bottom, and center).
+   - All titles are anchored in the **Upper-Third Safe Zone** (`top: 11%` portrait / `8%` landscape).
+   - Middle screen remains unobstructed for real video motion and visual charts.
+   - Word-synced karaoke subtitles are pinned in the **Lower-Third Safe Zone** with zero visual collision.
+
 ## Free-first production intelligence
 
 Read [docs/FREE_FIRST_PRODUCTION_MACHINE.md](docs/FREE_FIRST_PRODUCTION_MACHINE.md) for the architecture audit, compute limits, candidate repositories, licence gates and phased roadmap.

@@ -195,10 +195,12 @@ NON-NEGOTIABLE CREATIVE RULES
 - Do not add a brand, logo, watermark, CTA or promotion unless the user named or selected it.
 
 SCENE VARIETY
-Use different shot families across the film: location establishing shots, close-up details,
-human activity, real process footage, macro photography, archive/documentary footage,
-screen captures, maps, meaningful diagrams, data graphics, kinetic typography and
-generated motion. Choose only what fits the scene; do not force every category into one film.
+Use different concrete shot families across the film: location establishing architecture, close-up macro details,
+real process and equipment footage, technical apparatus, archive/documentary historical footage,
+data interfaces, meaningful diagrams, dynamic motion graphics, and generated motion.
+Always ground every visualQuery in concrete, physical objects, settings or environments.
+Never use ungrounded abstract nouns (like 'future', 'growth', 'intelligence') or random human portraits
+as visual queries unless the script specifically profiles a real historical individual.
 Consecutive scenes must not share the same composition or visual query. Give this production a distinct visual identity from other jobs: vary the opening grammar, shot rhythm, transition language, type scale, negative space and sound accents to fit the selected editing style. Do not reuse one fixed template across all videos.
 """.strip()
     context = ""
@@ -255,13 +257,13 @@ def choose_video_scene_indexes(
 def diversify_scenes(scenes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Repair repeated visual queries within one storyboard without altering narration."""
     angle_variants = [
-        "wide establishing documentary shot",
-        "macro close-up detail shot",
-        "overhead tracking camera shot",
-        "handheld human activity shot",
-        "low angle cinematic motion shot",
-        "aerial environment footage shot",
-        "editorial archive detail shot",
+        "wide establishing documentary architecture shot",
+        "macro physical detail cinematic shot",
+        "overhead geometric tracking camera shot",
+        "high speed physical motion tracking shot",
+        "low angle cinematic scale motion shot",
+        "aerial panoramic environment footage shot",
+        "cinematic laboratory instrument detail shot",
     ]
     seen_queries: set[str] = set()
     for index, scene in enumerate(scenes):
