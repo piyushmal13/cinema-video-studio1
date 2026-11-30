@@ -214,14 +214,14 @@ export default {
       return new Response("Context cleared");
     }
 
-    if (/^\\/status(?:@\\w+)?$/i.test(text)) {
+    if (/^\/status(?:@\w+)?$/i.test(text)) {
       if (!env.PROMPT_CONTEXT_KV) {
         await sendMessage(env, chatId, "Job tracking is not configured yet. The owner must bind PROMPT_CONTEXT_KV in Cloudflare.");
       } else {
         const activeId = await env.PROMPT_CONTEXT_KV.get(`active-job:${chatId}`);
         const job = activeId ? await readJob(env, activeId) : null;
         await sendMessage(env, chatId, job
-          ? `Job ${job.request_id}\\nStage: ${job.stage}\\nStatus: ${job.message || "Queued"}\\nUpdated: ${job.updated_at}`
+          ? `Job ${job.request_id}\nStage: ${job.stage}\nStatus: ${job.message || "Queued"}\nUpdated: ${job.updated_at}`
           : "No recent production job was found for this chat.");
       }
       return new Response("Status handled");
