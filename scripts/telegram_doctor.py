@@ -75,7 +75,11 @@ def main() -> int:
     worker_url = os.environ.get("CINEMA_WORKER_URL", "").strip().rstrip("/")
     if worker_url:
         try:
-            with urlopen(f"{worker_url}/healthz", timeout=20) as response:
+            health_request = Request(
+                f"{worker_url}/healthz",
+                headers={"User-Agent": "cinema-telegram-doctor/1.0"},
+            )
+            with urlopen(health_request, timeout=20) as response:
                 report["worker_health_http_status"] = response.status
                 report["worker_health"] = json.load(response)
         except HTTPError as error:

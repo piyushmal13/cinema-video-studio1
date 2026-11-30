@@ -60,7 +60,12 @@ def main() -> int:
     request = urllib.request.Request(
         base + "/internal/progress",
         data=payload,
-        headers={"Authorization": "Bearer " + secret, "Content-Type": "application/json"},
+        headers={
+            "Authorization": "Bearer " + secret,
+            "Content-Type": "application/json",
+            # Cloudflare rejects the default Python-urllib user agent with 403.
+            "User-Agent": "cinema-telegram-progress/1.0",
+        },
         method="POST",
     )
     delivered = False
