@@ -105,6 +105,8 @@ Video generation runs scripts/setup_real_audio.py and scripts/generate_assets.py
 
 ## Automated Production House Engine (World-Class GitHub Stack)
 
+Read [docs/FULL_FILM_PRODUCTION_STANDARD.md](docs/FULL_FILM_PRODUCTION_STANDARD.md) for the product promise, full-length film workflow, Telegram job lifecycle, editing/animation standard, technical and editorial QA, bounded repair loop, deliverables and end-to-end definition of done.
+
 Read [docs/PRODUCTION_HOUSE_ECOSYSTEM.md](docs/PRODUCTION_HOUSE_ECOSYSTEM.md) for the complete production house setup integrating patterns from top GitHub repositories (**Remotion**, **MoneyPrinterTurbo**, **ShortGPT**, **Wan 2.1**, **LTX-Video**, and **ComfyUI**).
 
 ### Key Upgrades
