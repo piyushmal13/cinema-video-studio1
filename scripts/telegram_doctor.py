@@ -5,21 +5,37 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
-def telegram_api(token: str, method: str) -> dict:
+def telegram_api(token: str, method: str, attempts: int = 3) -> dict:
     request = Request(
         f"https://api.telegram.org/bot{token}/{method}",
         headers={"User-Agent": "cinema-telegram-doctor/1.0"},
     )
-    with urlopen(request, timeout=20) as response:
-        payload = json.load(response)
-    if not payload.get("ok"):
-        raise RuntimeError(f"Telegram {method} failed: {payload.get('description', 'unknown error')}")
-    return payload["result"]
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            with urlopen(request, timeout=20) as response:
+                payload = json.load(response)
+            if not payload.get("ok"):
+                raise RuntimeError(
+                    f"Telegram {method} failed: {payload.get('description', 'unknown error')}"
+                )
+            return payload["result"]
+        except HTTPError as error:
+            if error.code < 500 and error.code != 429:
+                raise
+            last_error = error
+        except (URLError, TimeoutError, OSError) as error:
+            last_error = error
+        if attempt < attempts:
+            time.sleep(2 * attempt)
+    assert last_error is not None
+    raise last_error
 
 
 def origin_of(url: str) -> str:
