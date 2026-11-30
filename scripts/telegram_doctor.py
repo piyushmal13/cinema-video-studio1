@@ -80,8 +80,16 @@ def main() -> int:
                 headers={"User-Agent": "cinema-telegram-doctor/1.0"},
             )
             with urlopen(health_request, timeout=20) as response:
-                report["worker_health_http_status"] = response.status
-                report["worker_health"] = json.load(response)
+                status = response.status
+                raw_body = response.read().decode("utf-8", errors="replace")
+            report["worker_health_http_status"] = status
+            try:
+                report["worker_health"] = json.loads(raw_body)
+            except ValueError:
+                report["worker_health"] = {
+                    "error": "non-JSON health response",
+                    "body": raw_body[:200],
+                }
         except HTTPError as error:
             report["worker_health_http_status"] = error.code
             try:
