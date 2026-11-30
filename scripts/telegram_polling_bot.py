@@ -18,7 +18,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import os
 import re
@@ -42,11 +41,13 @@ class TelegramPollingBot:
         allowed_chat_id: Optional[str] = None,
         mode: str = "dispatch",
         github_repo: str = "piyushmal13/cinema-video-studio1",
+        allow_webhook_removal: bool = False,
     ):
         self.token = token.strip()
         self.allowed_chat_id = str(allowed_chat_id).strip() if allowed_chat_id else None
         self.mode = mode
         self.github_repo = github_repo
+        self.allow_webhook_removal = allow_webhook_removal
         self.api_url = f"https://api.telegram.org/bot{self.token}"
         self.running = True
         self.offset = None
@@ -71,7 +72,11 @@ class TelegramPollingBot:
                 data = res.json().get("result", {})
                 current_url = data.get("url", "")
                 if current_url:
-                    print(f"[TelegramBot] Active webhook found ({current_url}). Clearing to allow polling...")
+                    print(f"[TelegramBot] Active webhook found ({current_url}).")
+                    if not self.allow_webhook_removal:
+                        print("[TelegramBot] Refusing to disable the active webhook. Keep webhook ingress or explicitly opt in to migration.")
+                        return False
+                    print("[TelegramBot] Explicit migration flag enabled; clearing webhook for polling...")
                     del_res = requests.post(f"{self.api_url}/deleteWebhook", timeout=12)
                     if del_res.status_code == 200 and del_res.json().get("ok"):
                         print("[TelegramBot] Webhook successfully cleared.")
@@ -211,7 +216,10 @@ class TelegramPollingBot:
                 if res.status_code == 200:
                     updates = res.json().get("result", [])
                     for update in updates:
-                        self.offset = update["update_id"] + 1
+                        update_id = int(update.get("update_id", -1))
+                        self.offset = max(self.offset or 0, update_id + 1)
+                        if update_id < 0:
+                            continue
                         message = update.get("message")
                         if message and not message.get("from", {}).get("is_bot"):
                             self.handle_message(message)
@@ -236,6 +244,7 @@ def main():
     parser.add_argument("--chat-id", default=os.environ.get("ALLOWED_CHAT_ID", ""), help="Allowed Chat ID")
     parser.add_argument("--mode", default="dispatch", choices=["dispatch", "local"], help="Execution mode")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPO", "piyushmal13/cinema-video-studio1"), help="GitHub Repo")
+    parser.add_argument("--allow-webhook-removal", action="store_true", help="Explicitly remove an active webhook before polling; this disables the Cloudflare webhook route.")
     args = parser.parse_args()
 
     token = args.token.strip()
@@ -248,6 +257,7 @@ def main():
         allowed_chat_id=args.chat_id or None,
         mode=args.mode,
         github_repo=args.repo,
+        allow_webhook_removal=args.allow_webhook_removal,
     )
 
     def signal_handler(sig, frame):
