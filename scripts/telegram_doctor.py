@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Read-only Telegram and Worker diagnostics. Never prints the bot token."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+
+def telegram_api(token: str, method: str) -> dict:
+    request = Request(
+        f"https://api.telegram.org/bot{token}/{method}",
+        headers={"User-Agent": "cinema-telegram-doctor/1.0"},
+    )
+    with urlopen(request, timeout=20) as response:
+        payload = json.load(response)
+    if not payload.get("ok"):
+        raise RuntimeError(f"Telegram {method} failed: {payload.get('description', 'unknown error')}")
+    return payload["result"]
+
+
+def origin_of(url: str) -> str:
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
+
+
+def main() -> int:
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        print("TELEGRAM_BOT_TOKEN is not set.", file=sys.stderr)
+        return 2
+
+    try:
+        me = telegram_api(token, "getMe")
+        webhook = telegram_api(token, "getWebhookInfo")
+    except (HTTPError, URLError, RuntimeError, ValueError) as error:
+        print(f"Telegram API check failed: {error}", file=sys.stderr)
+        return 1
+
+    webhook_url = str(webhook.get("url") or "")
+    report = {
+        "bot_username": me.get("username"),
+        "bot_id": me.get("id"),
+        "webhook_configured": bool(webhook_url),
+        "webhook_origin": origin_of(webhook_url),
+        "webhook_path_present": bool(urlsplit(webhook_url).path.strip("/")),
+        "pending_update_count": webhook.get("pending_update_count", 0),
+        "last_error_date": webhook.get("last_error_date"),
+        "last_error_message": webhook.get("last_error_message"),
+        "max_connections": webhook.get("max_connections"),
+        "allowed_updates": webhook.get("allowed_updates"),
+    }
+
+    worker_url = os.environ.get("CINEMA_WORKER_URL", "").strip().rstrip("/")
+    if worker_url:
+        try:
+            with urlopen(f"{worker_url}/healthz", timeout=20) as response:
+                report["worker_health_http_status"] = response.status
+                report["worker_health"] = json.load(response)
+        except HTTPError as error:
+            report["worker_health_http_status"] = error.code
+            try:
+                report["worker_health"] = json.load(error)
+            except (ValueError, OSError):
+                report["worker_health"] = {"error": "non-JSON health response"}
+        except (URLError, ValueError) as error:
+            report["worker_health_http_status"] = None
+            report["worker_health"] = {"error": str(error)}
+    else:
+        report["worker_health"] = "skipped: CINEMA_WORKER_URL is not configured"
+
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
