@@ -183,7 +183,7 @@ class TelegramPollingBot:
             return
 
         format_type = "landscape" if re.search(r"^/movie\b|--landscape|--movie|\b(?:landscape|16:9|widescreen)\b", text, re.I) else "vertical"
-        clean_prompt = re.sub(r"^/(?:video|movie|cinema|reel)\s*", "", text, flags=re.I).strip()
+        clean_prompt = re.sub(r"^/(?:video|movie|cinema|reel)(?:@\w+)?\s*", "", text, flags=re.I).strip()
         if not clean_prompt:
             clean_prompt = text
 
