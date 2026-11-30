@@ -87,6 +87,10 @@ jobs:
         run: echo "CINEMA_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Telegram progress - creative direction
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
         run: python scripts/telegram_status.py --stage planning --message "Creative director is building the story, scene plan and production brief."
 
       - name: Direct Film, Fetch AI Cinema Visuals, Synthesize Voice & Score
@@ -107,6 +111,10 @@ jobs:
 
       - name: Telegram progress - visual assets and narration
         if: success()
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
         run: python scripts/telegram_status.py --stage assets --message "Scene visuals and narration assets are ready; assembling the film."
 
       - name: Render Cinema Master MP4
@@ -121,6 +129,10 @@ jobs:
 
       - name: Telegram progress - film assembly
         if: success()
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
         run: python scripts/telegram_status.py --stage assembly --message "The master video has been rendered. Running technical and visual quality checks."
 
       - name: Enforce MP4 and text-overlap quality gate
@@ -128,6 +140,10 @@ jobs:
 
       - name: Telegram progress - quality control
         if: success()
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
         run: python scripts/telegram_status.py --stage quality --message "Quality checks passed. Preparing cover art and publishing package."
 
       - name: Generate cover and social publishing package
@@ -135,6 +151,10 @@ jobs:
 
       - name: Telegram progress - post-production
         if: success()
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
         run: python scripts/telegram_status.py --stage delivery --message "Publishing caption and cover are ready. Sending the finished film to Telegram."
 
       - name: Record measured production telemetry
@@ -168,7 +188,20 @@ jobs:
 
       - name: Telegram progress - completed
         if: success()
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
         run: python scripts/telegram_status.py --stage completed --message "Production completed and the delivery step finished."
+
+      - name: Telegram progress - failed
+        if: failure()
+        continue-on-error: true
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+        run: python scripts/telegram_status.py --stage failed --message "A production stage failed. The failure notification includes the GitHub Actions run link."
 
       - name: Notify Telegram when generation fails
         if: failure()
