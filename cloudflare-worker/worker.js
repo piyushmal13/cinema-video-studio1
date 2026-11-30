@@ -128,13 +128,24 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET") {
       if (url.pathname === "/healthz") {
-        return Response.json({ status: "ok", service: "telegram-video-bridge", trigger: "telegram-webhook" });
+        const configured = Boolean(env.TELEGRAM_BOT_TOKEN && env.GITHUB_REPO && env.GITHUB_PAT);
+        return Response.json({
+          status: configured ? "ready" : "degraded",
+          service: "telegram-video-bridge",
+          ingress: "cloudflare-worker",
+          github_dispatch_configured: Boolean(env.GITHUB_REPO && env.GITHUB_PAT),
+          telegram_configured: Boolean(env.TELEGRAM_BOT_TOKEN),
+          job_store_configured: Boolean(env.PROMPT_CONTEXT_KV),
+          progress_callback_configured: Boolean(env.PIPELINE_CALLBACK_SECRET),
+          note: "Ingress configuration only; this does not prove a successful render or Telegram delivery."
+        }, { status: configured ? 200 : 503 });
       }
       return new Response("Cinema Telegram Bridge Online. POST / for Telegram updates; GET /healthz for health.");
     }
     if (request.method !== "POST") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
     }
+    if (url.pathname === "/internal/progress") return handleProgress(request, env);
 
     if (env.TELEGRAM_WEBHOOK_SECRET) {
       const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
@@ -307,6 +318,21 @@ export default {
         `The render could not be queued (GitHub returned ${response.status}). Please try again later.`
       );
       return new Response("GitHub dispatch failed", { status: 502 });
+    }
+
+    if (env.PROMPT_CONTEXT_KV) {
+      const job = {
+        request_id: requestId,
+        chat_id: chatId,
+        stage: "queued",
+        message: "Accepted by GitHub; waiting for the production runner.",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        format,
+        prompt: prompt.slice(0, 1000)
+      };
+      await writeJob(env, job);
+      await env.PROMPT_CONTEXT_KV.put(`active-job:${chatId}`, requestId, { expirationTtl: 7 * 24 * 60 * 60 });
     }
 
     if (telegramUpdateId !== null && env.PROMPT_CONTEXT_KV) {
