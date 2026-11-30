@@ -1,4 +1,6 @@
-name = "cinema-telegram-bridge"
+# Must match the live Worker name. A workers.dev hostname is
+# <worker-name>.<account-subdomain>.workers.dev.
+name = "ifxreelsm"
 main = "worker.js"
 compatibility_date = "2026-11-28"
 

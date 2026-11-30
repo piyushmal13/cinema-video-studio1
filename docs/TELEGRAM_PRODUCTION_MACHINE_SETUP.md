@@ -32,17 +32,30 @@ npx wrangler deploy --config cloudflare-worker/wrangler.toml
 ## Automated deployment from GitHub Actions
 
 The `Deploy Telegram Worker` workflow (manual dispatch only) deploys the Worker,
-creates or reuses the `PROMPT_CONTEXT_KV` namespace, binds it, and installs the
-progress callback secret. Existing Worker secrets and variables are preserved
-with `wrangler deploy --keep-vars`.
+creates or reuses the `PROMPT_CONTEXT_KV` namespace, binds it, installs the
+progress callback and webhook secrets, sets the production `GITHUB_REPO` and
+`ALLOWED_CHAT_ID`, registers the Telegram webhook, and verifies both `/healthz`
+and `getWebhookInfo`. Existing Worker secrets and variables are preserved with
+`wrangler deploy --keep-vars`.
+
+The Worker name in `cloudflare-worker/wrangler.toml` must match the live
+`workers.dev` hostname. This repository uses `ifxreelsm`, so the deployment URL
+is `https://ifxreelsm.<account-subdomain>.workers.dev`.
 
 Add these repository secrets before running it:
 - `CLOUDFLARE_API_TOKEN` with **Workers Scripts:Edit** and **Workers KV Storage:Edit**
 - `CLOUDFLARE_ACCOUNT_ID`
 - `PIPELINE_CALLBACK_SECRET` (generate once; the workflow installs the same value in the Worker and the render workflow uses it)
+- `TELEGRAM_BOT_TOKEN` (the bot that owns the webhook)
+- `TELEGRAM_CHAT_ID` (the authorized chat; the workflow also sets the Worker allowlist to this value)
+- `TELEGRAM_WEBHOOK_SECRET` (random value; the workflow installs it in the Worker and passes it to `setWebhook`)
 
-Then run **Actions → Deploy Telegram Worker → Run workflow**. The final step
-checks that `/healthz` returns `status: ready`.
+Then run **Actions → Deploy Telegram Worker → Run workflow**. The final steps
+check that `/healthz` returns `status: ready`, that the webhook points at
+`CINEMA_WORKER_URL`, and that a synthetic `/id` update from `TELEGRAM_CHAT_ID`
+passes the webhook secret and allowlist. That synthetic probe sends one `/id`
+reply to the authorized chat so the operator can see the end-to-end ingress
+working.
 
 ## Required GitHub settings
 
@@ -54,7 +67,23 @@ Repository Actions secret:
 
 The progress secret is scoped only to progress-reporting steps, not the full render job. Do not reuse the Telegram bot token or GitHub PAT as the callback secret.
 
-The repository also needs the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` secrets for final delivery. For group delivery, the dispatch payload's chat ID is used and the Worker allowlist must match that group.
+The repository also needs the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` secrets for final delivery. For group delivery, the dispatch payload's chat ID is used and the Worker allowlist must match that group. The deployment workflow sets `ALLOWED_CHAT_ID` from `TELEGRAM_CHAT_ID`, so keep that secret pointed at the chat that should be allowed to create videos.
+
+## Troubleshooting "Unauthorized chat"
+
+If the live Worker answers a Telegram message with `Unauthorized chat` (or the
+chat stays silent while `getWebhookInfo` shows no error), the deployed Worker is
+an older build with a stale allowlist. Repository code cannot change a deployed
+Worker by itself. Run **Actions → Deploy Telegram Worker → Run workflow** and
+confirm the health response contains:
+
+```json
+{
+  "status": "ready",
+  "allowed_chat_configured": true,
+  "job_store_configured": true
+}
+```
 
 ## Bot commands
 
@@ -66,7 +95,7 @@ The repository also needs the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_I
 
 ## Health and acceptance
 
-- `GET /healthz` reports whether Telegram and GitHub dispatch configuration is present, whether KV is bound, and whether progress callbacks are configured. It explicitly does not claim a render is healthy.
+- `GET /healthz` reports whether Telegram and GitHub dispatch configuration is present, whether the chat allowlist is configured, whether KV is bound, and whether progress callbacks are configured. It explicitly does not claim a render is healthy.
 - A real acceptance test must send a new brief from the intended Telegram chat, confirm the matching `repository_dispatch` run, observe progress messages, inspect the MP4 and quality report, and confirm delivery to that same chat.
 - A green GitHub test run is not an end-to-end production canary.
 
