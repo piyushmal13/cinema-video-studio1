@@ -1,0 +1,60 @@
+# Telegram production machine: operator setup
+
+This runbook configures the existing Cloudflare Worker + GitHub Actions pipeline. Repository commits do not deploy the Worker or change the Telegram webhook.
+
+## Required Cloudflare settings
+
+Keep the existing Telegram webhook as the only update ingress. Do not run the polling bot against the same bot token while this webhook is active.
+
+Worker secrets:
+- `TELEGRAM_BOT_TOKEN`
+- `GITHUB_PAT` (minimum repository permission needed to create repository dispatch events)
+- `TELEGRAM_WEBHOOK_SECRET` (same value used in Telegram setWebhook)
+- `PIPELINE_CALLBACK_SECRET` (a separate random secret shared only with the GitHub progress steps)
+
+Worker variables:
+- `GITHUB_REPO=piyushmal13/cinema-video-studio1`
+- `ALLOWED_CHAT_ID` (the exact authorized private/group chat ID)
+
+Bind a KV namespace as `PROMPT_CONTEXT_KV`. This stores prompt context, webhook update deduplication, and the latest job state for seven days. Without KV, requests can still dispatch but `/status` and durable deduplication are unavailable.
+
+Example commands (run from the repository root after creating the namespace):
+```bash
+npx wrangler kv namespace create PROMPT_CONTEXT_KV
+# Put the returned namespace id in cloudflare-worker/wrangler.toml.
+npx wrangler secret put TELEGRAM_BOT_TOKEN --config cloudflare-worker/wrangler.toml
+npx wrangler secret put GITHUB_PAT --config cloudflare-worker/wrangler.toml
+npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --config cloudflare-worker/wrangler.toml
+npx wrangler secret put PIPELINE_CALLBACK_SECRET --config cloudflare-worker/wrangler.toml
+npx wrangler deploy --config cloudflare-worker/wrangler.toml
+```
+
+## Required GitHub settings
+
+Repository Actions variable:
+- `CINEMA_WORKER_URL`: the deployed Worker origin, e.g. `https://your-worker.your-account.workers.dev` (no trailing path)
+
+Repository Actions secret:
+- `PIPELINE_CALLBACK_SECRET`: exactly the same random value configured in Cloudflare.
+
+The progress secret is scoped only to progress-reporting steps, not the full render job. Do not reuse the Telegram bot token or GitHub PAT as the callback secret.
+
+The repository also needs the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` secrets for final delivery. For group delivery, the dispatch payload's chat ID is used and the Worker allowlist must match that group.
+
+## Bot commands
+
+- `/start` or `/help`: usage
+- `/id`: show the current chat ID
+- `/video <brief>` or `/movie <brief>`: queue production
+- `/status`: show the latest stored job stage
+- `/forget`: clear saved prompt context
+
+## Health and acceptance
+
+- `GET /healthz` reports whether Telegram and GitHub dispatch configuration is present, whether KV is bound, and whether progress callbacks are configured. It explicitly does not claim a render is healthy.
+- A real acceptance test must send a new brief from the intended Telegram chat, confirm the matching `repository_dispatch` run, observe progress messages, inspect the MP4 and quality report, and confirm delivery to that same chat.
+- A green GitHub test run is not an end-to-end production canary.
+
+## Compute reality
+
+The standard GitHub-hosted runner is CPU-based. Remotion and FFmpeg assemble the film there; they do not become a generative GPU merely because a notebook GPU exists. Optional Kaggle/Colab GPU capacity is session-based and not guaranteed. The workflow must continue to label provider fallback/degraded output honestly; do not claim guaranteed photorealistic AI footage when no GPU worker was available.

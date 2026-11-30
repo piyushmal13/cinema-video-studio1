@@ -89,18 +89,63 @@ function getHistory(value) {
     : [];
 }
 
+
+async function readJob(env, jobId) {
+  if (!env.PROMPT_CONTEXT_KV) return null;
+  const raw = await env.PROMPT_CONTEXT_KV.get(`job:${jobId}`);
+  return raw ? JSON.parse(raw) : null;
+}
+
+async function writeJob(env, job) {
+  if (!env.PROMPT_CONTEXT_KV) return;
+  await env.PROMPT_CONTEXT_KV.put(`job:${job.request_id}`, JSON.stringify(job), {
+    expirationTtl: 7 * 24 * 60 * 60,
+  });
+}
+
+async function handleProgress(request, env) {
+  if (!env.PIPELINE_CALLBACK_SECRET) return new Response("Progress callback is not configured", { status: 503 });
+  const supplied = request.headers.get("Authorization") || "";
+  if (supplied !== `Bearer ${env.PIPELINE_CALLBACK_SECRET}`) return new Response("Unauthorized", { status: 401 });
+  let payload;
+  try { payload = await request.json(); } catch { return new Response("Invalid JSON", { status: 400 }); }
+  const jobId = String(payload.request_id || "");
+  const stage = String(payload.stage || "");
+  const allowed = new Set(["planning", "assets", "voice", "assembly", "quality", "repair", "delivery", "completed", "failed"]);
+  if (!jobId || !allowed.has(stage)) return new Response("Invalid job or stage", { status: 400 });
+  const job = await readJob(env, jobId);
+  if (!job) return new Response("Job not found or KV is not configured", { status: 404 });
+  job.stage = stage;
+  job.message = String(payload.message || stage).slice(0, 500);
+  job.updated_at = new Date().toISOString();
+  await writeJob(env, job);
+  if (payload.notify !== false) await sendMessage(env, job.chat_id, `🎬 ${job.message}`);
+  return Response.json({ ok: true, request_id: jobId, stage });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET") {
       if (url.pathname === "/healthz") {
-        return Response.json({ status: "ok", service: "telegram-video-bridge", trigger: "telegram-webhook" });
+        const configured = Boolean(env.TELEGRAM_BOT_TOKEN && env.GITHUB_REPO && env.GITHUB_PAT && env.PROMPT_CONTEXT_KV && env.PIPELINE_CALLBACK_SECRET);
+        return Response.json({
+          status: configured ? "ready" : "degraded",
+          service: "telegram-video-bridge",
+          ingress: "cloudflare-worker",
+          github_dispatch_configured: Boolean(env.GITHUB_REPO && env.GITHUB_PAT),
+          telegram_configured: Boolean(env.TELEGRAM_BOT_TOKEN),
+          job_store_configured: Boolean(env.PROMPT_CONTEXT_KV),
+          progress_callback_configured: Boolean(env.PIPELINE_CALLBACK_SECRET),
+          note: "Ingress configuration only; this does not prove a successful render or Telegram delivery."
+        }, { status: configured ? 200 : 503 });
       }
       return new Response("Cinema Telegram Bridge Online. POST / for Telegram updates; GET /healthz for health.");
     }
     if (request.method !== "POST") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
     }
+    if (url.pathname === "/internal/progress") return handleProgress(request, env);
 
     if (env.TELEGRAM_WEBHOOK_SECRET) {
       const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
@@ -167,6 +212,19 @@ export default {
           : "Prompt memory is not configured; no saved context was available."
       );
       return new Response("Context cleared");
+    }
+
+    if (/^\/status(?:@\w+)?$/i.test(text)) {
+      if (!env.PROMPT_CONTEXT_KV) {
+        await sendMessage(env, chatId, "Job tracking is not configured yet. The owner must bind PROMPT_CONTEXT_KV in Cloudflare.");
+      } else {
+        const activeId = await env.PROMPT_CONTEXT_KV.get(`active-job:${chatId}`);
+        const job = activeId ? await readJob(env, activeId) : null;
+        await sendMessage(env, chatId, job
+          ? `Job ${job.request_id}\nStage: ${job.stage}\nStatus: ${job.message || "Queued"}\nUpdated: ${job.updated_at}`
+          : "No recent production job was found for this chat.");
+      }
+      return new Response("Status handled");
     }
 
     const prompt = stripCommand(text) || (
@@ -262,6 +320,21 @@ export default {
       return new Response("GitHub dispatch failed", { status: 502 });
     }
 
+    if (env.PROMPT_CONTEXT_KV) {
+      const job = {
+        request_id: requestId,
+        chat_id: chatId,
+        stage: "queued",
+        message: "Accepted by GitHub; waiting for the production runner.",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        format,
+        prompt: prompt.slice(0, 1000)
+      };
+      await writeJob(env, job);
+      await env.PROMPT_CONTEXT_KV.put(`active-job:${chatId}`, requestId, { expirationTtl: 7 * 24 * 60 * 60 });
+    }
+
     if (telegramUpdateId !== null && env.PROMPT_CONTEXT_KV) {
       try {
         await env.PROMPT_CONTEXT_KV.put(
@@ -299,7 +372,7 @@ export default {
         `Brief: ${prompt.slice(0, 600)}${prompt.length > 600 ? "..." : ""}\n\n` +
         (reference ? "The reference attachment will guide the visual style and image treatment. " : "") +
         "The render includes narrated voice, word-timed captions, a free generated score, and scene transition sounds. " +
-        "The finished MP4 will be sent here when the GitHub Actions render completes." +
+        "The finished MP4 will be sent here when the GitHub Actions render completes. Send /status any time for the latest stage." +
         contextNotice
     );
     return new Response("Dispatched");

@@ -40,7 +40,7 @@ test("dispatches a request and stores it in per-chat context", async () => {
       },
       async put(key, value, options) {
         values.set(key, value);
-        assert.equal(options.expirationTtl, 30 * 24 * 60 * 60);
+        assert.ok([7 * 24 * 60 * 60, 30 * 24 * 60 * 60].includes(options.expirationTtl));
       },
     },
   });
@@ -226,14 +226,15 @@ test("rejects unsupported and oversized reference attachments", async () => {
 });
 
 
-test("exposes a health endpoint without starting a render", async () => {
+test("health endpoint reports degraded when job tracking and callback config are missing", async () => {
   const response = await worker.fetch(new Request("https://worker.example/healthz"), makeEnv());
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    status: "ok",
-    service: "telegram-video-bridge",
-    trigger: "telegram-webhook",
-  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.status, "degraded");
+  assert.equal(body.service, "telegram-video-bridge");
+  assert.equal(body.job_store_configured, false);
+  assert.equal(body.progress_callback_configured, false);
+  assert.match(body.note, /does not prove a successful render/);
 });
 
 test("rejects webhook requests with an invalid Telegram secret", async () => {
@@ -267,4 +268,57 @@ test("deduplicates Telegram webhook retries using update_id", async () => {
   assert.equal(second.status, 200);
   assert.equal(calls.filter((call) => call.url.includes("/dispatches")).length, 1);
   assert.equal(values.get("telegram-update:70001"), "telegram-70001");
+});
+
+test("authenticated progress callback persists job stage and sends a Telegram message", async () => {
+  const values = new Map([["job:telegram-55", JSON.stringify({
+    request_id: "telegram-55", chat_id: "123", stage: "queued"
+  })]]);
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const kv = {
+    async get(key) { return values.get(key) ?? null; },
+    async put(key, value) { values.set(key, value); },
+  };
+  const response = await worker.fetch(new Request("https://worker.example/internal/progress", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer callback-secret" },
+    body: JSON.stringify({ request_id: "telegram-55", stage: "assembly", message: "Film assembled" }),
+  }), makeEnv({ PROMPT_CONTEXT_KV: kv, PIPELINE_CALLBACK_SECRET: "callback-secret" }));
+  assert.equal(response.status, 200);
+  assert.equal(JSON.parse(values.get("job:telegram-55")).stage, "assembly");
+  assert.equal(JSON.parse(calls[0].body).chat_id, "123");
+  assert.match(JSON.parse(calls[0].body).text, /Film assembled/);
+});
+
+test("progress callback rejects invalid authentication", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/internal/progress", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer wrong" },
+    body: JSON.stringify({ request_id: "telegram-55", stage: "assets" }),
+  }), makeEnv({ PIPELINE_CALLBACK_SECRET: "right" }));
+  assert.equal(response.status, 401);
+});
+
+test("status command reports the latest stored job for its chat", async () => {
+  const values = new Map([
+    ["active-job:123", "telegram-77"],
+    ["job:telegram-77", JSON.stringify({
+      request_id: "telegram-77", chat_id: "123", stage: "quality",
+      message: "Quality checks passed", updated_at: "2026-11-30T12:00:00.000Z"
+    })],
+  ]);
+  let sent;
+  globalThis.fetch = async (_url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  const kv = { async get(key) { return values.get(key) ?? null; } };
+  const response = await worker.fetch(makeRequest({ chat: { id: 123 }, text: "/status" }), makeEnv({ PROMPT_CONTEXT_KV: kv }));
+  assert.equal(response.status, 200);
+  assert.match(sent.text, /Stage: quality/);
+  assert.match(sent.text, /Quality checks passed/);
 });

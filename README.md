@@ -105,6 +105,8 @@ Video generation runs scripts/setup_real_audio.py and scripts/generate_assets.py
 
 ## Automated Production House Engine (World-Class GitHub Stack)
 
+Read [docs/FULL_FILM_PRODUCTION_STANDARD.md](docs/FULL_FILM_PRODUCTION_STANDARD.md) for the product promise, full-length film workflow, Telegram job lifecycle, editing/animation standard, technical and editorial QA, bounded repair loop, deliverables and end-to-end definition of done.
+
 Read [docs/PRODUCTION_HOUSE_ECOSYSTEM.md](docs/PRODUCTION_HOUSE_ECOSYSTEM.md) for the complete production house setup integrating patterns from top GitHub repositories (**Remotion**, **MoneyPrinterTurbo**, **ShortGPT**, **Wan 2.1**, **LTX-Video**, and **ComfyUI**).
 
 ### Key Upgrades
@@ -230,3 +232,13 @@ LinkedIn is not a render trigger. Publishing to LinkedIn is a separate downstrea
 ### Deployment boundary
 
 Repository changes and CI do not automatically deploy the Cloudflare Worker or change Telegram's webhook. Those external settings must be applied in Cloudflare and Telegram. Do not consider the bridge live until its health endpoint and a real Telegram-to-GitHub test both pass.
+
+
+## Zero-budget GPU compute strategy
+
+See [`docs/ZERO_BUDGET_GPU_WORKER_ARCHITECTURE.md`](docs/ZERO_BUDGET_GPU_WORKER_ARCHITECTURE.md) for the ₹0 compute design. Cloudflare remains the control plane; GitHub Actions remains the orchestration and deterministic render layer; Remotion + FFmpeg remain the final assembly pipeline. GPU generation is opportunistic and capability-routed: a user-owned PC is the preferred persistent no-cash worker when available, while Kaggle and Colab free GPUs are bounded, user-initiated batch capacity—not always-on servers. Vercel and Cloudflare serverless functions are not GPU workers. Jobs must checkpoint and resume, and must never silently claim high-quality generative footage when GPU capacity is unavailable. This architecture explicitly respects each provider's quotas, session limits and acceptable-use policies.
+
+
+### Live progress and job status
+
+The Telegram coordinator now supports authenticated production-stage callbacks and `/status` job lookup when Cloudflare KV is bound. See [docs/TELEGRAM_PRODUCTION_MACHINE_SETUP.md](docs/TELEGRAM_PRODUCTION_MACHINE_SETUP.md) for the required Cloudflare secrets, GitHub Actions variables, setup commands and end-to-end acceptance test. The repository does not deploy Cloudflare or change the Telegram webhook automatically.
