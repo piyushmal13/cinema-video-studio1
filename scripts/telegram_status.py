@@ -10,6 +10,31 @@ import urllib.error
 import urllib.request
 
 
+def send_direct(message: str) -> bool:
+    """Fallback when the Worker callback is unreachable or still on an old build."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        print("Direct Telegram fallback skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set.", file=sys.stderr)
+        return False
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=json.dumps({"chat_id": chat_id, "text": f"🎬 {message}"[:4096]}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            result = json.load(response)
+        if result.get("ok") is True:
+            print("Progress sent directly to Telegram.")
+            return True
+        print(f"Direct Telegram fallback failed: {result}", file=sys.stderr)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        print(f"Direct Telegram fallback failed: {error}", file=sys.stderr)
+    return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", required=True, choices=[
@@ -38,15 +63,26 @@ def main() -> int:
         headers={"Authorization": "Bearer " + secret, "Content-Type": "application/json"},
         method="POST",
     )
+    delivered = False
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             body = response.read().decode("utf-8", errors="replace")
             if response.status >= 300:
                 raise RuntimeError(f"HTTP {response.status}: {body[:300]}")
+            try:
+                result = json.loads(body)
+            except ValueError:
+                result = None
+            if not isinstance(result, dict) or result.get("ok") is not True:
+                raise RuntimeError(f"Coordinator did not confirm progress: {body[:200]}")
+            delivered = True
             print(body)
-    except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
+    except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as error:
         # Status telemetry must not make the actual film render fail.
         print(f"Progress callback warning: {error}", file=sys.stderr)
+
+    if not delivered and not args.quiet:
+        send_direct(args.message)
     return 0
 
 
