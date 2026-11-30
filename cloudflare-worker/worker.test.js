@@ -232,9 +232,26 @@ test("health endpoint reports degraded when job tracking and callback config are
   const body = await response.json();
   assert.equal(body.status, "degraded");
   assert.equal(body.service, "telegram-video-bridge");
+  assert.equal(body.github_repo_configured, true);
+  assert.equal(body.allowed_chat_configured, true);
   assert.equal(body.job_store_configured, false);
   assert.equal(body.progress_callback_configured, false);
   assert.match(body.note, /does not prove a successful render/);
+});
+
+test("health endpoint requires an allowlist to report ready", async () => {
+  const response = await worker.fetch(
+    new Request("https://worker.example/healthz"),
+    makeEnv({
+      ALLOWED_CHAT_ID: "",
+      PROMPT_CONTEXT_KV: { get: async () => null, put: async () => {} },
+      PIPELINE_CALLBACK_SECRET: "callback-secret",
+    })
+  );
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.status, "degraded");
+  assert.equal(body.allowed_chat_configured, false);
 });
 
 test("rejects webhook requests with an invalid Telegram secret", async () => {

@@ -79,11 +79,11 @@ These are optional packages listed in requirements-optional.txt; they are not in
 
 ## Telegram and Cloudflare setup
 
-The Worker needs TELEGRAM_BOT_TOKEN, GITHUB_REPO and GITHUB_PAT. Set ALLOWED_CHAT_ID to restrict access. Bind PROMPT_CONTEXT_KV to retain the last four prompts per chat for up to 30 days; /forget clears the saved context. Every request includes a unique request_id.
+The Worker needs TELEGRAM_BOT_TOKEN, GITHUB_REPO, GITHUB_PAT and ALLOWED_CHAT_ID. Set TELEGRAM_WEBHOOK_SECRET so only Telegram can call the webhook. Bind PROMPT_CONTEXT_KV to retain the last four prompts per chat for up to 30 days; /forget clears the saved context. Every request includes a unique request_id.
 
 The GitHub repository needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets. GEMINI_API_KEY is optional and may use a free-tier key, but quotas and model availability are provider-controlled. Pollinations, public Hugging Face Spaces and temporary media hosts are best-effort; no free service promises unlimited throughput or uptime.
 
-The Worker source is not automatically deployed by GitHub Actions. Deploy it through the Cloudflare dashboard or Wrangler, configure its secrets/KV binding and set the Telegram bot webhook to the deployed Worker URL.
+Deploy the Worker with **Actions → Deploy Telegram Worker → Run workflow**. The workflow installs the Worker secrets, sets GITHUB_REPO and ALLOWED_CHAT_ID from the repository, registers the Telegram webhook, and verifies `/healthz`. It requires the Cloudflare, Telegram and callback secrets listed in `docs/TELEGRAM_PRODUCTION_MACHINE_SETUP.md`. Manual Wrangler deployment remains available for operators without GitHub Actions.
 
 ## Colab / Kaggle GPU worker
 
@@ -210,7 +210,7 @@ LinkedIn is not a render trigger. Publishing to LinkedIn is a separate downstrea
      --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
      --data-urlencode 'allowed_updates=["message"]'
    ```
-5. Check `GET https://your-worker.../healthz` for JSON with `status: ok`; check Telegram webhook state with `getWebhookInfo`.
+5. Check `GET https://your-worker.../healthz` for JSON with `status: ready` and `allowed_chat_configured: true`; check Telegram webhook state with `getWebhookInfo`.
 
 ### Telegram group requirements
 
@@ -227,7 +227,7 @@ LinkedIn is not a render trigger. Publishing to LinkedIn is a separate downstrea
 - GitHub Actions should start from the `repository_dispatch` event named `telegram_video_request`.
 - On success, the finished MP4 (or a download link for a large file) returns to the same Telegram chat. On failure, the bot sends the run URL.
 - Duplicate Telegram webhook deliveries are ignored for seven days when KV is configured. Prompt context and de-duplication keys share that KV namespace.
-- `GET /healthz` confirms that the Worker is deployed; it does not prove GitHub, Telegram or media providers are healthy. Use `getWebhookInfo` and a real test brief for end-to-end validation.
+- `GET /healthz` confirms that the Worker is deployed and configured; it does not prove GitHub, Telegram or media providers are healthy. Use `getWebhookInfo` and a real test brief for end-to-end validation.
 
 ### Deployment boundary
 

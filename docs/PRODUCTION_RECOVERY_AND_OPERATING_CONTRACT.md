@@ -12,7 +12,7 @@ The standalone polling runner is an alternative, not a second concurrently runni
 
 ## Telegram service health checklist
 
-1. Verify the deployed Worker GET /healthz returns status=ok.
+1. Verify the deployed Worker GET /healthz returns status=ready with `allowed_chat_configured: true`.
 2. Verify Telegram getWebhookInfo reports the intended Worker URL, no recent delivery errors, and expected allowed_updates.
 3. Verify Worker secrets exist: TELEGRAM_BOT_TOKEN, GITHUB_PAT, TELEGRAM_WEBHOOK_SECRET; variables exist: GITHUB_REPO, ALLOWED_CHAT_ID.
 4. Ensure Worker webhook secret matches Telegram setWebhook secret_token exactly.

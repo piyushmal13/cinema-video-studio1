@@ -19,6 +19,10 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+      CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,15 +32,32 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Validate required secrets
+      - name: Validate required secrets and variables
         run: |
           set -euo pipefail
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PIPELINE_CALLBACK_SECRET; do
+          for name in \
+            CLOUDFLARE_API_TOKEN \
+            CLOUDFLARE_ACCOUNT_ID \
+            PIPELINE_CALLBACK_SECRET \
+            TELEGRAM_BOT_TOKEN \
+            TELEGRAM_CHAT_ID \
+            TELEGRAM_WEBHOOK_SECRET; do
             if [ -z "${!name}" ]; then
               echo "::error::$name is not configured as a repository secret."
               exit 1
             fi
           done
+          if [ -z "${CINEMA_WORKER_URL}" ]; then
+            echo "::error::CINEMA_WORKER_URL is not configured as a repository variable."
+            exit 1
+          fi
+          case "${CINEMA_WORKER_URL}" in
+            https://*) ;;
+            *)
+              echo "::error::CINEMA_WORKER_URL must be an https:// URL."
+              exit 1
+              ;;
+          esac
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
@@ -71,27 +92,121 @@ jobs:
           id = "${{ steps.kv.outputs.namespace_id }}"
           EOF
 
-      - name: Configure progress callback secret
-        run: printf '%s\n' "$PIPELINE_CALLBACK_SECRET" | wrangler secret put PIPELINE_CALLBACK_SECRET --config cloudflare-worker/wrangler.toml
-
-      - name: Deploy Worker
-        run: wrangler deploy --keep-vars --config cloudflare-worker/wrangler.toml
-
-      - name: Verify Worker health
-        env:
-          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+      - name: Prepare Worker secrets
         run: |
           set -euo pipefail
-          if [ -z "$CINEMA_WORKER_URL" ]; then
-            echo "::warning::CINEMA_WORKER_URL is not set; skipping the health check."
-            exit 0
-          fi
-          curl --fail-with-body -sS "$CINEMA_WORKER_URL/healthz" | tee /tmp/worker-health.json
+          jq -n \
+            --arg callback "${PIPELINE_CALLBACK_SECRET}" \
+            --arg webhook "${TELEGRAM_WEBHOOK_SECRET}" \
+            '{PIPELINE_CALLBACK_SECRET: $callback, TELEGRAM_WEBHOOK_SECRET: $webhook}' \
+            > "${RUNNER_TEMP}/worker-secrets.json"
+          chmod 600 "${RUNNER_TEMP}/worker-secrets.json"
+
+      - name: Deploy Worker
+        run: |
+          set -euo pipefail
+          wrangler deploy \
+            --keep-vars \
+            --secrets-file "${RUNNER_TEMP}/worker-secrets.json" \
+            --var "GITHUB_REPO:${GITHUB_REPOSITORY}" "ALLOWED_CHAT_ID:${TELEGRAM_CHAT_ID}" \
+            --config cloudflare-worker/wrangler.toml
+
+      - name: Register Telegram webhook
+        run: |
+          set -euo pipefail
+          webhook_url="${CINEMA_WORKER_URL%/}/"
+          curl --fail-with-body -sS -X POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+            --data-urlencode "url=${webhook_url}" \
+            --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+            --data-urlencode "drop_pending_updates=false" \
+            | tee "${RUNNER_TEMP}/set-webhook.json"
           python - <<'PY'
           import json
-          with open("/tmp/worker-health.json", encoding="utf-8") as handle:
+          import os
+
+          path = os.path.join(os.environ["RUNNER_TEMP"], "set-webhook.json")
+          with open(path, encoding="utf-8") as handle:
+              payload = json.load(handle)
+          if payload.get("ok") is not True:
+              raise SystemExit("Telegram setWebhook failed: " + json.dumps(payload))
+          print("Telegram webhook registered.")
+          PY
+
+      - name: Verify Worker health
+        run: |
+          set -euo pipefail
+          http_status=$(curl -sS -A "cinema-deploy-doctor/1.0" \
+            -o "${RUNNER_TEMP}/worker-health.json" \
+            -w '%{http_code}' \
+            "${CINEMA_WORKER_URL%/}/healthz")
+          cat "${RUNNER_TEMP}/worker-health.json"
+          python - <<'PY'
+          import json
+          import os
+
+          path = os.path.join(os.environ["RUNNER_TEMP"], "worker-health.json")
+          with open(path, encoding="utf-8") as handle:
               health = json.load(handle)
           print(json.dumps(health, indent=2))
           if health.get("status") != "ready":
               raise SystemExit("Worker deployed but degraded: " + json.dumps(health))
           PY
+          test "$http_status" = "200"
+
+      - name: Verify Telegram webhook registration
+        run: |
+          set -euo pipefail
+          curl --fail-with-body -sS \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo" \
+            | tee "${RUNNER_TEMP}/webhook-info.json"
+          python - <<'PY'
+          import json
+          import os
+
+          expected = os.environ["CINEMA_WORKER_URL"].rstrip("/")
+          path = os.path.join(os.environ["RUNNER_TEMP"], "webhook-info.json")
+          with open(path, encoding="utf-8") as handle:
+              payload = json.load(handle)
+          if payload.get("ok") is not True:
+              raise SystemExit("Telegram getWebhookInfo failed: " + json.dumps(payload))
+          result = payload.get("result", {})
+          actual = str(result.get("url", "")).rstrip("/")
+          if actual != expected:
+              raise SystemExit(f"Webhook URL mismatch: expected {expected}, got {actual}")
+          if result.get("last_error_message"):
+              print(f"::warning::Telegram reported a previous webhook error: {result['last_error_message']}")
+          print("Telegram webhook points at the deployed Worker.")
+          PY
+
+      - name: Verify authorized Telegram ingress
+        run: |
+          set -euo pipefail
+          python - > "${RUNNER_TEMP}/ingress-probe.json" <<'PY'
+          import json
+          import os
+          import secrets
+          import time
+
+          print(json.dumps({
+              "update_id": secrets.randbelow(2**31),
+              "message": {
+                  "message_id": 1,
+                  "date": int(time.time()),
+                  "chat": {"id": int(os.environ["TELEGRAM_CHAT_ID"]), "type": "private"},
+                  "from": {"id": 1, "is_bot": False, "first_name": "Deploy probe"},
+                  "text": "/id",
+              },
+          }))
+          PY
+          http_status=$(curl -sS -X POST \
+            -H "Content-Type: application/json" \
+            -H "X-Telegram-Bot-Api-Secret-Token: ${TELEGRAM_WEBHOOK_SECRET}" \
+            --data-binary "@${RUNNER_TEMP}/ingress-probe.json" \
+            -o "${RUNNER_TEMP}/ingress-response.txt" \
+            -w '%{http_code}' \
+            "${CINEMA_WORKER_URL%/}/")
+          cat "${RUNNER_TEMP}/ingress-response.txt"
+          test "$http_status" = "200"
+          test "$(cat "${RUNNER_TEMP}/ingress-response.txt")" = "Command handled"
+          echo "Authorized chat ingress verified; the chat received the /id reply."

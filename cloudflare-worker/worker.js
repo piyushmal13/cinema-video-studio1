@@ -128,13 +128,22 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET") {
       if (url.pathname === "/healthz") {
-        const configured = Boolean(env.TELEGRAM_BOT_TOKEN && env.GITHUB_REPO && env.GITHUB_PAT && env.PROMPT_CONTEXT_KV && env.PIPELINE_CALLBACK_SECRET);
+        const configured = Boolean(
+          env.TELEGRAM_BOT_TOKEN &&
+          env.GITHUB_REPO &&
+          env.GITHUB_PAT &&
+          env.ALLOWED_CHAT_ID &&
+          env.PROMPT_CONTEXT_KV &&
+          env.PIPELINE_CALLBACK_SECRET
+        );
         return Response.json({
           status: configured ? "ready" : "degraded",
           service: "telegram-video-bridge",
           ingress: "cloudflare-worker",
+          github_repo_configured: Boolean(env.GITHUB_REPO),
           github_dispatch_configured: Boolean(env.GITHUB_REPO && env.GITHUB_PAT),
           telegram_configured: Boolean(env.TELEGRAM_BOT_TOKEN),
+          allowed_chat_configured: Boolean(env.ALLOWED_CHAT_ID),
           job_store_configured: Boolean(env.PROMPT_CONTEXT_KV),
           progress_callback_configured: Boolean(env.PIPELINE_CALLBACK_SECRET),
           note: "Ingress configuration only; this does not prove a successful render or Telegram delivery."
