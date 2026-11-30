@@ -1,0 +1,55 @@
+name: Bug report
+description: Something is broken or produces the wrong output.
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the error output, run URL, or affected artifact.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Send prompt "..."
+        2. Wait for render
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Telegram ingress
+        - Creative direction / storyboard
+        - Media providers
+        - Audio / TTS
+        - Remotion renderer
+        - Quality gates / OCR
+        - Cloudflare Worker
+        - CI / deployment
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or run
+      description: SHA, branch, or Actions run URL.
+    validations:
+      required: false
