@@ -29,6 +29,21 @@ npx wrangler secret put PIPELINE_CALLBACK_SECRET --config cloudflare-worker/wran
 npx wrangler deploy --config cloudflare-worker/wrangler.toml
 ```
 
+## Automated deployment from GitHub Actions
+
+The `Deploy Telegram Worker` workflow (manual dispatch only) deploys the Worker,
+creates or reuses the `PROMPT_CONTEXT_KV` namespace, binds it, and installs the
+progress callback secret. Existing Worker secrets and variables are preserved
+with `wrangler deploy --keep-vars`.
+
+Add these repository secrets before running it:
+- `CLOUDFLARE_API_TOKEN` with **Workers Scripts:Edit** and **Workers KV Storage:Edit**
+- `CLOUDFLARE_ACCOUNT_ID`
+- `PIPELINE_CALLBACK_SECRET` (generate once; the workflow installs the same value in the Worker and the render workflow uses it)
+
+Then run **Actions → Deploy Telegram Worker → Run workflow**. The final step
+checks that `/healthz` returns `status: ready`.
+
 ## Required GitHub settings
 
 Repository Actions variable:
