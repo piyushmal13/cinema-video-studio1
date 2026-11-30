@@ -86,6 +86,9 @@ jobs:
       - name: Record production start time
         run: echo "CINEMA_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
+      - name: Telegram progress - creative direction
+        run: python scripts/telegram_status.py --stage planning --message "Creative director is building the story, scene plan and production brief."
+
       - name: Direct Film, Fetch AI Cinema Visuals, Synthesize Voice & Score
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -102,6 +105,10 @@ jobs:
           fi
           python scripts/generate_assets.py
 
+      - name: Telegram progress - visual assets and narration
+        if: success()
+        run: python scripts/telegram_status.py --stage assets --message "Scene visuals and narration assets are ready; assembling the film."
+
       - name: Render Cinema Master MP4
         run: |
           FORMAT=$(python -c 'import json; print(json.load(open("public/video_data.json", encoding="utf-8"))["format"])')
@@ -112,11 +119,23 @@ jobs:
             npm run build
           fi
 
+      - name: Telegram progress - film assembly
+        if: success()
+        run: python scripts/telegram_status.py --stage assembly --message "The master video has been rendered. Running technical and visual quality checks."
+
       - name: Enforce MP4 and text-overlap quality gate
         run: python scripts/render_quality_gate.py --video out/final.mp4 --report out/render_quality_report.json --ocr
 
+      - name: Telegram progress - quality control
+        if: success()
+        run: python scripts/telegram_status.py --stage quality --message "Quality checks passed. Preparing cover art and publishing package."
+
       - name: Generate cover and social publishing package
         run: python scripts/post_production.py --video out/final.mp4 --data public/video_data.json --output-dir out
+
+      - name: Telegram progress - post-production
+        if: success()
+        run: python scripts/telegram_status.py --stage delivery --message "Publishing caption and cover are ready. Sending the finished film to Telegram."
 
       - name: Record measured production telemetry
         if: always()
@@ -146,6 +165,10 @@ jobs:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/deliver_video.py --video out/final.mp4 --caption-file out/telegram_caption.txt --thumbnail out/cover.jpg
+
+      - name: Telegram progress - completed
+        if: success()
+        run: python scripts/telegram_status.py --stage completed --message "Production completed and the delivery step finished."
 
       - name: Notify Telegram when generation fails
         if: failure()
