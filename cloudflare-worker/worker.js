@@ -128,7 +128,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET") {
       if (url.pathname === "/healthz") {
-        const configured = Boolean(env.TELEGRAM_BOT_TOKEN && env.GITHUB_REPO && env.GITHUB_PAT);
+        const configured = Boolean(env.TELEGRAM_BOT_TOKEN && env.GITHUB_REPO && env.GITHUB_PAT && env.PROMPT_CONTEXT_KV && env.PIPELINE_CALLBACK_SECRET);
         return Response.json({
           status: configured ? "ready" : "degraded",
           service: "telegram-video-bridge",
