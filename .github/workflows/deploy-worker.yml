@@ -119,7 +119,7 @@ jobs:
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
             --data-urlencode "url=${webhook_url}" \
             --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
-            --data-urlencode "drop_pending_updates=false" \
+            --data-urlencode "drop_pending_updates=true" \
             | tee "${RUNNER_TEMP}/set-webhook.json"
           python - <<'PY'
           import json
