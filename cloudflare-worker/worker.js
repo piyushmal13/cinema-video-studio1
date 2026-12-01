@@ -258,8 +258,10 @@ export default {
       return new Response("Prompt required", { status: 400 });
     }
     if (prompt.length > MAX_PROMPT_LENGTH) {
-      await sendMessage(env, chatId, "Prompts must be 4,000 characters or fewer.");
-      return new Response("Prompt too long", { status: 413 });
+      await sendMessage(env, chatId, "That prompt is too long (maximum 3,500 characters). Please send a shorter version. This update has been acknowledged; the bot is ready for your next message.");
+      // Telegram retries webhook deliveries for non-2xx responses. A validation
+      // error is handled here, so acknowledge it to prevent an endless retry loop.
+      return new Response("Oversized prompt acknowledged", { status: 200 });
     }
     if (!env.GITHUB_REPO || !env.GITHUB_PAT) {
       await sendMessage(env, chatId, "The video pipeline is not configured yet. Please contact the bot owner.");
