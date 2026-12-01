@@ -139,7 +139,7 @@ test("blocks unauthorized commands before revealing the chat id", async () => {
   assert.equal(fetchCalls, 0);
 });
 
-test("rejects oversized prompts and allows standalone work without memory binding", async () => {
+test("acknowledges oversized prompts so Telegram does not retry them, then accepts new messages", async () => {
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), body: init?.body });
@@ -150,7 +150,8 @@ test("rejects oversized prompts and allows standalone work without memory bindin
     makeRequest({ chat: { id: 123 }, text: `/video ${"x".repeat(4001)}` }),
     makeEnv()
   );
-  assert.equal(response.status, 413);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "Oversized prompt acknowledged");
 
   const standalone = await worker.fetch(
     makeRequest({ chat: { id: 123 }, text: "Explain ocean tides" }),
