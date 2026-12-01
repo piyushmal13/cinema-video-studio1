@@ -41,6 +41,7 @@ if __package__:
     from .speech_alignment import align_with_whisperx
     from .timeline_export import export_otio
     from .visual_quality import audit_visual_plan
+    from .word_semantics import analyze_words
     from .kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from .reference_analyzer import prepare_reference_images, reference_prompt_context
     from .stock_video_engine import fetch_best_real_video, resolve_concrete_subject
@@ -68,6 +69,7 @@ else:
     from speech_alignment import align_with_whisperx
     from timeline_export import export_otio
     from visual_quality import audit_visual_plan
+    from word_semantics import analyze_words
     from kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from reference_analyzer import prepare_reference_images, reference_prompt_context
     from stock_video_engine import fetch_best_real_video, resolve_concrete_subject
@@ -2019,6 +2021,16 @@ def main():
         "hook": hook,
         "hookType": hook_type,
         "narration": narration,
+        "wordAnalysis": analyze_words(
+            narration,
+            words,
+            max_online=16,
+            resolve_online=(
+                not offline_mode
+                and os.environ.get("CINEMA_WORD_MEANING", "1").casefold() not in {"0", "false", "no"}
+            ),
+            timeout=4.0,
+        ),
         "brandTag": intent.brand,
         "themeColor": intent.color,
         "mode": intent.mode,

@@ -243,7 +243,7 @@ const AnimatedHeadline: React.FC<{
               color: marker ? readableTextColor(accentColor) : outline ? 'transparent' : isAccent ? accentColor : color,
               WebkitTextStroke: outline ? `2px ${accentColor}` : undefined,
               fontStyle: serif && isAccent ? 'italic' : undefined,
-              textShadow: outline ? 'none' : undefined,
+              textShadow: outline || marker ? 'none' : undefined,
             }}>{word}</span>
           </span>
         );
@@ -349,7 +349,7 @@ const BulletList: React.FC<{
             borderRadius: horizontal ? 6 : '0 7px 7px 0',
             color: '#F1F5F9',
             fontSize: horizontal ? 15 : 17,
-            fontWeight: 650,
+            fontWeight: 600,
             lineHeight: 1.25,
             opacity: p,
             transform: `translateX(${(1 - p) * (align === 'right' ? 22 : -22)}px)`,
@@ -664,7 +664,7 @@ export const SceneDirector: React.FC<Props> = ({
                       borderTop: isLandscape ? `1px solid ${themeColor}44` : undefined,
                       color: '#F1F5F9',
                       fontSize: isLandscape ? 15 : 17,
-                      fontWeight: 650,
+                      fontWeight: 600,
                       lineHeight: 1.28,
                       overflowWrap: 'break-word',
                     }}>{item}</div>
@@ -730,7 +730,7 @@ export const SceneDirector: React.FC<Props> = ({
                 letterSpacing: '0.2em',
                 marginBottom: 7,
               }}>{scene.leftLabel || 'CONVENTIONAL'}</div>
-              <div style={{ color: '#F8FAFC', fontSize: smallSize, fontWeight: 750, lineHeight: 1.25 }}>
+              <div style={{ color: '#F8FAFC', fontSize: smallSize, fontWeight: 800, lineHeight: 1.25 }}>
                 {subline || 'Reactive decisions'}
               </div>
             </div>
@@ -741,7 +741,7 @@ export const SceneDirector: React.FC<Props> = ({
                 letterSpacing: '0.2em',
                 marginBottom: 7,
               }}>{scene.rightLabel || 'STRATEGIC'}</div>
-              <div style={{ color: '#FFFFFF', fontSize: smallSize, fontWeight: 750, lineHeight: 1.25 }}>
+              <div style={{ color: '#FFFFFF', fontSize: smallSize, fontWeight: 800, lineHeight: 1.25 }}>
                 {scene.bullets?.[0] || 'Disciplined execution'}
               </div>
             </div>
