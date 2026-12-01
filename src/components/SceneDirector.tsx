@@ -488,6 +488,7 @@ export const SceneDirector: React.FC<Props> = ({
     return (
       <AbsoluteFill style={{
         display: 'flex',
+        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: align === 'right' ? 'flex-end' : 'flex-start',
         padding: isLandscape ? '0 9%' : '0 7%',
@@ -596,11 +597,23 @@ export const SceneDirector: React.FC<Props> = ({
     || scene.type === 'step_list'
   ) {
     const items = scene.bullets || [];
+    const hasItems = items.length > 0;
     return (
       <>
         {sceneNumber}
-        <div style={{ ...shell, top: isLandscape ? '7%' : '10%', padding: isLandscape ? '0 7%' : '0 6%' }}>
-          <div style={{ maxWidth }}>
+        <GhostIndex
+          index={sceneIndex}
+          color={themeColor}
+          size={isLandscape ? 300 : 360}
+          side={align === 'right' ? 'right' : 'left'}
+        />
+        <div style={{
+          ...shell,
+          top: hasItems ? (isLandscape ? '7%' : '10%') : '50%',
+          transform: hasItems ? undefined : 'translateY(-50%)',
+          padding: isLandscape ? '0 7%' : '0 6%',
+        }}>
+          <div style={{ maxWidth: maxWidth * 0.9 }}>
           <AnimatedKicker color={themeColor}>{kicker}{kicker ? ' / SYSTEM FLOW' : ''}</AnimatedKicker>
           <AnimatedHeadline
             text={title}
@@ -705,7 +718,7 @@ export const SceneDirector: React.FC<Props> = ({
       <>
         {sceneNumber}
         <div style={{ ...shell, top: isLandscape ? '8%' : '11%', padding: isLandscape ? '0 7%' : '0 6%' }}>
-          <div style={{ maxWidth }}>
+          <div style={{ maxWidth: maxWidth * 0.9 }}>
           <AnimatedKicker color={themeColor}>{kicker}</AnimatedKicker>
           <AnimatedHeadline
             text={title}
@@ -779,11 +792,23 @@ export const SceneDirector: React.FC<Props> = ({
   ) {
     const bars = scene.barValues?.filter((bar) => Number.isFinite(bar.value) && bar.value >= 0) || [];
     const maxValue = Math.max(1, ...bars.map((bar) => bar.value));
+    const hasBody = bars.length > 0 || Boolean(scene.bullets?.length);
     return (
       <>
         {sceneNumber}
-        <div style={{ ...shell, top: isLandscape ? '7%' : '10%', padding: isLandscape ? '0 7%' : '0 6%' }}>
-          <div style={{ maxWidth }}>
+        <GhostIndex
+          index={sceneIndex}
+          color={themeColor}
+          size={isLandscape ? 300 : 360}
+          side={align === 'right' ? 'right' : 'left'}
+        />
+        <div style={{
+          ...shell,
+          top: hasBody ? (isLandscape ? '7%' : '10%') : '50%',
+          transform: hasBody ? undefined : 'translateY(-50%)',
+          padding: isLandscape ? '0 7%' : '0 6%',
+        }}>
+          <div style={{ maxWidth: maxWidth * 0.9 }}>
             <AnimatedKicker color={themeColor}>
               {kicker}{kicker ? ' / ' : ''}{bars.length ? 'VERIFIED METRICS' : 'ANALYSIS'}
           </AnimatedKicker>
@@ -887,6 +912,7 @@ export const SceneDirector: React.FC<Props> = ({
     return (
       <AbsoluteFill style={{
         display: 'flex',
+        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: right ? 'flex-end' : 'flex-start',
         padding: isLandscape ? '0 7%' : '0 6%',
@@ -894,6 +920,12 @@ export const SceneDirector: React.FC<Props> = ({
         zIndex: 25,
         pointerEvents: 'none',
       }}>
+        <GhostIndex
+          index={sceneIndex}
+          color={themeColor}
+          size={isLandscape ? 320 : 380}
+          side={right ? 'left' : 'right'}
+        />
         <div style={{
           width: isLandscape ? '48%' : '86%',
           maxWidth: maxWidth * 0.88,
@@ -934,14 +966,13 @@ export const SceneDirector: React.FC<Props> = ({
     );
   }
 
-  // 7a. Opening hook: the first scene gets a full-frame type moment, not a section card.
-  if (
-    sceneIndex === 0
-    && (treatment === 'hero_full_bleed' || treatment === 'editorial_cover' || scene.type === 'cinema_hero')
-  ) {
+  // 7a. Opening hook: the first scene always gets a full-frame type moment,
+  // even when the visual director picked a side caption or data layout.
+  if (sceneIndex === 0) {
     return (
       <AbsoluteFill style={{
         display: 'flex',
+        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: align === 'right' ? 'flex-end' : 'flex-start',
         padding: isLandscape ? '0 9%' : '0 7%',
@@ -1054,6 +1085,12 @@ export const SceneDirector: React.FC<Props> = ({
   return (
     <>
       {sceneNumber}
+      <GhostIndex
+        index={sceneIndex}
+        color={themeColor}
+        size={isLandscape ? 300 : 360}
+        side={align === 'right' ? 'left' : 'right'}
+      />
       <div style={{
         position: 'absolute',
         left: isLandscape ? '7%' : '6%',

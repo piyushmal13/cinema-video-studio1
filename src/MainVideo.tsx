@@ -36,6 +36,14 @@ import { readableTextColor } from './utils/color';
 
 const defaultVideoData = rawVideoData as VideoProps;
 
+const CAPTION_STOPWORDS = new Set([
+  'a', 'an', 'and', 'as', 'at', 'be', 'but', 'by', 'for', 'from', 'in', 'into',
+  'is', 'it', 'its', 'of', 'on', 'or', 'the', 'to', 'was', 'with', 'that', 'this',
+]);
+
+const isCaptionStopword = (word: string) =>
+  CAPTION_STOPWORDS.has(word.toLowerCase().replace(/[^a-z0-9']/g, ''));
+
 const phraseRange = (
   words: VideoProps['words'],
   activeIndex: number,
@@ -58,6 +66,26 @@ const phraseRange = (
     && !/[.!?।]$/.test(words[end - 1].word)
   ) {
     end += 1;
+  }
+  // Do not strand a phrase on a connector such as "the" or "of". Pull in the
+  // next content word, and pull back one word if the phrase starts on a connector.
+  while (
+    end < words.length
+    && end - start < maxWords + 1
+    && isCaptionStopword(words[end - 1].word)
+    && words[end].start - words[end - 1].end <= 0.42
+    && !/[.!?।]$/.test(words[end - 1].word)
+  ) {
+    end += 1;
+  }
+  if (
+    start > 0
+    && end - start < maxWords + 1
+    && isCaptionStopword(words[start].word)
+    && words[start].start - words[start - 1].end <= 0.42
+    && !/[.!?।]$/.test(words[start - 1].word)
+  ) {
+    start -= 1;
   }
   return { start, end };
 };
