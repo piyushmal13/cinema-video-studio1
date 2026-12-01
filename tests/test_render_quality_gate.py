@@ -52,6 +52,15 @@ class RenderQualityGateTests(unittest.TestCase):
         ]
         self.assertEqual(overlapping_boxes(rows), [])
 
+    def test_ignores_punctuation_only_tesseract_noise(self):
+        # A thin rule can make Tesseract emit standalone noise tokens with no
+        # letters or digits; those are not rendered words.
+        rows = [
+            {"level": "5", "text": "the", "left": "100", "top": "400", "width": "50", "height": "24", "conf": "95"},
+            {"level": "5", "text": ">»", "left": "115", "top": "404", "width": "22", "height": "18", "conf": "80"},
+        ]
+        self.assertEqual(overlapping_boxes(rows), [])
+
     def test_still_detects_substantial_real_overlap_with_confidence(self):
         rows = [
             {"level": "5", "text": "ENTRY", "left": "10", "top": "10", "width": "100", "height": "30", "conf": "95"},

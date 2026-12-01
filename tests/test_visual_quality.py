@@ -19,6 +19,31 @@ class VisualQualityTests(unittest.TestCase):
             self.assertTrue(any("Duplicate media files are reused" in item for item in report["warnings"]))
             self.assertEqual(report["media_backed_scenes"], 2)
 
+    def test_dedupe_scene_media_removes_identical_files_across_scenes(self):
+        from scripts.generate_assets import dedupe_scene_media
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            public = root / "public"
+            media = public / "media"
+            media.mkdir(parents=True)
+            (media / "a.jpg").write_bytes(b"\xff\xd8" + b"x" * 6000)
+            (media / "b.jpg").write_bytes(b"\xff\xd8" + b"y" * 6000)
+            scenes = [
+                {"mediaKind": "image", "mediaFile": "media/a.jpg", "mediaFiles": ["media/a.jpg"]},
+                {"mediaKind": "image", "mediaFile": "media/a.jpg", "mediaFiles": ["media/a.jpg"]},
+                {"mediaKind": "image", "mediaFile": "media/b.jpg", "mediaFiles": ["media/b.jpg"]},
+            ]
+
+            result = dedupe_scene_media(scenes, str(public))
+
+            report = audit_visual_plan(result, public)
+            self.assertNotIn("Duplicate media files are reused", " ".join(report["warnings"]))
+            self.assertEqual(result[0]["mediaFile"], "media/a.jpg")
+            self.assertEqual(result[1]["mediaKind"], "none")
+            self.assertEqual(result[1]["mediaFiles"], [])
+            self.assertEqual(result[2]["mediaFile"], "media/b.jpg")
+
     def test_counts_media_backed_scenes_not_number_of_frames(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
