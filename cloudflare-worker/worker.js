@@ -258,9 +258,17 @@ export default {
       return new Response("Prompt required", { status: 400 });
     }
     if (prompt.length > MAX_PROMPT_LENGTH) {
+      // Persist the update ID before notifying. Telegram may redeliver webhook
+      // updates; KV deduplication prevents repeated oversized-prompt replies.
+      if (telegramUpdateId !== null && env.PROMPT_CONTEXT_KV) {
+        await env.PROMPT_CONTEXT_KV.put(
+          `telegram-update:${telegramUpdateId}`,
+          "oversized-prompt-acknowledged",
+          { expirationTtl: UPDATE_DEDUPE_TTL_SECONDS }
+        );
+      }
       await sendMessage(env, chatId, "That prompt is too long (maximum 3,500 characters). Please send a shorter version. This update has been acknowledged; the bot is ready for your next message.");
-      // Telegram retries webhook deliveries for non-2xx responses. A validation
-      // error is handled here, so acknowledge it to prevent an endless retry loop.
+      // Return success so Telegram does not retry this rejected update.
       return new Response("Oversized prompt acknowledged", { status: 200 });
     }
     if (!env.GITHUB_REPO || !env.GITHUB_PAT) {
