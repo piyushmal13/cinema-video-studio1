@@ -2024,6 +2024,7 @@ def main():
         "wordAnalysis": analyze_words(
             narration,
             words,
+            max_online=16,
             resolve_online=(
                 not offline_mode
                 and os.environ.get("CINEMA_WORD_MEANING", "1").casefold() not in {"0", "false", "no"}

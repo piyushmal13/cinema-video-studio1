@@ -129,6 +129,7 @@ def analyze_words(
     text: str,
     words: list[dict[str, Any]] | None = None,
     max_words: int = 120,
+    max_online: int = 16,
     resolve_online: bool = True,
     timeout: float = 4.0,
 ) -> list[dict[str, Any]]:
@@ -147,6 +148,7 @@ def analyze_words(
     ordered = ordered[:max_words]
     cache: dict[str, Any] = {}
     output: list[dict[str, Any]] = []
+    online_count = 0
     for index, word in enumerate(ordered):
         context = " ".join(ordered[max(0, index - 3):index + 4])
         visual = is_visual_word(word, context)
@@ -158,9 +160,10 @@ def analyze_words(
             "necessary": visual,
         }
         key = _word_key(word)
-        if resolve_online and visual and key not in cache and len(output) < max_words:
+        if resolve_online and visual and key not in cache and online_count < max_online:
             resolved = resolve_meaning(word, timeout=timeout, cache=cache)
             base.update(resolved)
             base["word"] = word
+            online_count += 1
         output.append(base)
     return output
