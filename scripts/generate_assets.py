@@ -358,6 +358,15 @@ def build_fallback_storyboard(
         "themeColor": color,
         "mode": mode,
         "narration": narration,
+        "hook": specs[0][2],
+        "hookType": {
+            "market_update": "stake",
+            "commercial": "stake",
+            "technology": "question",
+            "explainer": "question",
+            "travel": "reveal",
+            "story": "reveal",
+        }.get(kind, "contradiction"),
         "scenes": scenes,
         "degradedMode": True,
     }
