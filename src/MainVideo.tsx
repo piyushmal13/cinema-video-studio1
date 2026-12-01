@@ -172,7 +172,7 @@ const SubtitleOverlay: React.FC<{
               display: 'inline-block',
               fontFamily: ticker ? '"JetBrains Mono", monospace' : '"Montserrat", system-ui, sans-serif',
               fontSize: isActive ? fontSize : fontSize * 0.94,
-              fontWeight: isActive ? 900 : 750,
+              fontWeight: isActive ? 900 : 700,
               letterSpacing: ticker ? '0.01em' : karaoke ? '-0.02em' : '0.01em',
               textTransform: ticker ? 'none' : 'uppercase',
               color: isActive
@@ -363,7 +363,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
             top: videoData.isLandscape ? '4.5%' : '5.5%',
             left: '7%',
             right: '7%',
-            fontFamily: 'monospace',
+            fontFamily: '"JetBrains Mono", monospace',
             fontSize: 13,
             fontWeight: 800,
             letterSpacing: '0.18em',

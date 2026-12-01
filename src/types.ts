@@ -57,6 +57,14 @@ export interface WordTiming {
   end: number;
 }
 
+export interface WordAnalysis {
+  word: string;
+  meaning?: string;
+  source?: string;
+  photoUrl?: string;
+  necessary?: boolean;
+}
+
 export interface VideoProps extends Record<string, unknown> {
   title: string;
   hook?: string;
@@ -71,6 +79,7 @@ export interface VideoProps extends Record<string, unknown> {
   totalDurationSec: number;
   scenes: SceneItem[];
   words: WordTiming[];
+  wordAnalysis?: WordAnalysis[];
   voiceoverFile?: string;
   ambientScoreFile?: string;
   masterAudioFile?: string;
