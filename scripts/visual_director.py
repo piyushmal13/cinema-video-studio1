@@ -121,6 +121,19 @@ def assign_visual_language(
     for index, scene in enumerate(scenes):
         scene_type = str(scene.get("type", "editorial_montage"))
         options = _TYPE_TREATMENTS.get(scene_type, _GENERIC_TREATMENTS)
+        if (
+            scene_type in {"data_viz", "three_d_bars", "candlestick_chart"}
+            and not scene.get("barValues")
+            and not scene.get("statValue")
+        ):
+            # Never stage an empty chart. Without sourced numbers, use a
+            # designed type beat instead of implying data that does not exist.
+            options = (
+                "kinetic_typography",
+                "documentary_lower_third",
+                "editorial_cover",
+                "cinematic_side_caption",
+            )
         seed = _hash_int(job_id, topic_kind, index, scene.get("headline", ""))
         requested = str(scene.get("visualTreatment", "")).strip()
         if requested not in VISUAL_TREATMENTS:

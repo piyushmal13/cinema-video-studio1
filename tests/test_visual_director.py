@@ -13,7 +13,12 @@ class VisualDirectorTests(unittest.TestCase):
             {"type": "split_compare", "headline": "Two paths", "visualQuery": "two different workflows"},
             {"type": "step_list", "headline": "The sequence", "visualQuery": "hands assembling machine"},
             {"type": "process_diagram", "headline": "How it works", "visualQuery": "industrial process line"},
-            {"type": "data_viz", "headline": "Measured change", "visualQuery": "research data display"},
+            {
+                "type": "data_viz",
+                "headline": "Measured change",
+                "visualQuery": "research data display",
+                "barValues": [{"label": "Before", "value": 4}, {"label": "After", "value": 9}],
+            },
             {"type": "cinema_outro", "headline": "The conclusion", "visualQuery": "city lights at dusk"},
         ]
         result = assign_visual_language(scenes, "explainer", "job-1", "vertical")
@@ -46,6 +51,19 @@ class VisualDirectorTests(unittest.TestCase):
         self.assertTrue(all(a != b for a, b in zip(motions, motions[1:])))
         self.assertTrue(all(a != b for a, b in zip(transitions, transitions[1:])))
 
+    def test_data_scene_without_sourced_numbers_does_not_stage_an_empty_chart(self):
+        scenes = [
+            {
+                "type": "data_viz",
+                "headline": "No verified numbers",
+                "visualQuery": "analyst desk without chart data",
+            }
+        ]
+
+        result = assign_visual_language(scenes, "explainer", "no-data-job", "vertical")
+
+        self.assertNotIn(result[0]["visualTreatment"], {"data_stage", "market_chart"})
+
     def test_mixed_film_gets_layout_and_caption_variety(self):
         scene_types = [
             "cinema_hero",
@@ -70,7 +88,7 @@ class VisualDirectorTests(unittest.TestCase):
         result = assign_visual_language(scenes, "explainer", "variety-job", "vertical")
         treatments = [item["visualTreatment"] for item in result]
         caption_styles = [item["captionStyle"] for item in result]
-        self.assertGreaterEqual(len(set(treatments)), 7)
+        self.assertGreaterEqual(len(set(treatments)), 6)
         self.assertGreaterEqual(len(set(caption_styles)), 3)
         self.assertTrue(all(item in VISUAL_TREATMENTS for item in treatments))
         self.assertTrue(all(a != b for a, b in zip(treatments, treatments[1:])))
