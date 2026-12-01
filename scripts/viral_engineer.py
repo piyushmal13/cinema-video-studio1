@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -10,6 +11,29 @@ import requests
 
 _VIRAL_FLAGS = re.compile(r"(?<!\S)--(?:phonk|viral|meme|trending)(?!\S)", re.IGNORECASE)
 _ERROR_TREND = re.compile(r"^\d{3}$")
+_HOOK_TYPES = ("question", "contradiction", "stake", "reveal", "demo")
+
+_HOOK_DIRECTIONS = {
+    "question": (
+        "open with one specific, slightly uncomfortable question the viewer cannot "
+        "answer yet, then promise the answer in the film"
+    ),
+    "contradiction": (
+        "state the belief most people hold, immediately signal that it is incomplete, "
+        "and make the viewer need the correction"
+    ),
+    "stake": (
+        "name the concrete money, time, risk or opportunity at stake in the first line "
+        "so the viewer knows why this matters now"
+    ),
+    "reveal": (
+        "show the unexpected detail or result first and withhold the explanation until "
+        "the next beat"
+    ),
+    "demo": (
+        "start mid-action with the most visual result, then rewind to show how it happened"
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -20,6 +44,20 @@ class ViralPlan:
     fast_cuts: bool
     scene_count: int
     trending_context: str = ""
+    hook_type: str = "reveal"
+
+    @property
+    def hook_instruction(self) -> str:
+        direction = _HOOK_DIRECTIONS.get(self.hook_type, _HOOK_DIRECTIONS["reveal"])
+        return (
+            f"HOOK LAW ({self.hook_type.upper()}): Scene 1 is the hook, not an introduction. "
+            f"{direction.capitalize()}. The first spoken sentence must be at most 12 words "
+            "and must land within the first 2 seconds. The first scene's headline is the "
+            "on-screen hook; its kicker is a short context tag. Never open with a greeting, "
+            "channel name, 'welcome', 'in today's world', a definition, or a slow logo reveal. "
+            "After the hook, every 2-4 seconds must add a new visual, fact, example, or turn. "
+            "End scenes on forward pressure, not a repeated conclusion."
+        )
 
     @property
     def system_instruction(self) -> str:
@@ -162,6 +200,8 @@ def build_viral_plan(
         if fast_cuts
         else max(7, min(12, round(duration_sec / 4.5)))
     )
+    digest = hashlib.sha256(f"{archetype}\0{prompt.strip().casefold()}".encode("utf-8")).hexdigest()
+    hook_type = _HOOK_TYPES[int(digest[:8], 16) % len(_HOOK_TYPES)]
     return ViralPlan(
         archetype=archetype,
         score_style="phonk" if fast_cuts else "cinema",
@@ -169,17 +209,24 @@ def build_viral_plan(
         fast_cuts=fast_cuts,
         scene_count=scene_count,
         trending_context=trending_context,
+        hook_type=hook_type,
     )
 
 
 def enhance_story_prompt(prompt: str, plan: ViralPlan) -> str:
-    parts = [prompt.strip(), plan.system_instruction]
+    parts = [prompt.strip(), plan.system_instruction, plan.hook_instruction]
     if plan.fast_cuts:
         parts.append(
             f"Aim for approximately {plan.scene_count} scenes with roughly 2.5-second "
             "cuts, while keeping the final scene count between 10 and 14. Give every "
             "scene a distinct purpose, headline, and visual query. Keep the narration complete."
         )
+    parts.append(
+        "RETENTION EDIT: Each scene must contain one new reason to keep watching. "
+        "Use concrete nouns, numbers only when sourced, and a visible change of subject, "
+        "scale or composition between consecutive scenes. Do not repeat the same claim "
+        "in different words. The final scene should resolve the hook instead of restating it."
+    )
     if plan.trending_context:
         parts.append(plan.trending_context)
     return "\n\n".join(part for part in parts if part)

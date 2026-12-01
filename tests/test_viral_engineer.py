@@ -80,6 +80,19 @@ class ViralEngineerTests(unittest.TestCase):
         self.assertIn("Explain gold", prompt)
         self.assertIn("Teach one concrete learning outcome", prompt)
 
+    def test_plan_carries_a_concrete_hook_and_retention_direction(self):
+        plan = build_viral_plan("Explain how gold-market liquidity works", "shorts", 45)
+
+        self.assertIn(
+            plan.hook_type,
+            {"question", "contradiction", "stake", "reveal", "demo"},
+        )
+        prompt = enhance_story_prompt("Explain how gold-market liquidity works", plan)
+        self.assertIn("HOOK LAW", prompt)
+        self.assertIn("first 2 seconds", prompt)
+        self.assertIn("RETENTION EDIT", prompt)
+        self.assertIn("final scene should resolve the hook", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

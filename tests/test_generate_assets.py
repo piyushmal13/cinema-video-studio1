@@ -494,6 +494,69 @@ class GenerateAssetsTests(unittest.TestCase):
             finally:
                 os.chdir(original_dir)
 
+    def test_generic_opening_headline_is_replaced_by_the_short_hook(self):
+        scenes = [
+            {"headline": "Introduction"},
+            {"headline": "The second beat"},
+        ]
+
+        result = generate_assets.apply_hook_opening(
+            scenes,
+            "Gold just broke the rule everyone trusts.",
+        )
+
+        self.assertEqual(result[0]["headline"], "Gold just broke the rule everyone trusts")
+        self.assertEqual(result[0]["hook"], "Gold just broke the rule everyone trusts.")
+        self.assertEqual(result[1]["headline"], "The second beat")
+
+    def test_openverse_fallback_accepts_only_cc0_or_public_domain_photos(self):
+        search = Mock(status_code=200)
+        search.json.return_value = {
+            "results": [
+                {
+                    "title": "Gold bars in a vault",
+                    "license": "by-sa",
+                    "url": "https://images.example/by-sa.jpg",
+                },
+                {
+                    "title": "Gold bars inside a vault",
+                    "license": "cc0",
+                    "url": "https://images.example/gold.jpg",
+                    "creator": "Test Photographer",
+                },
+            ]
+        }
+        search.raise_for_status = Mock()
+        photo = Mock(
+            content=b"\xff\xd8" + b"x" * 6000,
+            headers={"Content-Type": "image/jpeg"},
+        )
+        photo.raise_for_status = Mock()
+        generate_assets.SCENE_MEDIA_CREDITS.clear()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            original_dir = os.getcwd()
+            os.chdir(temp_dir)
+            try:
+                with patch.object(
+                    generate_assets.requests,
+                    "get",
+                    side_effect=[search, photo],
+                ) as get:
+                    result = generate_assets._fetch_openverse_photo(
+                        "gold bars vault", 3, "vertical"
+                    )
+                self.assertEqual(result, ("media/scene_3_openverse.jpg", "image"))
+                self.assertTrue(os.path.isfile("public/media/scene_3_openverse.jpg"))
+                self.assertIn("Openverse", generate_assets.SCENE_MEDIA_CREDITS[3])
+                self.assertEqual(get.call_count, 2)
+                self.assertEqual(
+                    get.call_args_list[0].kwargs["params"]["license"],
+                    "cc0,pdm",
+                )
+            finally:
+                os.chdir(original_dir)
+                generate_assets.SCENE_MEDIA_CREDITS.clear()
+
     def test_archive_video_requires_reusable_rights_and_trims_bounded_file(self):
         search = Mock()
         search.json.return_value = {"response": {"docs": [{"identifier": "gold-film"}]}}

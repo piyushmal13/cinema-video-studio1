@@ -42,6 +42,7 @@ export interface SceneItem {
   shotSize?: string;
   textSide?: 'left' | 'right';
   captionStyle?: 'ticker' | 'minimal' | 'documentary' | 'karaoke';
+  mediaCredit?: string;
   transitionStyle?: 'dissolve' | 'push' | 'wipe' | 'flash';
   composition?: 'portrait' | 'widescreen';
   cameraMotion?: CameraMotion;
@@ -58,6 +59,8 @@ export interface WordTiming {
 
 export interface VideoProps extends Record<string, unknown> {
   title: string;
+  hook?: string;
+  hookType?: 'question' | 'contradiction' | 'stake' | 'reveal' | 'demo';
   brandTag: string;
   themeColor: string;
   mode: 'cinema' | 'shorts';

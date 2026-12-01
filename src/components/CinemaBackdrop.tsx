@@ -151,7 +151,9 @@ export const CinemaBackdrop: React.FC<{
     ? `linear-gradient(90deg,${backdropAccent}1c 1px,transparent 1px),linear-gradient(${backdropAccent}1c 1px,transparent 1px),radial-gradient(ellipse at 65% 42%,${backdropAccent}25, #05080e 66%)`
     : visualTreatment === 'comparative_split'
       ? 'linear-gradient(105deg,rgba(127,29,29,0.42),rgba(4,8,14,0.9) 49%,rgba(34,197,94,0.22)),#05080e'
-      : `radial-gradient(ellipse at 58% 42%, ${backdropAccent}34 0%, #101722 42%, #04060a 100%)`;
+      : visualTreatment === 'kinetic_typography'
+        ? `repeating-linear-gradient(135deg,${backdropAccent}10 0 2px,transparent 2px 22px),radial-gradient(ellipse at 72% 28%,${backdropAccent}2e 0%,#0b111b 46%,#04060a 100%)`
+        : `radial-gradient(ellipse at 58% 42%, ${backdropAccent}34 0%, #101722 42%, #04060a 100%)`;
 
   const scrim = LIGHT_TREATMENTS.has(visualTreatment)
     ? 'linear-gradient(0deg,rgba(2,5,9,0.76) 0%,rgba(2,5,9,0.18) 37%,rgba(2,5,9,0.02) 68%)'
