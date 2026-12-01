@@ -76,6 +76,7 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 RAW_PROMPT = os.environ.get("PROMPT", "Create a cinematic short film on how AI is transforming global finance").strip()
 JOB_ID = os.environ.get("CINEMA_JOB_ID", "").strip() or str(time.time_ns())
 SCENE_MEDIA_FILES: dict[int, list[str]] = {}
+SCENE_MEDIA_CREDITS: dict[int, str] = {}
 
 os.makedirs("public/media", exist_ok=True)
 os.makedirs("out", exist_ok=True)
@@ -95,11 +96,17 @@ Never add a brand, logo, watermark, CTA or product promotion unless a brandTag i
 
 Return ONLY one valid JSON object:
 - title: specific, concise title
+- hook: the exact opening spoken line (at most 12 words). It must be the first sentence of narration.
+- hookType: one of question, contradiction, stake, reveal, demo.
 - narration: complete spoken narration
 - scenes: {scene_count_instruction} scenes. Each scene must include type, weight, kicker, headline,
   visualQuery (4–7 specific words), cameraMotion, sfxCue and visualTreatment.
 - Optional: subline, statValue, bullets (up to 4), leftLabel, rightLabel, barValues (source-backed only),
   mediaMode ("video", "image", or "graphic"), shotSize.
+
+The first scene's headline must be the on-screen hook, not a section label. Do not spend the opening
+scene on a greeting, logo, channel name, definition, or generic context. Put the most visually
+arresting subject in scene 1 and make the next scene answer the question the hook raises.
 - visualTreatment must be one of hero_full_bleed, documentary_lower_third, editorial_split,
   editorial_cover, kinetic_typography, vertical_timeline, process_blueprint, comparative_split,
   data_stage, market_chart, orbit_stage, cinema_end_frame, immersive_photo, photo_essay,
@@ -948,8 +955,148 @@ def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str,
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as image_file:
             image_file.write(image_response.content)
+        credit_title = re.sub(r"^File:", "", title).rsplit(".", 1)[0]
+        SCENE_MEDIA_CREDITS[idx] = (
+            f"{credit_title} · {license_name.upper()} · Wikimedia Commons"
+        )
         print(f"Using Wikimedia Commons {license_name} photo for scene {idx}: {title}")
         return relative_path, "image"
+    return "", "none"
+
+
+_OPENVERSE_REJECT = re.compile(
+    r"\b(?:mirror|painting|drawing|sketch|sculpture|statue|coat|dress|"
+    r"uniform|costume|manuscript|book|map|document|poster|stamp|banknote)\b",
+    re.IGNORECASE,
+)
+
+
+def _openverse_queries(query: str) -> list[str]:
+    """Relax a specific shot query while preserving the head of the subject."""
+    terms = _visual_subject_terms(query)
+    candidates = [
+        re.sub(r"\s+", " ", query).strip(),
+        " ".join(terms[-3:]),
+        " ".join(terms[-2:]),
+        " ".join(terms[:2]),
+    ]
+    unique: list[str] = []
+    for candidate in candidates:
+        if candidate and candidate.casefold() not in {item.casefold() for item in unique}:
+            unique.append(candidate)
+    return unique[:4]
+
+
+def _word_in(term: str, haystack: str) -> bool:
+    return re.search(
+        rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])",
+        haystack,
+    ) is not None
+
+
+def _openverse_score(title: str, tags: list[str], query: str) -> int:
+    """Rank a CC result against the shot subject; negative means reject."""
+    haystack = " ".join([title, *tags]).casefold()
+    if _REJECT_MEDIA_TERMS.search(haystack) or _OPENVERSE_REJECT.search(haystack):
+        return -1
+    terms = _visual_subject_terms(query)
+    if not terms:
+        return -1
+    matched = [term for term in terms if _word_in(term, haystack)]
+    if not matched:
+        return -1
+    proper_noun = any(
+        word[:1].isupper()
+        for word in re.findall(r"[A-Za-z][A-Za-z0-9-]{2,}", query)
+        if word.casefold() in terms
+    )
+    head_hit = any(_word_in(term, haystack) for term in terms[-2:])
+    if len(terms) > 2 and not proper_noun and not head_hit:
+        return -1
+    if len(terms) > 2 and not proper_noun and len(matched) < 2:
+        return -1
+    return len(matched) + (2 if head_hit else 0) + (1 if proper_noun else 0)
+
+
+def _openverse_results(query: str, orientation: str, limit: int = 8) -> list[dict]:
+    """Search CC0/public-domain photography when Commons has no subject match."""
+    params = {
+        "q": query,
+        "page_size": max(1, min(20, limit)),
+        "license": "cc0,pdm",
+        "mature": "false",
+    }
+    params["aspect_ratio"] = "tall" if orientation != "landscape" else "wide"
+    response = requests.get(
+        "https://api.openverse.org/v1/images/",
+        params=params,
+        headers={"User-Agent": "CinemaVideoStudio/1.0 (CC media search)"},
+        timeout=(4, 8),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    results = payload.get("results", []) if isinstance(payload, dict) else []
+    return [item for item in results if isinstance(item, dict)]
+
+
+def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str, str]:
+    seen_urls: set[str] = set()
+    for search_query in _openverse_queries(query):
+        try:
+            results = _openverse_results(search_query, orientation)
+        except (requests.RequestException, ValueError) as error:
+            print(f"Openverse search unavailable for {search_query!r}: {error}")
+            continue
+        candidates = []
+        for result in results:
+            title = str(result.get("title", ""))
+            tags = [
+                str(tag.get("name", ""))
+                for tag in (result.get("tags") or [])
+                if isinstance(tag, dict) and tag.get("name")
+            ]
+            score = _openverse_score(title, tags, query)
+            if score > 0:
+                candidates.append((score, result))
+        for _, result in sorted(candidates, key=lambda item: item[0], reverse=True):
+            title = str(result.get("title", ""))
+            license_name = str(result.get("license", "")).casefold()
+            image_url = str(result.get("url", ""))
+            if (
+                license_name not in {"cc0", "pdm"}
+                or not image_url.startswith("https://")
+                or image_url in seen_urls
+            ):
+                continue
+            seen_urls.add(image_url)
+            try:
+                image_response = requests.get(
+                    image_url,
+                    headers={"User-Agent": "CinemaVideoStudio/1.0"},
+                    timeout=(5, 12),
+                )
+                image_response.raise_for_status()
+            except requests.RequestException as error:
+                print(f"Openverse image unavailable: {error}")
+                continue
+            content_type = image_response.headers.get("Content-Type", "").split(";")[0].strip().lower()
+            if (
+                len(image_response.content) <= 5000
+                or len(image_response.content) > 15 * 1024 * 1024
+                or content_type not in {"image/jpeg", "image/png", "image/webp"}
+            ):
+                continue
+            suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[content_type]
+            relative_path = f"media/scene_{idx}_openverse{suffix}"
+            path = os.path.join("public", relative_path.replace("/", os.sep))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as image_file:
+                image_file.write(image_response.content)
+            creator = re.sub(r"\s+", " ", str(result.get("creator") or "Unknown creator")).strip()
+            license_label = "CC0" if license_name == "cc0" else "PUBLIC DOMAIN"
+            SCENE_MEDIA_CREDITS[idx] = f"{title or search_query} · {creator} · {license_label} · Openverse"
+            print(f"Using Openverse {license_label} photo for scene {idx}: {title or search_query}")
+            return relative_path, "image"
     return "", "none"
 
 
@@ -1039,9 +1186,16 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
         print(f"Flux image fallback on scene {idx}: {error}")
 
     try:
-        return _fetch_wikimedia_photo(query, idx, orientation)
+        relative_path, media_kind = _fetch_wikimedia_photo(query, idx, orientation)
+        if media_kind != "none":
+            return relative_path, media_kind
     except (requests.RequestException, ValueError, TypeError, OSError) as error:
         print(f"Wikimedia Commons photo fallback on scene {idx}: {error}")
+
+    try:
+        return _fetch_openverse_photo(query, idx, orientation)
+    except (requests.RequestException, ValueError, TypeError, OSError) as error:
+        print(f"Openverse photo fallback on scene {idx}: {error}")
     return "", "none"
 
 
@@ -1309,6 +1463,28 @@ def mix_final_audio(
         raise RuntimeError("FFmpeg did not produce the mastered audio mix.")
 
 
+_GENERIC_HEADLINE = re.compile(
+    r"^(?:introduction|intro|the beginning|opening|overview|the hook|hook|"
+    r"what is (?:this|it)|let'?s begin|welcome)\W*$",
+    re.IGNORECASE,
+)
+
+
+def apply_hook_opening(scenes: list[dict], hook: str) -> list[dict]:
+    """Make the first on-screen line carry the hook without rewriting narration."""
+    if not scenes:
+        return scenes
+    cleaned = re.sub(r"\s+", " ", str(hook or "")).strip()
+    if not cleaned:
+        return scenes
+    first = scenes[0]
+    headline = re.sub(r"\s+", " ", str(first.get("headline", ""))).strip()
+    if (not headline or _GENERIC_HEADLINE.match(headline)) and len(cleaned.split()) <= 12:
+        first["headline"] = cleaned.rstrip(" .!?")
+    first["hook"] = cleaned
+    return scenes
+
+
 def sanitize_narration(text: str) -> str:
     cleaned = html.unescape(str(text or ""))
     cleaned = re.sub(r"```[\w-]*\s*([\s\S]*?)```", r"\1", cleaned)
@@ -1520,6 +1696,19 @@ def main():
         strip_viral_flags(route.prompt),
         route.format_hint,
     )
+    # Short-form films need trend awareness even when the operator forgets the
+    # --trending flag. Keep the lookup bounded and optional so a blocked or slow
+    # trends endpoint can never fail a render.
+    if (
+        not offline_mode
+        and not trending_context
+        and intent.mode == "shorts"
+        and os.environ.get("CINEMA_TRENDS", "1").casefold() not in {"0", "false", "no"}
+    ):
+        try:
+            trending_context = fetch_trending_context(timeout=4.0)
+        except requests.RequestException as error:
+            print(f"Google Trends context unavailable; continuing without it: {error}")
     orientation = intent.format
     subject_text = intent.script_text if intent.input_mode == "script" else intent.prompt
     topic_kind = classify_topic(subject_text)
@@ -1629,9 +1818,18 @@ def main():
         intent.script_text if intent.input_mode == "script" else storyboard["narration"]
     )
     narration = sanitize_narration(narration_source)
+    hook = storyboard.get("hook")
+    if not isinstance(hook, str) or not hook.strip():
+        hook = re.split(r"(?<=[.!?])\s+", narration.strip(), maxsplit=1)[0]
+    hook = re.sub(r"\s+", " ", hook).strip()[:180]
+    hook_type = str(storyboard.get("hookType", "")).strip().casefold()
+    if hook_type not in {"question", "contradiction", "stake", "reveal", "demo"}:
+        hook_type = viral_plan.hook_type
     scenes = diversify_scenes(storyboard.get("scenes", []))
+    scenes = apply_hook_opening(scenes, hook)
     scenes = assign_visual_language(scenes, topic_kind, JOB_ID, orientation)
     SCENE_MEDIA_FILES.clear()
+    SCENE_MEDIA_CREDITS.clear()
     if not scenes:
         raise RuntimeError("Creative director returned no usable scenes.")
 
@@ -1711,6 +1909,9 @@ def main():
         scene["mediaFiles"] = SCENE_MEDIA_FILES.get(
             idx, [media_file] if media_file else []
         )
+        credit = SCENE_MEDIA_CREDITS.get(idx)
+        if credit:
+            scene["mediaCredit"] = credit
         scene["visualSeed"] = stable_visual_seed(JOB_ID, idx, query)
         timed_scenes.append(scene)
 
@@ -1743,6 +1944,8 @@ def main():
 
     output = {
         "title": storyboard.get("title", "Cinema AI Video"),
+        "hook": hook,
+        "hookType": hook_type,
         "narration": narration,
         "brandTag": intent.brand,
         "themeColor": intent.color,

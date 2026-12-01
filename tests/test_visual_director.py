@@ -46,6 +46,35 @@ class VisualDirectorTests(unittest.TestCase):
         self.assertTrue(all(a != b for a, b in zip(motions, motions[1:])))
         self.assertTrue(all(a != b for a, b in zip(transitions, transitions[1:])))
 
+    def test_mixed_film_gets_layout_and_caption_variety(self):
+        scene_types = [
+            "cinema_hero",
+            "documentary",
+            "step_list",
+            "split_compare",
+            "data_viz",
+            "editorial_montage",
+            "cinema_hero",
+            "process_diagram",
+            "cinema_outro",
+            "editorial_montage",
+        ]
+        scenes = [
+            {
+                "type": scene_type,
+                "headline": f"Headline {index}",
+                "visualQuery": f"query subject {index}",
+            }
+            for index, scene_type in enumerate(scene_types)
+        ]
+        result = assign_visual_language(scenes, "explainer", "variety-job", "vertical")
+        treatments = [item["visualTreatment"] for item in result]
+        caption_styles = [item["captionStyle"] for item in result]
+        self.assertGreaterEqual(len(set(treatments)), 7)
+        self.assertGreaterEqual(len(set(caption_styles)), 3)
+        self.assertTrue(all(item in VISUAL_TREATMENTS for item in treatments))
+        self.assertTrue(all(a != b for a, b in zip(treatments, treatments[1:])))
+
     def test_orientation_is_carried_to_every_scene(self):
         scenes = [{"type": "cinema_hero", "headline": "Wide image", "visualQuery": "city panorama"}]
         result = assign_visual_language(scenes, "travel", "wide-job", "landscape")
