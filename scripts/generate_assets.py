@@ -1494,6 +1494,68 @@ def apply_hook_opening(scenes: list[dict], hook: str) -> list[dict]:
     return scenes
 
 
+def _media_hash(path: str) -> str | None:
+    try:
+        digest = hashlib.sha256()
+        with open(path, "rb") as media_file:
+            for chunk in iter(lambda: media_file.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def _scene_media_path(public_dir: str, relative: str) -> str:
+    parts = relative.replace("\\", "/").split("/")
+    return os.path.join(public_dir, *parts)
+
+
+def dedupe_scene_media(scenes: list[dict], public_dir: str = "public") -> list[dict]:
+    """Keep media distinct across scenes without silently reusing identical files.
+
+    The render quality gate treats duplicate media as a critical defect. Prefer
+    distinct provider results; if a scene can only produce a duplicate, leave
+    it as a designed scene rather than reusing the same image bytes.
+    """
+    used_hashes: set[str] = set()
+    for scene in scenes:
+        if scene.get("mediaKind") not in {"image", "video"}:
+            continue
+        primary = scene.get("mediaFile")
+        sequence = scene.get("mediaFiles") if isinstance(scene.get("mediaFiles"), list) else []
+        candidates: list[str] = []
+        if isinstance(primary, str) and primary.strip():
+            candidates.append(primary.strip())
+        for item in sequence:
+            if isinstance(item, str) and item.strip():
+                candidates.append(item.strip())
+        kept: list[str] = []
+        kept_hashes: set[str] = set()
+        seen_paths: set[str] = set()
+        for relative in candidates:
+            if relative in seen_paths:
+                continue
+            seen_paths.add(relative)
+            path = _scene_media_path(public_dir, relative)
+            if not os.path.isfile(path):
+                continue
+            digest = _media_hash(path)
+            if digest is None or digest in used_hashes or digest in kept_hashes:
+                continue
+            kept.append(relative)
+            kept_hashes.add(digest)
+        if not kept:
+            scene["mediaFile"] = ""
+            scene["mediaKind"] = "none"
+            scene["mediaFiles"] = []
+            scene.pop("mediaCredit", None)
+        else:
+            scene["mediaFile"] = kept[0]
+            scene["mediaFiles"] = kept
+            used_hashes.update(kept_hashes)
+    return scenes
+
+
 def sanitize_narration(text: str) -> str:
     cleaned = html.unescape(str(text or ""))
     cleaned = re.sub(r"```[\w-]*\s*([\s\S]*?)```", r"\1", cleaned)
@@ -1925,6 +1987,7 @@ def main():
         timed_scenes.append(scene)
 
     # Visual audit is diagnostic: a weak asset is reported instead of being disguised as success.
+    timed_scenes = dedupe_scene_media(timed_scenes, "public")
     visual_report = audit_visual_plan(timed_scenes, "public")
     if visual_report.get("warnings"):
         for warning in visual_report["warnings"]:
