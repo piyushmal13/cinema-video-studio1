@@ -136,13 +136,6 @@ const AnimatedKicker: React.FC<{
       transform: `translateY(${(1 - p) * 10}px)`,
     }}>
       <span style={{
-        width: interpolate(p, [0, 1], [0, 30]),
-        height: 2,
-        background: color,
-        borderRadius: 2,
-        boxShadow: `0 0 14px ${color}88`,
-      }} />
-      <span style={{
         color,
         font: '700 12px "JetBrains Mono", monospace',
         letterSpacing: '0.2em',
