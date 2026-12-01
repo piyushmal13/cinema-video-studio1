@@ -3,8 +3,6 @@ name: Preview Typography QC
 on:
   workflow_dispatch:
   push:
-    paths:
-      - ".preview-trigger"
 
 jobs:
   preview:
