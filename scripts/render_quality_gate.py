@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -36,8 +37,14 @@ def overlapping_boxes(rows: list[dict[str, Any]], threshold: float = 0.30) -> li
             confidence = None
         if confidence is not None and confidence < 60:
             continue
+        text = str(row["text"]).strip()
+        # Tesseract occasionally emits standalone punctuation/noise tokens
+        # (e.g. "|", ">", "»", ">»") for thin rules or gradients. A token with
+        # no letters or digits cannot be a real on-screen word collision.
+        if not re.search(r"[A-Za-z0-9]", text):
+            continue
         if width > 0 and height > 0:
-            words.append((str(row["text"]).strip(), left, top, left + width, top + height))
+            words.append((text, left, top, left + width, top + height))
 
     collisions = []
     for index, first in enumerate(words):
