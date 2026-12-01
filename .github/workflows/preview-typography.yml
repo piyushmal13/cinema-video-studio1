@@ -1,0 +1,57 @@
+name: Preview Typography QC
+
+on:
+  workflow_dispatch:
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install render dependencies
+        run: |
+          npm ci
+          pip install -r requirements.txt
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+
+      - name: Build offline scene data
+        env:
+          CINEMA_OFFLINE: '1'
+          CINEMA_JOB_ID: preview-typography-qc
+          FORMAT: vertical
+          PROMPT: How gold-market liquidity actually works, with a surprising hook
+        run: |
+          python scripts/generate_assets.py
+          python - <<'PY'
+          import json
+          data = json.load(open('public/video_data.json', encoding='utf-8'))
+          print('scenes', len(data['scenes']))
+          print('treatments', [s.get('visualTreatment') for s in data['scenes']])
+          print('captions', [s.get('captionStyle') for s in data['scenes']])
+          print('hook', data.get('hook'), data.get('hookType'))
+          print('words', len(data.get('words', [])))
+          PY
+
+      - name: Render typography preview
+        run: npx remotion render src/index.ts MainComp out/preview.mp4 --gl=swangle --crf=20
+
+      - name: Upload preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: typography-preview
+          path: |
+            out/preview.mp4
+            public/video_data.json
+          retention-days: 3
