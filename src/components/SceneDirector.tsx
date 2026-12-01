@@ -590,12 +590,7 @@ export const SceneDirector: React.FC<Props> = ({
   }
 
   // 3. Process / timeline: numbered narrative rail with a visible connective line.
-  if (
-    treatment === 'process_blueprint'
-    || treatment === 'vertical_timeline'
-    || scene.type === 'process_diagram'
-    || scene.type === 'step_list'
-  ) {
+  if (treatment === 'process_blueprint' || treatment === 'vertical_timeline') {
     const items = scene.bullets || [];
     const hasItems = items.length > 0;
     return (
@@ -692,7 +687,7 @@ export const SceneDirector: React.FC<Props> = ({
   }
 
   // 4. Comparative split: angled opposing panels with a spring-loaded VS marker.
-  if (treatment === 'comparative_split' || scene.type === 'split_compare') {
+  if (treatment === 'comparative_split') {
     const pA = reveal(frame, fps, 4, 18, 100);
     const pB = reveal(frame, fps, 8, 18, 100);
     const panelA: React.CSSProperties = {
@@ -783,13 +778,7 @@ export const SceneDirector: React.FC<Props> = ({
   }
 
   // 5. Data stage: animated bars, a count-up metric and a visible analytical grid.
-  if (
-    treatment === 'data_stage'
-    || treatment === 'market_chart'
-    || scene.type === 'data_viz'
-    || scene.type === 'candlestick_chart'
-    || scene.type === 'three_d_bars'
-  ) {
+  if (treatment === 'data_stage' || treatment === 'market_chart') {
     const bars = scene.barValues?.filter((bar) => Number.isFinite(bar.value) && bar.value >= 0) || [];
     const maxValue = Math.max(1, ...bars.map((bar) => bar.value));
     const hasBody = bars.length > 0 || Boolean(scene.bullets?.length);
@@ -982,7 +971,7 @@ export const SceneDirector: React.FC<Props> = ({
       }}>
         <GhostIndex index={sceneIndex} color={themeColor} size={isLandscape ? 320 : 390} side={align} />
         <div style={{
-          width: '100%',
+          width: 'fit-content',
           maxWidth,
           paddingLeft: align === 'left' ? 22 : 0,
           paddingRight: align === 'right' ? 22 : 0,
@@ -992,7 +981,7 @@ export const SceneDirector: React.FC<Props> = ({
           <AnimatedKicker color={themeColor} align={align}>{kicker || 'THE HOOK'}</AnimatedKicker>
           <AnimatedHeadline
             text={title}
-            size={Math.max(56, Math.min(isLandscape ? 100 : 92, fittedTitleSize * 1.62))}
+            size={Math.max(64, Math.min(isLandscape ? 112 : 108, fittedTitleSize * 1.95))}
             align={align}
             accentColor={themeColor}
             fontFamily={textFont}
@@ -1026,11 +1015,7 @@ export const SceneDirector: React.FC<Props> = ({
   }
 
   // 7b. Hero / editorial cover: a lower-left or lower-right cover line, not a top card.
-  if (
-    treatment === 'hero_full_bleed'
-    || treatment === 'editorial_cover'
-    || scene.type === 'cinema_hero'
-  ) {
+  if (treatment === 'hero_full_bleed' || treatment === 'editorial_cover') {
     const right = scene.textSide === 'right';
     const serifCover = treatment === 'editorial_cover';
     return (

@@ -37,8 +37,12 @@ import { readableTextColor } from './utils/color';
 const defaultVideoData = rawVideoData as VideoProps;
 
 const CAPTION_STOPWORDS = new Set([
-  'a', 'an', 'and', 'as', 'at', 'be', 'but', 'by', 'for', 'from', 'in', 'into',
-  'is', 'it', 'its', 'of', 'on', 'or', 'the', 'to', 'was', 'with', 'that', 'this',
+  'a', 'an', 'and', 'as', 'at', 'be', 'but', 'by', 'can', 'do', 'does', 'for',
+  'from', 'had', 'has', 'have', 'he', 'her', 'his', 'how', 'i', 'if', 'in',
+  'into', 'is', 'it', 'its', 'may', 'might', 'must', 'my', 'no', 'not', 'of',
+  'on', 'or', 'our', 'she', 'should', 'so', 'than', 'that', 'the', 'their',
+  'then', 'they', 'this', 'to', 'was', 'we', 'were', 'what', 'when', 'which',
+  'who', 'why', 'will', 'with', 'would', 'you', 'your',
 ]);
 
 const isCaptionStopword = (word: string) =>
