@@ -916,8 +916,8 @@ export const SceneDirector: React.FC<Props> = ({
           side={right ? 'left' : 'right'}
         />
         <div style={{
-          width: isLandscape ? '48%' : '86%',
-          maxWidth: maxWidth * 0.88,
+          width: isLandscape ? '48%' : '74%',
+          maxWidth: maxWidth * 0.78,
           padding: '22px 20px',
           borderLeft: right ? undefined : `4px solid ${themeColor}`,
           borderRight: right ? `4px solid ${themeColor}` : undefined,
@@ -981,7 +981,7 @@ export const SceneDirector: React.FC<Props> = ({
           <AnimatedKicker color={themeColor} align={align}>{kicker || 'THE HOOK'}</AnimatedKicker>
           <AnimatedHeadline
             text={title}
-            size={Math.max(64, Math.min(isLandscape ? 112 : 108, fittedTitleSize * 1.95))}
+            size={Math.max(64, Math.min(isLandscape ? 124 : 132, fittedTitleSize * 2.2))}
             align={align}
             accentColor={themeColor}
             fontFamily={textFont}
@@ -1019,17 +1019,24 @@ export const SceneDirector: React.FC<Props> = ({
     const right = scene.textSide === 'right';
     const serifCover = treatment === 'editorial_cover';
     return (
-      <div style={{
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: isLandscape ? '12%' : '17%',
-        padding: isLandscape ? '0 8%' : '0 7%',
-        zIndex: 25,
-        pointerEvents: 'none',
-        display: 'flex',
-        justifyContent: right ? 'flex-end' : 'flex-start',
-      }}>
+      <>
+        <GhostIndex
+          index={sceneIndex}
+          color={themeColor}
+          size={isLandscape ? 320 : 380}
+          side={right ? 'left' : 'right'}
+        />
+        <div style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: isLandscape ? '12%' : '17%',
+          padding: isLandscape ? '0 8%' : '0 7%',
+          zIndex: 25,
+          pointerEvents: 'none',
+          display: 'flex',
+          justifyContent: right ? 'flex-end' : 'flex-start',
+        }}>
         <div style={{
           maxWidth: isLandscape ? '68%' : '94%',
           textAlign: right ? 'right' : 'left',
@@ -1060,7 +1067,8 @@ export const SceneDirector: React.FC<Props> = ({
             delay={18}
           >{subline}</Subline>
         </div>
-      </div>
+        </div>
+      </>
     );
   }
 
