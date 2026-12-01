@@ -267,9 +267,10 @@ export default {
           { expirationTtl: UPDATE_DEDUPE_TTL_SECONDS }
         );
       }
-      await sendMessage(env, chatId, "That prompt is too long (maximum 3,500 characters). Please send a shorter version. This update has been acknowledged; the bot is ready for your next message.");
-      // Return success so Telegram does not retry this rejected update.
-      return new Response("Oversized prompt acknowledged", { status: 200 });
+      // Silently acknowledge oversized updates. Do not send a Telegram reply:
+      // this prevents repeated limit notices while allowing the next message.
+      // The update ID is stored above so Telegram redeliveries are ignored.
+      return new Response("Oversized prompt silently acknowledged", { status: 200 });
     }
     if (!env.GITHUB_REPO || !env.GITHUB_PAT) {
       await sendMessage(env, chatId, "The video pipeline is not configured yet. Please contact the bot owner.");
