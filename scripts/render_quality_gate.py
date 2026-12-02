@@ -64,8 +64,13 @@ def overlapping_boxes(rows: list[dict[str, Any]], threshold: float = 0.30) -> li
             first_center_y = (first[2] + first[4]) / 2
             second_center_y = (second[2] + second[4]) / 2
             min_width = min(first_width, second_width)
+            # Tight kerning/accent styling can make one OCR box extend across
+            # most of a neighbouring word on the same baseline while both words
+            # remain clearly readable (for example EQUITY/ONE in frame 0023).
+            # 0.85 still catches genuine side-by-side glyph collisions, which
+            # rarely reach this level of containment without obscuring a word.
             horizontal_containment = bool(
-                min_width and x_overlap / min_width >= 0.95
+                min_width and x_overlap / min_width >= 0.85
             )
             same_baseline = abs(first_center_y - second_center_y) <= 0.35 * max(
                 first_height, second_height
