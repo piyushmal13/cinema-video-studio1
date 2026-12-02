@@ -1,6 +1,6 @@
 # Reference-Driven Editing and Workflow Orchestration
 
-Updated: 28 November 2026.
+Updated: 2 December 2026.
 
 ## Product behaviour we are building
 
@@ -22,6 +22,23 @@ The production contract should distinguish **reference intent** from **content t
 - Uses the existing `GEMINI_API_KEY` for bounded Gemini multimodal image understanding when configured, resizing images before transmission; `GEMINI_MODEL` or `CINEMA_REFERENCE_VISION_MODEL` selects the model. If no Gemini key is configured, it can call a user-configured Ollama vision model (`CINEMA_VISION_BASE_URL`, `CINEMA_VISION_MODEL`).
 - Produces a machine-readable `reference_style.json` with limitations and editing guidance.
 - Smart-crops reference images to vertical, landscape or square while respecting an explicit focal point or a lightweight entropy-based focal heuristic.
+
+### Measured senior-editor profile
+
+`scripts/reference_style_profile.py` extends the reference path from cue extraction to measurable editorial DNA. It reads the existing `reference_style.json`, probes the local reference video and emits `out/reference_style_profile.json` with:
+
+- cadence: cut list, shot count, interval distribution, average/median shot length and rhythm regularity;
+- grade: mean luma, saturation, dominant palette and a named look;
+- typography: OCR-derived text zones, safe margins and headline cap-height estimate;
+- audio: RMS median, working range, silence share and peak;
+- motion: inter-frame delta sampled at 2 fps;
+- a bounded `prompt_context` plus concrete `editor_rules`.
+
+The CLI also supports `--ocr-json` for an external word-box pass and `--context` to print a capped direction string for `PROMPT_CONTEXT`.
+
+`scripts/senior_editor.py` applies the profile to the storyboard before scene timing: it regularizes weights toward the reference rhythm when the narration duration belongs to the same pacing family, tightens overlong headlines/sublines toward one message per shot, and records an advisory `editorDirection` on the output. It never changes narration, source media, fonts' required vocabulary or the synthesized audio. A read-only audit reports layout/media/treatment issues without blocking delivery.
+
+A reference reel is still direction only. Its frames, audio and OCR text are never copied into the rendered film or reused as stock media.
 
 Important: the entropy heuristic is not semantic object detection. A production-grade crop should prefer a vision model's subject/focal-point output, then face/person detection where appropriate, then the heuristic, and finally a human override. Never crop logos, text, faces or product labels blindly.
 
