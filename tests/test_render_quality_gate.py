@@ -20,6 +20,16 @@ class RenderQualityGateTests(unittest.TestCase):
         ]
         self.assertEqual(overlapping_boxes(rows), [])
 
+    def test_ignores_tight_kerning_same_baseline_ocr_boxes(self):
+        # Frame 0023 of run 46842048972: Tesseract reads both words clearly on
+        # the same baseline, but its EQUITY box extends over 92% of ONE. This
+        # is a kerning/accent segmentation artifact, not a visible collision.
+        rows = [
+            {"level": "5", "text": "EQUITY", "left": "225", "top": "853", "width": "151", "height": "27", "conf": "96"},
+            {"level": "5", "text": "ONE", "left": "340", "top": "849", "width": "39", "height": "35", "conf": "89"},
+        ]
+        self.assertEqual(overlapping_boxes(rows), [])
+
     def test_does_not_flag_separate_text_lines(self):
         rows = [
             {"level": "5", "text": "TITLE", "left": "10", "top": "10", "width": "100", "height": "25"},
