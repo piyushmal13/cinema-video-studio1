@@ -79,6 +79,10 @@ jobs:
             --output out/reference_style.json \
             --contact-sheet-dir out/reference_frames \
             --crop-to "$FORMAT"
+          python scripts/reference_style_profile.py \
+            --manifest out/reference_manifest.json \
+            --style out/reference_style.json \
+            --output out/reference_style_profile.json
 
       - name: Prepare compact audio vault
         run: python scripts/setup_real_audio.py
@@ -108,6 +112,9 @@ jobs:
         run: |
           if [ -f out/reference_style.json ]; then
             export PROMPT_CONTEXT="$(python scripts/reference_context.py --report out/reference_style.json --existing "$PROMPT_CONTEXT")"
+          fi
+          if [ -f out/reference_style_profile.json ]; then
+            export PROMPT_CONTEXT="$(python scripts/reference_style_profile.py --context out/reference_style_profile.json --existing "$PROMPT_CONTEXT")"
           fi
           python scripts/generate_assets.py
 
@@ -185,6 +192,7 @@ jobs:
             out/production_ledger.jsonl
             out/render_quality_report.json
             out/reference_style.json
+            out/reference_style_profile.json
             out/reference_frames/**
             out/reference_crops/**
           if-no-files-found: ignore

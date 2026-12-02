@@ -44,6 +44,7 @@ if __package__:
     from .word_semantics import analyze_words
     from .kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from .reference_analyzer import prepare_reference_images, reference_prompt_context
+    from .senior_editor import apply_edit_plan, load_profile as load_style_profile
     from .stock_video_engine import fetch_best_real_video, resolve_concrete_subject
 else:
     from prompt_intent import compose_story_prompt, parse_prompt_intent, validate_storyboard
@@ -72,6 +73,7 @@ else:
     from word_semantics import analyze_words
     from kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from reference_analyzer import prepare_reference_images, reference_prompt_context
+    from senior_editor import apply_edit_plan, load_profile as load_style_profile
     from stock_video_engine import fetch_best_real_video, resolve_concrete_subject
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -1937,6 +1939,13 @@ def main():
             for scene in scenes:
                 scene["sourceNote"] = source_note
 
+    # A supplied reference video now produces a measured edit plan. Apply it
+    # before scene timing so weights and typography affect both the Remotion
+    # timeline and the already-synthesised narration duration.
+    style_profile = load_style_profile("out/reference_style_profile.json")
+    if style_profile.get("available"):
+        scenes = apply_edit_plan(scenes, style_profile, total_duration)
+
     total_weight = sum(float(scene.get("weight", 1.0)) for scene in scenes)
     cursor = 0.0
     timed_scenes = []
@@ -2031,6 +2040,7 @@ def main():
             ),
             timeout=4.0,
         ),
+        "editorDirection": (style_profile.get("editor_rules") or [])[:5],
         "brandTag": intent.brand,
         "themeColor": intent.color,
         "mode": intent.mode,

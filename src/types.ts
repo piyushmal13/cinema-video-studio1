@@ -49,6 +49,7 @@ export interface SceneItem {
   sfxCue?: 'boom' | 'whoosh' | 'riser' | 'pulse';
   accentColor?: string;
   sourceNote?: string;
+  editNote?: string;
 }
 
 export interface WordTiming {
@@ -80,6 +81,7 @@ export interface VideoProps extends Record<string, unknown> {
   scenes: SceneItem[];
   words: WordTiming[];
   wordAnalysis?: WordAnalysis[];
+  editorDirection?: string[];
   voiceoverFile?: string;
   ambientScoreFile?: string;
   masterAudioFile?: string;
