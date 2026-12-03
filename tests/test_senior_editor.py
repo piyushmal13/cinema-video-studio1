@@ -42,6 +42,28 @@ class SeniorEditorTests(unittest.TestCase):
 
         self.assertEqual([scene["weight"] for scene in result], [3.0, 1.0])
 
+    def test_hard_cut_reference_sets_cut_language_and_tightens_the_hook(self):
+        profile = {
+            "available": True,
+            "cadence": {
+                "average_shot_sec": 4.6,
+                "regularity": 0.98,
+                "transition_bias": "hard_cut",
+            },
+            "typography": {"available": False},
+        }
+        scenes = [
+            {"headline": f"Beat {index}", "weight": 1.0, "visualTreatment": "hero_full_bleed"}
+            for index in range(6)
+        ]
+
+        result = apply_edit_plan(scenes, profile, 27.6)
+
+        self.assertTrue(all(scene["transitionStyle"] == "cut" for scene in result))
+        self.assertAlmostEqual(result[0]["weight"], 0.75)
+        self.assertAlmostEqual(result[1]["weight"], 0.9)
+        self.assertIn("hard cuts", result[0]["editNote"])
+
     def test_audit_is_advisory_and_reports_real_issues(self):
         data = {
             "scenes": [

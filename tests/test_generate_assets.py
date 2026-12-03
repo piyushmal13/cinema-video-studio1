@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 import urllib.parse
 from unittest.mock import Mock, patch
@@ -24,6 +25,16 @@ VALID_NARRATION = (
 
 
 class GenerateAssetsTests(unittest.TestCase):
+    def setUp(self):
+        # Provider cooldowns are process state. Reset them so one network
+        # failure in a test cannot silently change the next test's route.
+        generate_assets._AI_IMAGE_COOLDOWN_UNTIL = 0.0
+        generate_assets._AI_VIDEO_COOLDOWN_UNTIL = 0.0
+        generate_assets._WIKIMEDIA_COOLDOWN_UNTIL = 0.0
+        generate_assets._WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL = 0.0
+        generate_assets.SCENE_MEDIA_FILES.clear()
+        generate_assets.SCENE_MEDIA_CREDITS.clear()
+
     @staticmethod
     def _scenes(count):
         return [
@@ -454,7 +465,6 @@ class GenerateAssetsTests(unittest.TestCase):
         self.assertFalse(os.path.exists(output_path))
 
     def test_wikimedia_uses_only_topic_matched_public_domain_or_cc0_photos(self):
-        flux = Mock(status_code=503, content=b"", headers={"Content-Type": "text/plain"})
         pages = {
             "1": {
                 "title": "File:Gold bars in a vault.jpg",
@@ -482,11 +492,9 @@ class GenerateAssetsTests(unittest.TestCase):
             try:
                 with (
                     patch.object(generate_assets, "_commons_pages", return_value=pages),
-                    patch.object(generate_assets, "try_archive_org_video", return_value=False),
-                    patch.object(generate_assets, "try_wikimedia_video", return_value=False),
-                    patch.object(generate_assets.requests, "get", side_effect=[flux, photo]),
+                    patch.object(generate_assets.requests, "get", return_value=photo),
                 ):
-                    result = generate_assets.fetch_broll_or_ai_visual(
+                    result = generate_assets._fetch_wikimedia_photo(
                         "gold bars in a vault", 1, "vertical"
                     )
                 self.assertEqual(result, ("media/scene_1_photo.jpg", "image"))
@@ -508,6 +516,112 @@ class GenerateAssetsTests(unittest.TestCase):
         self.assertEqual(result[0]["headline"], "Gold just broke the rule everyone trusts")
         self.assertEqual(result[0]["hook"], "Gold just broke the rule everyone trusts.")
         self.assertEqual(result[1]["headline"], "The second beat")
+
+    def test_visual_subject_terms_keep_the_tail_noun(self):
+        terms = generate_assets._visual_subject_terms(
+            "grocery receipts rent bill fuel pump"
+        )
+
+        self.assertIn("grocery", terms)
+        self.assertIn("pump", terms)
+
+    def test_openverse_fallback_uses_a_related_real_family(self):
+        queries = generate_assets._openverse_fallback_queries(
+            "bank treasury desk funding papers", 2
+        )
+
+        self.assertTrue(queries)
+        self.assertTrue(
+            any(
+                marker in query
+                for query in queries
+                for marker in ("stock exchange", "currency", "bank building", "financial district")
+            )
+        )
+
+    def test_openverse_rejects_non_photographic_postcard_for_trader_query(self):
+        score = generate_assets._openverse_score(
+            "Postcard: Trader Vic's, Vancouver, BC, c.1961",
+            ["postcard", "restaurant"],
+            "trader hands bond papers desk",
+        )
+
+        self.assertLess(score, 0)
+
+    def test_openverse_unrelated_cc0_photo_scores_zero(self):
+        score = generate_assets._openverse_score(
+            "Mountain lake at sunrise",
+            ["landscape", "nature"],
+            "trader hands bond papers desk",
+        )
+
+        self.assertLessEqual(score, 0)
+
+    def test_real_media_is_preferred_before_generative_image(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            original_dir = os.getcwd()
+            os.chdir(temp_dir)
+            try:
+                with (
+                    patch.object(generate_assets, "try_archive_org_video", return_value=False),
+                    patch.object(generate_assets, "try_wikimedia_video", return_value=False),
+                    patch.object(generate_assets, "_fetch_wikimedia_photo", return_value=("", "none")),
+                    patch.object(
+                        generate_assets,
+                        "_fetch_openverse_photo",
+                        return_value=("media/scene_9_openverse.jpg", "image"),
+                    ) as openverse,
+                    patch.object(generate_assets.requests, "get") as get,
+                ):
+                    result = generate_assets._fetch_broll_or_ai_visual_uncached(
+                        "trader hands bond papers desk", 9, "vertical"
+                    )
+            finally:
+                os.chdir(original_dir)
+
+        self.assertEqual(result, ("media/scene_9_openverse.jpg", "image"))
+        openverse.assert_called_once()
+        get.assert_not_called()
+
+    def test_generative_image_cooldown_skips_repeated_provider_calls(self):
+        generate_assets._AI_IMAGE_COOLDOWN_UNTIL = time.time() + 600
+        with tempfile.TemporaryDirectory() as temp_dir:
+            original_dir = os.getcwd()
+            os.chdir(temp_dir)
+            try:
+                with (
+                    patch.object(generate_assets, "try_archive_org_video", return_value=False),
+                    patch.object(generate_assets, "try_wikimedia_video", return_value=False),
+                    patch.object(generate_assets, "_fetch_wikimedia_photo", return_value=("", "none")),
+                    patch.object(generate_assets, "_fetch_openverse_photo", return_value=("", "none")),
+                    patch.object(generate_assets.requests, "get") as get,
+                ):
+                    result = generate_assets._fetch_broll_or_ai_visual_uncached(
+                        "printed inflation release marked calendar", 8, "vertical"
+                    )
+            finally:
+                os.chdir(original_dir)
+
+        self.assertEqual(result, ("", "none"))
+        get.assert_not_called()
+
+    def test_openverse_query_ladder_reaches_physical_bigrams(self):
+        queries = generate_assets._openverse_queries(
+            "bank teller counting cash machine"
+        )
+
+        self.assertIn("bank teller", queries)
+        self.assertIn("cash machine", queries)
+        self.assertEqual(queries[0], "bank teller counting cash machine")
+
+    def test_openverse_scoring_allows_one_relevant_subject_word(self):
+        score = generate_assets._openverse_score(
+            "Supermarket shelf with price tags",
+            ["grocery", "retail"],
+            "supermarket shelf price labels macro",
+        )
+
+        self.assertGreater(score, 0)
 
     def test_openverse_fallback_accepts_only_cc0_or_public_domain_photos(self):
         search = Mock(status_code=200)
@@ -596,6 +710,8 @@ class GenerateAssetsTests(unittest.TestCase):
                 with (
                     patch.object(generate_assets, "try_archive_org_video", return_value=False),
                     patch.object(generate_assets, "try_wikimedia_video", return_value=False),
+                    patch.object(generate_assets, "_fetch_wikimedia_photo", return_value=("", "none")),
+                    patch.object(generate_assets, "_fetch_openverse_photo", return_value=("", "none")),
                     patch.object(generate_assets.requests, "get", return_value=image) as get,
                 ):
                     result = generate_assets.fetch_broll_or_ai_visual(
@@ -630,6 +746,8 @@ class GenerateAssetsTests(unittest.TestCase):
                     ),
                     patch.object(generate_assets, "try_archive_org_video", return_value=False),
                     patch.object(generate_assets, "try_wikimedia_video", return_value=False),
+                    patch.object(generate_assets, "_fetch_wikimedia_photo", return_value=("", "none")),
+                    patch.object(generate_assets, "_fetch_openverse_photo", return_value=("", "none")),
                     patch.object(generate_assets.requests, "get", return_value=image) as get,
                 ):
                     first = generate_assets.fetch_broll_or_ai_visual(

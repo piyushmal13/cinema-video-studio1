@@ -153,7 +153,13 @@ def main() -> int:
             warning for warning in plan.get("warnings", [])
             if any(marker in warning for marker in critical_markers)
         ]
-        report["plan"] = {**plan, "critical_warnings": critical, "passed": bool(plan.get("passed")) and not critical}
+        critical.extend(plan.get("critical_warnings") or [])
+        critical = list(dict.fromkeys(critical))
+        report["plan"] = {
+            **plan,
+            "critical_warnings": critical,
+            "passed": bool(plan.get("passed")) and not critical,
+        }
     except (OSError, ValueError, TypeError) as error:
         report["plan"] = {"passed": False, "errors": [f"Could not inspect storyboard data: {error}"]}
     if args.ocr:

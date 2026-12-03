@@ -43,7 +43,7 @@ export interface SceneItem {
   textSide?: 'left' | 'right';
   captionStyle?: 'ticker' | 'minimal' | 'documentary' | 'karaoke';
   mediaCredit?: string;
-  transitionStyle?: 'dissolve' | 'push' | 'wipe' | 'flash';
+  transitionStyle?: 'cut' | 'dissolve' | 'push' | 'wipe' | 'flash';
   composition?: 'portrait' | 'widescreen';
   cameraMotion?: CameraMotion;
   sfxCue?: 'boom' | 'whoosh' | 'riser' | 'pulse';

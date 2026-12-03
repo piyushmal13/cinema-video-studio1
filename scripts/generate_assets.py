@@ -81,6 +81,8 @@ RAW_PROMPT = os.environ.get("PROMPT", "Create a cinematic short film on how AI i
 JOB_ID = os.environ.get("CINEMA_JOB_ID", "").strip() or str(time.time_ns())
 SCENE_MEDIA_FILES: dict[int, list[str]] = {}
 SCENE_MEDIA_CREDITS: dict[int, str] = {}
+_AI_IMAGE_COOLDOWN_UNTIL = 0.0
+_AI_VIDEO_COOLDOWN_UNTIL = 0.0
 
 os.makedirs("public/media", exist_ok=True)
 os.makedirs("out", exist_ok=True)
@@ -117,7 +119,7 @@ arresting subject in scene 1 and make the next scene answer the question the hoo
   cinematic_side_caption. The director may refine the composition to enforce film-wide variety.
 
 Available scene types: cinema_hero, three_d_globe, three_d_bars, candlestick_chart, split_compare, step_list, cinema_outro, kinetic_type, process_diagram, editorial_montage, data_viz.
-Use a different purposeful visual subject and shot family for every scene. Consecutive scenes must not repeat the same visual query, composition or treatment. For explainers and stories, deliberately make roughly one in three scenes text-led kinetic typography: set type to kinetic_type and visualTreatment to kinetic_typography, use a concise memorable phrase plus one clear supporting line, and set mediaMode to graphic so no stock image is required. Vary between full-bleed footage, editorial photography, restrained data visuals, and text-only scenes; do not default to two-column comparison cards or repeated boxed layouts. Never place all explanatory text at the bottom; use a deliberate upper/middle safe area and leave a separate lower caption band.
+Use a different purposeful visual subject and shot family for every scene. Consecutive scenes must not repeat the same visual query, composition or treatment. Every scene needs a concrete, filmable subject that can be sourced as real photography or footage; default mediaMode to video or image. Use graphic or a text-led kinetic beat only when the words are genuinely stronger than any available image, at most once in a short film, and never for the opening or closing scene. Vary between full-bleed footage, editorial photography and restrained data visuals; do not default to two-column comparison cards or repeated boxed layouts. Never place all explanatory text at the bottom; use a deliberate upper/middle safe area and leave a separate lower caption band.
 cameraMotion: zoom_in, zoom_out, pan_left, pan_right, dolly_push, tilt_up, tilt_down,
 drift_diagonal, handheld, static.
 sfxCue: boom, whoosh, riser, pulse.
@@ -606,6 +608,7 @@ def try_generate_ai_video_clip(
     orientation: str,
     out_mp4: str,
 ) -> bool:
+    global _AI_VIDEO_COOLDOWN_UNTIL
     if os.environ.get("CINEMA_OFFLINE") == "1":
         return False
     cache = MediaAssetCache()
@@ -651,6 +654,13 @@ def try_generate_ai_video_clip(
         except Exception as error:
             print(f"Stock video engine route for scene {idx}: {error}")
 
+    if time.time() < _AI_VIDEO_COOLDOWN_UNTIL:
+        print(
+            f"AI motion providers are cooling down; scene {idx} will use real "
+            "licensed footage or a designed still."
+        )
+        return False
+
     deadline = time.monotonic() + max(15, int(os.environ.get("CINEMA_VIDEO_CLIP_TIMEOUT", "45")))
     width, height = (832, 480) if orientation == "landscape" else (480, 832)
     video_prompt = (
@@ -678,8 +688,10 @@ def try_generate_ai_video_clip(
                 print(f"Generated scene {idx} video with Pollinations.")
                 return True
         print(f"Pollinations video unavailable for scene {idx}: HTTP {response.status_code}.")
+        _AI_VIDEO_COOLDOWN_UNTIL = time.time() + 600
     except (requests.RequestException, OSError) as error:
         print(f"Pollinations video unavailable for scene {idx}: {error}")
+        _AI_VIDEO_COOLDOWN_UNTIL = time.time() + 600
     if os.path.isfile(out_mp4):
         os.remove(out_mp4)
 
@@ -708,14 +720,19 @@ def try_generate_ai_video_clip(
     if result.returncode == 0 and _is_valid_mp4(out_mp4):
         cache.store(prompt, orientation, out_mp4, "video", variation=JOB_ID)
         print(f"Generated scene {idx} video with Hugging Face ZeroGPU.")
+        _AI_VIDEO_COOLDOWN_UNTIL = 0.0
         return True
     if os.path.isfile(out_mp4):
         os.remove(out_mp4)
     detail = result.stderr.strip().splitlines()[-1:] if result.stderr else []
+    detail_text = detail[0] if detail else ""
     print(
         f"Hugging Face video unavailable for scene {idx}"
-        + (f": {detail[0][:240]}" if detail else ".")
+        + (f": {detail_text[:240]}" if detail_text else ".")
     )
+    # A ZeroGPU quota rejection will repeat for every scene and cannot be
+    # repaired inside this production. Stop paying the retry cost.
+    _AI_VIDEO_COOLDOWN_UNTIL = time.time() + (1800 if "quota" in detail_text.casefold() else 600)
     return False
 
 
@@ -723,6 +740,7 @@ _VISUAL_STOP_WORDS = {
     "a", "an", "and", "at", "by", "for", "from", "in", "into", "of", "on",
     "over", "the", "through", "to", "under", "with", "cinematic", "photorealistic",
     "realistic", "wide", "close", "shot", "studio", "light", "lighting",
+    "macro", "closeup", "close-up", "photography", "footage", "clip", "authentic",
 }
 _REJECT_MEDIA_TERMS = re.compile(
     r"\b(?:anime|cartoon|illustration|clip[ -]?art|vector|icon|logo|"
@@ -732,19 +750,41 @@ _REJECT_MEDIA_TERMS = re.compile(
 
 
 def _visual_subject_terms(query: str) -> list[str]:
-    terms = [
+    terms = list(dict.fromkeys(
         term.lower()
         for term in re.findall(r"[A-Za-z][A-Za-z0-9-]{2,}", query)
         if term.lower() not in _VISUAL_STOP_WORDS
-    ]
-    return list(dict.fromkeys(terms))[:5]
+    ))
+    if len(terms) <= 5:
+        return terms
+    # Keep the concept at the head and the physical subject at the tail. The
+    # previous first-five cut routinely dropped the visual head noun (for
+    # example "pump" from "grocery receipts rent bill fuel pump"), which made
+    # both relevance checks and Openverse searches match the wrong subject.
+    return list(dict.fromkeys([*terms[:2], *terms[-3:]]))
 
 
-def _matches_visual_subject(title: str, query: str) -> bool:
+def _subject_match_count(title: str, query: str) -> int:
+    if _REJECT_MEDIA_TERMS.search(title):
+        return 0
+    terms = _visual_subject_terms(query)
+    haystack = title.casefold()
+    return sum(1 for term in terms if _word_in(term, haystack))
+
+
+def _matches_visual_subject(title: str, query: str, minimum: int = 1) -> bool:
     if _REJECT_MEDIA_TERMS.search(title):
         return False
     terms = _visual_subject_terms(query)
-    return bool(terms) and any(term in title.lower() for term in terms)
+    if not terms:
+        return False
+    matches = _subject_match_count(title, query)
+    if matches >= minimum:
+        return True
+    # A single match is acceptable only when it is the visual head of the
+    # query (the final noun). This keeps "fuel pump" but rejects a random
+    # political rally that only mentions the word "funding".
+    return bool(terms) and matches >= 1 and _word_in(terms[-1], title.casefold())
 
 
 def _license_is_reusable(metadata: dict) -> bool:
@@ -856,7 +896,8 @@ def try_archive_org_video(
             )
             metadata_response.raise_for_status()
             metadata = metadata_response.json()
-            if not _license_is_reusable(metadata.get("metadata", {})):
+            metadata_block = metadata.get("metadata", {})
+            if not _license_is_reusable(metadata_block):
                 continue
             candidates = [
                 entry for entry in metadata.get("files", [])
@@ -864,6 +905,17 @@ def try_archive_org_video(
                 and entry["name"].lower().endswith(".mp4")
                 and 0 < int(entry.get("size", 0) or 0) <= 15 * 1024 * 1024
             ]
+            # Archive.org search is fuzzy and can return a political rally for
+            # a finance query because one word appears in a long description.
+            # Require two subject matches (or the visual head noun) across the
+            # title, identifier and clip filenames before downloading.
+            archive_subject = " ".join([
+                str(metadata_block.get("title", "")),
+                identifier,
+                " ".join(str(entry.get("name", "")) for entry in candidates[:4]),
+            ])
+            if not _matches_visual_subject(archive_subject, query, minimum=2):
+                continue
             for entry in sorted(candidates, key=lambda item: int(item.get("size", 0))):
                 encoded_name = urllib.parse.quote(entry["name"], safe="")
                 source_url = f"https://archive.org/download/{identifier}/{encoded_name}"
@@ -879,23 +931,52 @@ def try_archive_org_video(
     return False
 
 
+def _retry_after_seconds(response: requests.Response, default: float = 1.5) -> float:
+    raw = response.headers.get("Retry-After", "") if response is not None else ""
+    try:
+        value = float(str(raw).strip())
+    except (TypeError, ValueError):
+        return default
+    return max(0.5, min(5.0, value))
+
+
 def _commons_pages(query: str, filetype: str, orientation: str = "landscape") -> dict:
-    response = requests.get(
-        "https://commons.wikimedia.org/w/api.php",
-        params={
-            "action": "query",
-            "generator": "search",
-            "gsrsearch": f"filetype:{filetype} {query}",
-            "gsrnamespace": 6,
-            "gsrlimit": 6,
-            "prop": "imageinfo",
-            "iiprop": "url|extmetadata|size",
-            "iiurlwidth": 1280 if orientation == "landscape" else 768,
-            "format": "json",
-        },
-        headers={"User-Agent": "CinemaVideoStudio/1.0 (Wikimedia Commons media search)"},
-        timeout=(4, 8),
-    )
+    global _WIKIMEDIA_COOLDOWN_UNTIL
+    if time.time() < _WIKIMEDIA_COOLDOWN_UNTIL:
+        raise requests.RequestException("Wikimedia Commons rate-limit cooldown active")
+    params = {
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": f"filetype:{filetype} {query}",
+        "gsrnamespace": 6,
+        "gsrlimit": 6,
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata|size",
+        "iiurlwidth": 1280 if orientation == "landscape" else 768,
+        "format": "json",
+    }
+    response = None
+    for attempt in range(2):
+        response = requests.get(
+            "https://commons.wikimedia.org/w/api.php",
+            params=params,
+            headers={
+                "User-Agent": (
+                    "CinemaVideoStudio/1.0 "
+                    "(Wikimedia Commons media search; contact: cinema-video-studio)"
+                )
+            },
+            timeout=(4, 8),
+        )
+        if response.status_code != 429:
+            break
+        if attempt == 0:
+            time.sleep(_retry_after_seconds(response))
+            continue
+        # One sustained rate-limit hit otherwise burns four requests per scene
+        # across video and photo lookups. Back off and let Openverse supply the
+        # remaining stills.
+        _WIKIMEDIA_COOLDOWN_UNTIL = time.time() + 300
     response.raise_for_status()
     return response.json().get("query", {}).get("pages", {})
 
@@ -942,6 +1023,9 @@ def try_wikimedia_video(
 
 
 def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str, str]:
+    global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL
+    if time.time() < _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL:
+        return "", "none"
     for page in _commons_pages(query, "bitmap", orientation).values():
         title = str(page.get("title", ""))
         if not _matches_visual_subject(title, query) or title.lower().endswith(".svg"):
@@ -951,12 +1035,34 @@ def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str,
         image_url = image_info.get("thumburl") or image_info.get("url")
         if not reusable or not image_url or image_url.lower().split("?")[0].endswith(".svg"):
             continue
-        image_response = requests.get(
-            image_url,
-            headers={"User-Agent": "CinemaVideoStudio/1.0"},
-            timeout=(4, 8),
-        )
-        image_response.raise_for_status()
+        image_response = None
+        for attempt in range(2):
+            try:
+                image_response = requests.get(
+                    image_url,
+                    headers={
+                        "User-Agent": (
+                            "CinemaVideoStudio/1.0 "
+                            "(Wikimedia Commons image fetch; contact: cinema-video-studio)"
+                        )
+                    },
+                    timeout=(4, 8),
+                )
+            except requests.RequestException:
+                break
+            if image_response.status_code != 429:
+                break
+            if attempt == 0:
+                time.sleep(_retry_after_seconds(image_response))
+                continue
+            _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL = time.time() + 180
+            image_response = None
+        if image_response is None:
+            continue
+        try:
+            image_response.raise_for_status()
+        except requests.RequestException:
+            continue
         content_type = image_response.headers.get("Content-Type", "").lower()
         if len(image_response.content) <= 5000 or content_type not in {
             "image/jpeg", "image/png", "image/webp",
@@ -977,27 +1083,161 @@ def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str,
     return "", "none"
 
 
+_WIKIMEDIA_COOLDOWN_UNTIL = 0.0
+_WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL = 0.0
+
+
 _OPENVERSE_REJECT = re.compile(
+    # Reject clearly non-photographic artefacts, not real objects. A banknote,
+    # receipt, ledger, map or document photographed on a desk is exactly the
+    # evidence a finance explainer needs; the old list rejected all of them.
     r"\b(?:mirror|painting|drawing|sketch|sculpture|statue|coat|dress|"
-    r"uniform|costume|manuscript|book|map|document|poster|stamp|banknote)\b",
+    r"uniform|costume|manuscript|postcard|greeting card|cartoon|illustration|"
+    r"clip[ -]?art|logo|icon)\b",
     re.IGNORECASE,
 )
 
 
 def _openverse_queries(query: str) -> list[str]:
-    """Relax a specific shot query while preserving the head of the subject."""
+    """Relax a shot query into progressively broader, still-subject-led searches.
+
+    Openverse is a small public index, not a commercial stock library. A long
+    cinematic query such as "bank treasury desk funding papers" often returns
+    zero hits even though "bank treasury" or "funding" has usable CC0 images.
+    Keep the full query first, then fall back through concrete bigrams and
+    finally single subject nouns. The caller still verifies the returned title
+    and only accepts CC0/public-domain media.
+    """
     terms = _visual_subject_terms(query)
+    concrete = _visual_subject_terms(resolve_concrete_subject(query))
     candidates = [
         re.sub(r"\s+", " ", query).strip(),
-        " ".join(terms[-3:]),
-        " ".join(terms[-2:]),
-        " ".join(terms[:2]),
+        resolve_concrete_subject(query),
     ]
+    for source in (terms, concrete):
+        for width in (3, 2):
+            for index in range(max(0, len(source) - width + 1)):
+                candidates.append(" ".join(source[index:index + width]))
+        candidates.extend(source[:3])
     unique: list[str] = []
+    seen: set[str] = set()
     for candidate in candidates:
-        if candidate and candidate.casefold() not in {item.casefold() for item in unique}:
-            unique.append(candidate)
-    return unique[:4]
+        normalized = re.sub(r"\s+", " ", candidate).strip()
+        key = normalized.casefold()
+        if normalized and key not in seen:
+            seen.add(key)
+            unique.append(normalized)
+    return unique[:10]
+
+
+_OPENVERSE_FALLBACK_FAMILIES: tuple[tuple[str, float, frozenset[str], tuple[str, ...]], ...] = (
+    (
+        "retail",
+        0.3,
+        frozenset({
+            "supermarket", "grocery", "store", "shop", "shelf", "shelves",
+            "receipt", "receipts", "checkout", "aisle", "retail", "price",
+            "prices", "shopping",
+        }),
+        (
+            "supermarket shelves",
+            "grocery store aisle",
+            "checkout counter",
+            "paper receipt closeup",
+        ),
+    ),
+    (
+        "energy",
+        0.3,
+        frozenset({"fuel", "petrol", "gas", "pump", "energy", "oil"}),
+        ("fuel pump closeup", "gas station forecourt", "oil refinery pipes"),
+    ),
+    (
+        "finance",
+        0.2,
+        frozenset({
+            "bank", "banking", "cash", "money", "currency", "finance",
+            "financial", "economy", "economic", "inflation", "market",
+            "markets", "stock", "stocks", "bond", "bonds", "trader",
+            "traders", "trading", "treasury", "fund", "funds", "funding",
+            "rent", "bill", "bills", "loan", "loans", "debt", "interest",
+            "rate", "rates",
+        }),
+        (
+            "stock exchange trading floor",
+            "financial district skyline",
+            "currency banknotes closeup",
+            "bank building interior",
+        ),
+    ),
+    (
+        "work",
+        0.2,
+        frozenset({
+            "office", "desk", "paper", "papers", "document", "documents",
+            "signing", "contract", "meeting", "worker", "workers",
+        }),
+        ("office desk paperwork", "business meeting table", "hands signing contract"),
+    ),
+    (
+        "tech",
+        0.2,
+        frozenset({
+            "tech", "technology", "artificial", "intelligence", "software",
+            "data", "server", "servers", "computer", "code", "digital",
+            "network", "chip", "chips", "semiconductor",
+        }),
+        ("server room corridor", "circuit board macro", "software developer screen"),
+    ),
+    (
+        "city",
+        0.1,
+        frozenset({
+            "city", "street", "building", "buildings", "architecture",
+            "skyline", "urban", "district",
+        }),
+        ("city skyline dusk", "busy street documentary", "modern architecture facade"),
+    ),
+    (
+        "health",
+        0.1,
+        frozenset({"health", "hospital", "doctor", "medical", "medicine", "clinic"}),
+        ("hospital corridor", "medical equipment closeup", "doctor hands"),
+    ),
+    (
+        "climate",
+        0.1,
+        frozenset({
+            "climate", "environment", "forest", "ocean", "water", "earth",
+            "nature", "wind", "solar",
+        }),
+        ("aerial forest landscape", "ocean waves aerial", "wind turbine field"),
+    ),
+)
+
+
+def _openverse_fallback_queries(query: str, idx: int) -> list[str]:
+    """Provide a semantically related real visual when a literal shot is absent.
+
+    A world-class edit cuts to the closest true B-roll rather than holding a
+    blank procedural card. These are deliberately broad, physical subjects from
+    the same visual family; they are used only after every shot-specific search
+    has failed, and the returned title is still scored against the fallback.
+    """
+    terms = set(_visual_subject_terms(query))
+    ranked = []
+    for name, priority, triggers, candidates in _OPENVERSE_FALLBACK_FAMILIES:
+        hits = len(terms & triggers)
+        if hits:
+            ranked.append((hits + priority, name, candidates))
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    if not ranked:
+        return ["documentary city street", "city skyline dusk", "modern architecture"]
+    queries: list[str] = []
+    for _, _, candidates in ranked[:2]:
+        offset = idx % len(candidates)
+        queries.extend(candidates[offset:] + candidates[:offset])
+    return list(dict.fromkeys(queries))[:4]
 
 
 def _word_in(term: str, haystack: str) -> bool:
@@ -1008,7 +1248,14 @@ def _word_in(term: str, haystack: str) -> bool:
 
 
 def _openverse_score(title: str, tags: list[str], query: str) -> int:
-    """Rank a CC result against the shot subject; negative means reject."""
+    """Rank a CC result against the shot subject; negative means reject.
+
+    The previous scorer rejected any three-word query unless two words matched
+    the title. That is too strict for Openverse, whose metadata is sparse: a
+    perfectly usable "supermarket shelf" image can fail a "supermarket shelf
+    price labels macro" query. Score partial matches instead, with a preference
+    for the visual head (the last nouns) and proper nouns.
+    """
     haystack = " ".join([title, *tags]).casefold()
     if _REJECT_MEDIA_TERMS.search(haystack) or _OPENVERSE_REJECT.search(haystack):
         return -1
@@ -1024,11 +1271,14 @@ def _openverse_score(title: str, tags: list[str], query: str) -> int:
         if word.casefold() in terms
     )
     head_hit = any(_word_in(term, haystack) for term in terms[-2:])
-    if len(terms) > 2 and not proper_noun and not head_hit:
-        return -1
-    if len(terms) > 2 and not proper_noun and len(matched) < 2:
-        return -1
-    return len(matched) + (2 if head_hit else 0) + (1 if proper_noun else 0)
+    score = len(matched) * 2 + (2 if head_hit else 0) + (1 if proper_noun else 0)
+    # A single incidental match in a long query is weak evidence. Keep it only
+    # as a last-resort candidate, below any two-word or head match.
+    if len(terms) >= 3 and len(matched) == 1 and not head_hit:
+        score -= 1
+    # Non-positive means "no usable subject evidence": the caller must skip it
+    # rather than cutting to an unrelated photograph just because it is CC0.
+    return max(0, score)
 
 
 def _openverse_results(query: str, orientation: str, limit: int = 8) -> list[dict]:
@@ -1038,14 +1288,19 @@ def _openverse_results(query: str, orientation: str, limit: int = 8) -> list[dic
         "page_size": max(1, min(20, limit)),
         "license": "cc0,pdm",
         "mature": "false",
+        "aspect_ratio": "tall" if orientation != "landscape" else "wide",
     }
-    params["aspect_ratio"] = "tall" if orientation != "landscape" else "wide"
-    response = requests.get(
-        "https://api.openverse.org/v1/images/",
-        params=params,
-        headers={"User-Agent": "CinemaVideoStudio/1.0 (CC media search)"},
-        timeout=(4, 8),
-    )
+    response = None
+    for attempt in range(2):
+        response = requests.get(
+            "https://api.openverse.org/v1/images/",
+            params=params,
+            headers={"User-Agent": "CinemaVideoStudio/1.0 (CC media search)"},
+            timeout=(3, 7),
+        )
+        if response.status_code not in {429, 500, 502, 503, 504}:
+            break
+        time.sleep(1.0 + attempt)
     response.raise_for_status()
     payload = response.json()
     results = payload.get("results", []) if isinstance(payload, dict) else []
@@ -1053,8 +1308,26 @@ def _openverse_results(query: str, orientation: str, limit: int = 8) -> list[dic
 
 
 def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str, str]:
+    global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL
+    searches: list[tuple[str, str]] = [
+        (item, query) for item in _openverse_queries(query)
+    ]
+    # If the literal shot does not exist, cut to the closest real B-roll from
+    # the same visual family instead of leaving the scene on a procedural card.
+    searches.extend(
+        (item, item) for item in _openverse_fallback_queries(query, idx)
+    )
+    seen_queries: set[str] = set()
     seen_urls: set[str] = set()
-    for search_query in _openverse_queries(query):
+    deadline = time.monotonic() + 26.0
+    for search_query, score_query in searches:
+        key = search_query.casefold()
+        if key in seen_queries:
+            continue
+        seen_queries.add(key)
+        if time.monotonic() > deadline:
+            print(f"Openverse search budget exhausted for scene {idx}.")
+            break
         try:
             results = _openverse_results(search_query, orientation)
         except (requests.RequestException, ValueError) as error:
@@ -1068,52 +1341,78 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
                 for tag in (result.get("tags") or [])
                 if isinstance(tag, dict) and tag.get("name")
             ]
-            score = _openverse_score(title, tags, query)
+            score = _openverse_score(title, tags, score_query)
             if score > 0:
+                # Prefer sources that do not hand us a rate-limited Wikimedia
+                # upload URL; direct Wikimedia fetches are still allowed.
+                if str(result.get("source", "")).casefold() != "wikimedia":
+                    score += 1
                 candidates.append((score, result))
         for _, result in sorted(candidates, key=lambda item: item[0], reverse=True):
             title = str(result.get("title", ""))
             license_name = str(result.get("license", "")).casefold()
-            image_url = str(result.get("url", ""))
-            if (
-                license_name not in {"cc0", "pdm"}
-                or not image_url.startswith("https://")
-                or image_url in seen_urls
-            ):
+            if license_name not in {"cc0", "pdm"}:
                 continue
-            seen_urls.add(image_url)
-            try:
-                image_response = requests.get(
-                    image_url,
-                    headers={"User-Agent": "CinemaVideoStudio/1.0"},
-                    timeout=(5, 12),
+            urls = [
+                str(result.get("url", "")),
+                str(result.get("thumbnail", "")),
+            ]
+            for image_url in dict.fromkeys(url for url in urls if url.startswith("https://")):
+                if image_url in seen_urls:
+                    continue
+                seen_urls.add(image_url)
+                is_wikimedia_upload = "upload.wikimedia.org" in image_url
+                if is_wikimedia_upload and time.time() < _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL:
+                    continue
+                try:
+                    image_response = requests.get(
+                        image_url,
+                        headers={
+                            "User-Agent": (
+                                "CinemaVideoStudio/1.0 "
+                                "(CC media fetch; contact: cinema-video-studio)"
+                            )
+                        },
+                        timeout=(4, 12),
+                    )
+                except requests.RequestException as error:
+                    print(f"Openverse image unavailable: {error}")
+                    continue
+                if image_response.status_code == 429 and is_wikimedia_upload:
+                    _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL = time.time() + 180
+                    continue
+                try:
+                    image_response.raise_for_status()
+                except requests.RequestException as error:
+                    print(f"Openverse image unavailable: {error}")
+                    continue
+                content_type = image_response.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                if (
+                    len(image_response.content) <= 4000
+                    or len(image_response.content) > 15 * 1024 * 1024
+                    or content_type not in {"image/jpeg", "image/png", "image/webp"}
+                ):
+                    continue
+                suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[content_type]
+                relative_path = f"media/scene_{idx}_openverse{suffix}"
+                path = os.path.join("public", relative_path.replace("/", os.sep))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as image_file:
+                    image_file.write(image_response.content)
+                creator = re.sub(r"\s+", " ", str(result.get("creator") or "Unknown creator")).strip()
+                license_label = "CC0" if license_name == "cc0" else "PUBLIC DOMAIN"
+                credit = title or search_query
+                SCENE_MEDIA_CREDITS[idx] = f"{credit} · {creator} · {license_label} · Openverse"
+                print(
+                    f"Using Openverse {license_label} photo for scene {idx}: "
+                    f"{credit} (search: {search_query})"
                 )
-                image_response.raise_for_status()
-            except requests.RequestException as error:
-                print(f"Openverse image unavailable: {error}")
-                continue
-            content_type = image_response.headers.get("Content-Type", "").split(";")[0].strip().lower()
-            if (
-                len(image_response.content) <= 5000
-                or len(image_response.content) > 15 * 1024 * 1024
-                or content_type not in {"image/jpeg", "image/png", "image/webp"}
-            ):
-                continue
-            suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[content_type]
-            relative_path = f"media/scene_{idx}_openverse{suffix}"
-            path = os.path.join("public", relative_path.replace("/", os.sep))
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "wb") as image_file:
-                image_file.write(image_response.content)
-            creator = re.sub(r"\s+", " ", str(result.get("creator") or "Unknown creator")).strip()
-            license_label = "CC0" if license_name == "cc0" else "PUBLIC DOMAIN"
-            SCENE_MEDIA_CREDITS[idx] = f"{title or search_query} · {creator} · {license_label} · Openverse"
-            print(f"Using Openverse {license_label} photo for scene {idx}: {title or search_query}")
-            return relative_path, "image"
+                return relative_path, "image"
     return "", "none"
 
 
 def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
+    global _AI_IMAGE_COOLDOWN_UNTIL
     if os.environ.get("CINEMA_OFFLINE") == "1":
         return "", "none"
     clip_path = os.path.join("public", "media", f"scene_{idx}_stock.mp4")
@@ -1125,6 +1424,23 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
         return f"media/scene_{idx}_stock.mp4", "video"
     if try_wikimedia_video(query, idx, orientation, clip_path):
         return f"media/scene_{idx}_stock.mp4", "video"
+
+    # Real, licensed stills come before generative images. The previous order
+    # spent a Flux request on every scene first, so a keyless quota failure
+    # starved the edit even when CC0 photography was available.
+    try:
+        relative_path, media_kind = _fetch_wikimedia_photo(query, idx, orientation)
+        if media_kind != "none":
+            return relative_path, media_kind
+    except (requests.RequestException, ValueError, TypeError, OSError) as error:
+        print(f"Wikimedia Commons photo fallback on scene {idx}: {error}")
+
+    try:
+        relative_path, media_kind = _fetch_openverse_photo(query, idx, orientation)
+        if media_kind != "none":
+            return relative_path, media_kind
+    except (requests.RequestException, ValueError, TypeError, OSError) as error:
+        print(f"Openverse photo fallback on scene {idx}: {error}")
 
     # Optional ComfyUI workflows can return a complete batch of distinct stills.
     # Preserve up to three outputs and let the Remotion scene sequence them as a short photo essay.
@@ -1160,6 +1476,13 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
     except Exception as error:
         print(f"Optional ComfyUI image route unavailable for scene {idx}: {error}")
 
+    if time.time() < _AI_IMAGE_COOLDOWN_UNTIL:
+        print(
+            f"Generative image providers are cooling down; scene {idx} will use "
+            "licensed media or a designed procedural backdrop."
+        )
+        return "", "none"
+
     try:
         width, height = (1280, 720) if orientation == "landscape" else (768, 1344)
         subjects = ", ".join(_visual_subject_terms(query))
@@ -1194,21 +1517,14 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
                 with open(path, "wb") as image_file:
                     image_file.write(response.content)
                 return relative_path, "image"
-        print(f"Flux returned no usable image for scene {idx}; trying Commons photography.")
+        print(
+            f"Flux image unavailable for scene {idx}: HTTP {response.status_code}, "
+            f"content type {content_type or 'unknown'}."
+        )
+        _AI_IMAGE_COOLDOWN_UNTIL = time.time() + 600
     except (requests.RequestException, OSError, ValueError) as error:
         print(f"Flux image fallback on scene {idx}: {error}")
-
-    try:
-        relative_path, media_kind = _fetch_wikimedia_photo(query, idx, orientation)
-        if media_kind != "none":
-            return relative_path, media_kind
-    except (requests.RequestException, ValueError, TypeError, OSError) as error:
-        print(f"Wikimedia Commons photo fallback on scene {idx}: {error}")
-
-    try:
-        return _fetch_openverse_photo(query, idx, orientation)
-    except (requests.RequestException, ValueError, TypeError, OSError) as error:
-        print(f"Openverse photo fallback on scene {idx}: {error}")
+        _AI_IMAGE_COOLDOWN_UNTIL = time.time() + 600
     return "", "none"
 
 
@@ -2066,8 +2382,43 @@ def main():
         "sfxPopFile": "sfx_pop.mp3",
         "sfxFiles": SFX_VARIANTS,
     }
+    media_kind_counts: dict[str, int] = {}
+    for scene in timed_scenes:
+        kind = str(scene.get("mediaKind", "none"))
+        media_kind_counts[kind] = media_kind_counts.get(kind, 0) + 1
+    production_diagnostics = {
+        "jobId": JOB_ID,
+        "sceneCount": len(timed_scenes),
+        "mediaBackedScenes": int(visual_report.get("media_backed_scenes", 0)),
+        "mediaCoverage": round(
+            int(visual_report.get("media_backed_scenes", 0)) / max(1, len(timed_scenes)),
+            3,
+        ),
+        "openingMediaBacked": bool(
+            timed_scenes
+            and timed_scenes[0].get("mediaKind") in {"image", "video"}
+        ),
+        "mediaKinds": media_kind_counts,
+        "visualTreatments": visual_report.get("visual_treatments", []),
+        "providerState": {
+            "aiImageCooling": time.time() < _AI_IMAGE_COOLDOWN_UNTIL,
+            "aiVideoCooling": time.time() < _AI_VIDEO_COOLDOWN_UNTIL,
+            "wikimediaApiCooling": time.time() < _WIKIMEDIA_COOLDOWN_UNTIL,
+            "wikimediaUploadCooling": time.time() < _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL,
+        },
+    }
+    output["productionDiagnostics"] = production_diagnostics
     with open("public/video_data.json", "w", encoding="utf-8") as output_file:
         json.dump(output, output_file, indent=2)
+    with open("out/production_report.json", "w", encoding="utf-8") as report_file:
+        json.dump(
+            {
+                "diagnostics": production_diagnostics,
+                "visualQuality": visual_report,
+            },
+            report_file,
+            indent=2,
+        )
 
     if os.environ.get("OTIO_EXPORT_ENABLED", "").casefold() in {"1", "true", "yes"}:
         try:

@@ -1,8 +1,9 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.visual_quality import audit_visual_plan
+from scripts.visual_quality import audit_visual_plan, measure_motion
 
 
 class VisualQualityTests(unittest.TestCase):
@@ -43,6 +44,41 @@ class VisualQualityTests(unittest.TestCase):
             self.assertEqual(result[1]["mediaKind"], "none")
             self.assertEqual(result[1]["mediaFiles"], [])
             self.assertEqual(result[2]["mediaFile"], "media/b.jpg")
+
+    def test_missing_opening_media_is_a_critical_warning(self):
+        scenes = [
+            {"mediaKind": "none", "visualTreatment": "hero_full_bleed"},
+            {"mediaKind": "none", "visualTreatment": "documentary_lower_third"},
+        ]
+
+        report = audit_visual_plan(scenes, tempfile.gettempdir())
+
+        self.assertFalse(report["opening_media_backed"])
+        self.assertTrue(
+            any("Opening scene has no real media" in item for item in report["critical_warnings"])
+        )
+
+    def test_media_coverage_below_half_is_critical(self):
+        scenes = [
+            {"mediaKind": "image", "mediaFile": "media/one.jpg"},
+            *[
+                {"mediaKind": "none", "visualTreatment": "documentary_lower_third"}
+                for _ in range(5)
+            ],
+        ]
+
+        report = audit_visual_plan(scenes, tempfile.gettempdir())
+
+        self.assertLess(report["media_coverage"], 0.5)
+        self.assertTrue(
+            any("Media coverage is below 50%" in item for item in report["critical_warnings"])
+        )
+
+    def test_motion_measurement_is_optional_without_ffmpeg(self):
+        with patch("scripts.visual_quality.shutil.which", return_value=None):
+            report = measure_motion("render.mp4")
+
+        self.assertEqual(report, {"available": False})
 
     def test_counts_media_backed_scenes_not_number_of_frames(self):
         with tempfile.TemporaryDirectory() as directory:

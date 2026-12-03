@@ -66,6 +66,26 @@ def apply_edit_plan(
             scene["weight"] = 1.0
         notes.append(f"Reference cadence: {target:.2f}s regular beats")
 
+    if cadence.get("transition_bias") == "hard_cut":
+        # The measured reference is cut-driven. A profile-aware edit must set
+        # the cut language explicitly instead of leaving the four-way
+        # dissolve/push/wipe/flash rotation in place.
+        for scene in scenes:
+            scene["transitionStyle"] = "cut"
+        notes.append("Reference cut language: clean hard cuts")
+
+    average_shot = float(total_duration) / max(len(scenes), 1)
+    if len(scenes) >= 4 and average_shot > 3.2:
+        # A short-form hook earns attention in the first beat; it should not
+        # occupy the same four-plus seconds as a mid-film explainer shot.
+        first = scenes[0]
+        first_weight = float(first.get("weight", 1.0) or 1.0)
+        first["weight"] = min(first_weight, 0.75)
+        second = scenes[1]
+        second_weight = float(second.get("weight", 1.0) or 1.0)
+        second["weight"] = min(second_weight, 0.9)
+        notes.append("Hook and first answer tightened ahead of the body")
+
     typography = profile.get("typography") or {}
     if typography.get("available"):
         zone = str(typography.get("dominant_zone") or "upper_third")
@@ -97,6 +117,8 @@ def audit_edit(video_data: dict[str, Any], profile: dict[str, Any]) -> dict[str,
             warnings.append(f"Scene {index + 1} headline has {len(words)} words; target is {MAX_HEADLINE_WORDS}.")
         if not scene.get("mediaFile") and not scene.get("mediaFiles"):
             warnings.append(f"Scene {index + 1} has no real media asset.")
+    if scenes and scenes[0].get("visualTreatment") in {"kinetic_typography", "cinema_end_frame"}:
+        warnings.append("Opening scene is type-only; the hook needs a real visual subject.")
     previous = None
     repeats = 0
     for scene in scenes:

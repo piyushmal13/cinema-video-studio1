@@ -31,6 +31,8 @@ import rawVideoData from '../public/video_data.json';
 import { CinemaBackdrop } from './components/CinemaBackdrop';
 import { ThreeDScenes } from './components/ThreeDScenes';
 import { SceneDirector } from './components/SceneDirector';
+import { ShotMotion } from './components/ShotMotion';
+import { EditorialAtmosphere } from './components/EditorialAtmosphere';
 import { VideoProps, SceneItem } from './types';
 import { readableTextColor } from './utils/color';
 
@@ -228,16 +230,18 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const { fps } = useVideoConfig();
   const themeColor = videoData.themeColor || '#D4AF37';
   const scenes = videoData.scenes || [];
-  const transitionFrames = scenes.length > 1 ? (videoData.mode === 'shorts' ? 6 : 8) : 0;
+  const defaultTransitionFrames = scenes.length > 1 ? (videoData.mode === 'shorts' ? 6 : 8) : 0;
+  const boundaryFrames = scenes.slice(0, -1).map((scene) =>
+    scene.transitionStyle === 'cut' ? 0 : defaultTransitionFrames
+  );
   const sceneDurations = scenes.map((scene) =>
     Math.max(15, Math.round((scene.endSec - scene.startSec) * fps))
   );
-  const paddedDurations = sceneDurations.map(
-    (duration, index) =>
-      duration +
-      (index > 0 ? Math.floor(transitionFrames / 2) : 0) +
-      (index < scenes.length - 1 ? Math.ceil(transitionFrames / 2) : 0)
-  );
+  const paddedDurations = sceneDurations.map((duration, index) => {
+    const incoming = index > 0 ? Math.floor(boundaryFrames[index - 1] / 2) : 0;
+    const outgoing = index < scenes.length - 1 ? Math.ceil(boundaryFrames[index] / 2) : 0;
+    return duration + incoming + outgoing;
+  });
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#05080F' }}>
@@ -297,13 +301,20 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     barValues={scene.barValues}
                     sceneIndex={index}
                   />
-                  <SceneDirector
-                    scene={scene}
-                    themeColor={themeColor}
+                  <ShotMotion
                     sceneIndex={index}
-                    sceneCount={scenes.length}
-                    isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
-                  />
+                    durationInFrames={durationFrames}
+                    cameraMotion={scene.cameraMotion}
+                    accent={textOnly}
+                  >
+                    <SceneDirector
+                      scene={scene}
+                      themeColor={themeColor}
+                      sceneIndex={index}
+                      sceneCount={scenes.length}
+                      isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                    />
+                  </ShotMotion>
                   {index === scenes.length - 1 && scene.sourceNote && (
                     <div style={{
                       position: 'absolute', left: '8%', right: '8%', bottom: '13%',
@@ -328,26 +339,26 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   <TransitionFlash />
                 </AbsoluteFill>
               </TransitionSeries.Sequence>
-              {index < scenes.length - 1 && (
+              {index < scenes.length - 1 && boundaryFrames[index] > 0 && (
                 scene.transitionStyle === 'push' ? (
                   <TransitionSeries.Transition
                     presentation={slide({ direction: scene.textSide === 'right' ? 'from-left' : 'from-right' })}
-                    timing={springTiming({ durationInFrames: transitionFrames, config: { damping: 200 } })}
+                    timing={springTiming({ durationInFrames: boundaryFrames[index], config: { damping: 200 } })}
                   />
                 ) : scene.transitionStyle === 'wipe' ? (
                   <TransitionSeries.Transition
                     presentation={wipe({ direction: 'from-left' })}
-                    timing={springTiming({ durationInFrames: transitionFrames, config: { damping: 200 } })}
+                    timing={springTiming({ durationInFrames: boundaryFrames[index], config: { damping: 200 } })}
                   />
                 ) : scene.transitionStyle === 'flash' ? (
                   <TransitionSeries.Transition
                     presentation={wipe({ direction: 'from-bottom' })}
-                    timing={springTiming({ durationInFrames: transitionFrames, config: { damping: 120 } })}
+                    timing={springTiming({ durationInFrames: boundaryFrames[index], config: { damping: 120 } })}
                   />
                 ) : (
                   <TransitionSeries.Transition
                     presentation={fade()}
-                    timing={springTiming({ durationInFrames: transitionFrames, config: { damping: 200 } })}
+                    timing={springTiming({ durationInFrames: boundaryFrames[index], config: { damping: 200 } })}
                   />
                 )
               )}
@@ -355,6 +366,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
           );
         })}
       </TransitionSeries>
+
+      <EditorialAtmosphere />
 
       {videoData.brandTag && (
         <div

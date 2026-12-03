@@ -4,7 +4,9 @@ import hashlib
 import json
 import re
 import shutil
+import statistics
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,7 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
     root = Path(public_dir)
     errors: list[str] = []
     warnings: list[str] = []
+    critical_warnings: list[str] = []
     queries = [str(scene.get("visualQuery", "")).strip().casefold() for scene in scenes]
     duplicate_queries = sorted({query for query in queries if query and queries.count(query) > 1})
     if duplicate_queries:
@@ -33,8 +36,21 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         if scene_files:
             media_backed_scenes += 1
             files.extend(scene_files)
-    if scenes and media_backed_scenes / len(scenes) < 0.60:
+    media_coverage = media_backed_scenes / len(scenes) if scenes else 0.0
+    if scenes and media_coverage < 0.60:
         warnings.append("Fewer than 60% of scenes have downloaded/generated media; some procedural fallbacks may appear.")
+    if scenes and media_coverage < 0.50:
+        critical_warnings.append(
+            f"Media coverage is below 50% ({media_backed_scenes}/{len(scenes)} scenes); "
+            "the edit would be dominated by procedural cards."
+        )
+    opening_media_backed = bool(
+        scenes and scenes[0].get("mediaKind") in {"image", "video"}
+    )
+    if scenes and not opening_media_backed:
+        critical_warnings.append(
+            "Opening scene has no real media; the hook must not be a static type card."
+        )
     treatments = [str(scene.get("visualTreatment", "")).strip() for scene in scenes]
     treatments = [treatment for treatment in treatments if treatment]
     unique_treatments = sorted(set(treatments))
@@ -69,12 +85,64 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         "passed": not errors,
         "scene_count": len(scenes),
         "media_backed_scenes": media_backed_scenes,
+        "media_coverage": round(media_coverage, 3),
+        "opening_media_backed": opening_media_backed,
         "visual_treatments": unique_treatments,
         "visual_treatment_count": len(unique_treatments),
         "adjacent_treatment_repeats": adjacent_repeats,
         "warnings": warnings,
+        "critical_warnings": critical_warnings,
         "errors": errors,
     }
+
+
+def measure_motion(video_path: str | Path) -> dict[str, Any]:
+    """Sample inter-frame change at 2 fps to catch slide-deck-style renders."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"available": False}
+    with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as handle:
+        target = Path(handle.name)
+    try:
+        result = subprocess.run(
+            [
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(video_path),
+                "-vf", "fps=2,tblend=all_mode=difference,signalstats,"
+                       "metadata=print:key=lavfi.signalstats.YAVG:file=" + str(target),
+                "-an", "-f", "null", "-",
+            ],
+            check=False, capture_output=True, text=True, timeout=90,
+        )
+        if result.returncode not in {0, 255} or not target.is_file():
+            return {"available": False}
+        values = [
+            float(value)
+            for value in re.findall(
+                r"lavfi\.signalstats\.YAVG=([0-9.]+)",
+                target.read_text(encoding="utf-8", errors="replace"),
+            )
+        ]
+        if not values:
+            return {"available": False}
+        ordered = sorted(values)
+        return {
+            "available": True,
+            "samples": len(values),
+            "mean_frame_delta": round(statistics.fmean(values), 2),
+            "median_frame_delta": round(statistics.median(values), 2),
+            "p10_frame_delta": round(ordered[int(len(ordered) * 0.1)], 2),
+            "p90_frame_delta": round(ordered[int(len(ordered) * 0.9)], 2),
+            "low_motion_share": round(
+                sum(1 for value in values if value < 0.18) / len(values), 3
+            ),
+        }
+    except (OSError, ValueError, IndexError, statistics.StatisticsError, subprocess.SubprocessError):
+        return {"available": False}
+    finally:
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def audit_render(video_path: str | Path) -> dict[str, Any]:
@@ -140,8 +208,23 @@ def audit_render(video_path: str | Path) -> dict[str, Any]:
         except (OSError, subprocess.SubprocessError) as error:
             warnings.append(f"FFmpeg artifact scan unavailable: {error}")
 
+    motion = measure_motion(path) if duration >= 3 else {"available": False}
+    if motion.get("available"):
+        if motion["median_frame_delta"] < 0.35 and motion["low_motion_share"] > 0.35:
+            warnings.append(
+                "Render motion is too low for a short-form edit: "
+                f"median frame delta {motion['median_frame_delta']}, "
+                f"{round(motion['low_motion_share'] * 100)}% of samples nearly static."
+            )
+        elif motion["low_motion_share"] > 0.60:
+            warnings.append(
+                "Most sampled frames barely change; review long typography holds "
+                "and add a continuous camera move or media motion."
+            )
+
     return {
         "passed": not errors,
+        "motion": motion,
         "duration_sec": round(duration, 2),
         "size_bytes": path.stat().st_size,
         "streams": sorted(stream_types),
