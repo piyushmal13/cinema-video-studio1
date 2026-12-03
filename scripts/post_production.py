@@ -149,6 +149,14 @@ def run(video_path: str | Path, data_path: str | Path, output_dir: str | Path) -
     data = json.loads(video_data_path.read_text(encoding="utf-8"))
     package = build_social_package(data)
     package["render_quality"] = render_quality
+    enhancement_path = output / "enhancement_report.json"
+    if enhancement_path.is_file():
+        try:
+            package["master_enhancement"] = json.loads(
+                enhancement_path.read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            package["master_enhancement"] = {"available": False}
     output.mkdir(parents=True, exist_ok=True)
     (output / "social_caption.md").write_text(
         f"# {package['title']}\n\n{package['description']}\n\n"

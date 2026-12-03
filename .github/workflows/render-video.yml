@@ -117,6 +117,13 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          CINEMA_AUDIOCRAFT: ${{ vars.CINEMA_AUDIOCRAFT }}
+          CINEMA_AUDIOCRAFT_CMD: ${{ vars.CINEMA_AUDIOCRAFT_CMD }}
+          CINEMA_UPSCALE_STILLS: ${{ vars.CINEMA_UPSCALE_STILLS }}
+          CINEMA_ESRGAN_CMD: ${{ vars.CINEMA_ESRGAN_CMD }}
+          FASTER_WHISPER_ENABLED: ${{ vars.FASTER_WHISPER_ENABLED }}
+          FASTER_WHISPER_MODEL: ${{ vars.FASTER_WHISPER_MODEL }}
+          WHISPERX_ENABLED: ${{ vars.WHISPERX_ENABLED }}
           FORMAT: ${{ github.event.inputs.format || github.event.client_payload.format || 'vertical' }}
           PROMPT: ${{ github.event.inputs.prompt || github.event.client_payload.text }}
           PROMPT_CONTEXT: ${{ github.event.client_payload.prompt_context }}
@@ -152,6 +159,13 @@ jobs:
           else
             npm run build
           fi
+
+      - name: Optional 60 FPS / RIFE finishing pass
+        env:
+          CINEMA_POST_INTERPOLATE: ${{ vars.CINEMA_POST_INTERPOLATE }}
+          CINEMA_RIFE_CMD: ${{ vars.CINEMA_RIFE_CMD }}
+          CINEMA_RIFE_TIMEOUT: ${{ vars.CINEMA_RIFE_TIMEOUT }}
+        run: python scripts/enhance_master.py --video out/final.mp4 --report out/enhancement_report.json --fps 60
 
       - name: Telegram progress - film assembly
         if: success()
@@ -206,6 +220,7 @@ jobs:
             out/model_admission.json
             out/production_ledger.jsonl
             out/production_report.json
+            out/enhancement_report.json
             out/render_quality_report.json
             out/reference_style.json
             out/reference_style_profile.json
