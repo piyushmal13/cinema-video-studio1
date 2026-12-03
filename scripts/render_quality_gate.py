@@ -89,6 +89,21 @@ def overlapping_boxes(rows: list[dict[str, Any]], threshold: float = 0.30) -> li
             if vertical_containment < 0.5:
                 continue
 
+            # Display headlines can wrap ("Nifty 50: 25,648.50 · down" /
+            # "0.95%"). Tesseract gives those two lines tall boxes that overlap
+            # by roughly half a line even though the glyphs never touch. Ignore
+            # same-column, adjacent-line pairs unless the vertical overlap is
+            # severe enough to mean one line is actually printed over the other.
+            different_lines = abs(first_center_y - second_center_y) > 0.45 * max(
+                first_height, second_height
+            )
+            if (
+                different_lines
+                and horizontal_containment >= 0.6
+                and vertical_containment <= 0.72
+            ):
+                continue
+
             if smaller_area and intersection / smaller_area >= threshold:
                 collisions.append({"first": first[0], "second": second[0], "overlap_ratio": round(intersection / smaller_area, 3)})
     return collisions
