@@ -52,6 +52,25 @@ class RenderQualityGateTests(unittest.TestCase):
         ]
         self.assertEqual(overlapping_boxes(rows), [])
 
+    def test_ignores_words_on_adjacent_baselines(self):
+        # Run 61, frames 0039/0042: "Questions" ends line 1 and "and" starts
+        # line 2. Their Tesseract boxes met at the line boundary and produced a
+        # 0.38 area overlap, but the rendered words never touched.
+        rows = [
+            {"level": "5", "text": "Questions:", "left": "190", "top": "905", "width": "260", "height": "64", "conf": "94"},
+            {"level": "5", "text": "and", "left": "250", "top": "955", "width": "120", "height": "42", "conf": "95"},
+        ]
+        self.assertEqual(overlapping_boxes(rows), [])
+
+    def test_still_detects_words_stacked_on_each_other(self):
+        # A real collision: one word printed on top of another shares almost
+        # all of the shorter box's vertical space.
+        rows = [
+            {"level": "5", "text": "LATEST", "left": "100", "top": "400", "width": "220", "height": "60", "conf": "93"},
+            {"level": "5", "text": "UPDATE", "left": "60", "top": "430", "width": "200", "height": "50", "conf": "92"},
+        ]
+        self.assertEqual(len(overlapping_boxes(rows)), 1)
+
     def test_ignores_low_confidence_tesseract_fragments(self):
         # Frames 0042-0046: Tesseract sees a tiny, low-confidence "A"/"5"
         # fragment at the edge between "Stop-loss" and "Risk"; not a real word.

@@ -78,6 +78,17 @@ def overlapping_boxes(rows: list[dict[str, Any]], threshold: float = 0.30) -> li
             if horizontal_containment and same_baseline:
                 continue
 
+            # Words on adjacent baselines are not a collision. At tight display
+            # leading Tesseract's line-1 boxes routinely dip into the line-2
+            # boxes, which made run 61 fail on "Questions"(line 1) /
+            # "and"(line 2) - two words that never touched on screen. Require
+            # the boxes to genuinely share vertical space (half of the shorter
+            # box) before calling it a collision.
+            min_height = min(first_height, second_height)
+            vertical_containment = y_overlap / min_height if min_height else 0.0
+            if vertical_containment < 0.5:
+                continue
+
             if smaller_area and intersection / smaller_area >= threshold:
                 collisions.append({"first": first[0], "second": second[0], "overlap_ratio": round(intersection / smaller_area, 3)})
     return collisions
