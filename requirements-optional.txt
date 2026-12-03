@@ -10,7 +10,7 @@ opentimelineio>=0.17,<1
 
 # Kokoro is an optional local neural TTS path; its voice/model weights have separate terms.
 kokoro-onnx>=0.4,<1
-onnxruntime>=1.18,<2
+onnxruntime>=1.32.0,<2
 
 # GPU-only upstream tools are intentionally NOT pip-installed here. Provide a
 # command template on a Colab/Kaggle or local NVIDIA worker instead:
