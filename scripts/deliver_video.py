@@ -43,6 +43,102 @@ def _compress_for_telegram(source: Path) -> Path:
     return source
 
 
+def _valid_direct_url(url: str, hosts: set[str]) -> str | None:
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or parsed.hostname not in hosts:
+        return None
+    return url
+
+
+def _upload_litterbox(video_path: Path, post: Callable) -> str | None:
+    """Catbox Litterbox returns a plain direct URL with no advertising page."""
+    try:
+        with video_path.open("rb") as video_file:
+            response = post(
+                "https://litterbox.catbox.moe/resources/internals/api.php",
+                data={"reqtype": "fileupload", "time": "72h"},
+                files={"fileToUpload": (video_path.name, video_file, "video/mp4")},
+                timeout=(15, 600),
+            )
+    except requests.RequestException:
+        return None
+    if getattr(response, "status_code", 500) >= 400:
+        return None
+    text = getattr(response, "text", "")
+    if not isinstance(text, str):
+        return None
+    return _valid_direct_url(
+        text.strip(),
+        {"litterbox.catbox.moe", "files.catbox.moe"},
+    )
+
+
+def _upload_uguu(video_path: Path, post: Callable) -> str | None:
+    try:
+        with video_path.open("rb") as video_file:
+            response = post(
+                "https://uguu.se/upload.php",
+                files={"files[]": (video_path.name, video_file, "video/mp4")},
+                timeout=(15, 600),
+            )
+    except requests.RequestException:
+        return None
+    if getattr(response, "status_code", 500) >= 400:
+        return None
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    files = payload.get("files") if isinstance(payload, dict) else None
+    url = files[0].get("url") if isinstance(files, list) and files else None
+    return _valid_direct_url(str(url or ""), {"n3.uguu.se", "uguu.se"})
+
+
+def _upload_tmpfiles(video_path: Path, post: Callable) -> str | None:
+    try:
+        with video_path.open("rb") as video_file:
+            response = post(
+                PUBLIC_HOST_UPLOAD_URL,
+                data={"expire": str(PUBLIC_HOST_EXPIRY_SECONDS)},
+                files={"file": (video_path.name, video_file, "video/mp4")},
+                timeout=(15, 600),
+            )
+    except requests.RequestException:
+        return None
+    if getattr(response, "status_code", 500) >= 400:
+        return None
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    url = data.get("url") if isinstance(data, dict) else None
+    if not isinstance(url, str):
+        return None
+    # tmpfiles.org's returned URL is an advertiser-supported landing page.
+    # /dl/ is the direct download route and must be used in Telegram.
+    direct = url.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
+    return _valid_direct_url(direct, {"tmpfiles.org"})
+
+
+def _upload_temporary_video(video_path: Path, post: Callable) -> str:
+    errors = []
+    for name, uploader in (
+        ("Litterbox", _upload_litterbox),
+        ("Uguu", _upload_uguu),
+        ("Tmpfiles", _upload_tmpfiles),
+    ):
+        link = uploader(video_path, post)
+        if link:
+            print(f"Temporary direct video link hosted by {name}.")
+            return link
+        errors.append(name)
+    raise RuntimeError(
+        "No temporary host returned a valid direct download link "
+        f"({', '.join(errors)})."
+    )
+
+
 def _send_public_host_link(
     video_path: Path,
     bot_token: str,
@@ -56,44 +152,11 @@ def _send_public_host_link(
             "render a smaller video to use this fallback."
         )
 
-    try:
-        with video_path.open("rb") as video_file:
-            upload_response = post(
-                PUBLIC_HOST_UPLOAD_URL,
-                data={"expire": str(PUBLIC_HOST_EXPIRY_SECONDS)},
-                files={"file": (video_path.name, video_file, "video/mp4")},
-                timeout=(15, 600),
-            )
-    except requests.RequestException:
-        raise RuntimeError(
-            "The temporary video host could not be reached."
-        ) from None
-
-    if upload_response.status_code >= 400:
-        raise RuntimeError(
-            f"The temporary video host rejected the upload "
-            f"(HTTP {upload_response.status_code})."
-        )
-    try:
-        upload_result = upload_response.json()
-    except ValueError:
-        upload_result = {}
-    upload_data = upload_result.get("data") if isinstance(upload_result, dict) else None
-    link = upload_data.get("url") if isinstance(upload_data, dict) else None
-    parsed_link = urlparse(link) if isinstance(link, str) else None
-    if (
-        not isinstance(upload_result, dict)
-        or upload_result.get("status") != "success"
-        or parsed_link is None
-        or parsed_link.scheme != "https"
-        or parsed_link.hostname != "tmpfiles.org"
-    ):
-        raise RuntimeError("The temporary video host returned an invalid upload link.")
-
+    link = _upload_temporary_video(video_path, post)
     telegram_url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     message = (
         (caption.strip() + "\n\n") if caption.strip() else ""
-    ) + "Telegram could not accept this large video. Download it here within " + f"48 hours: {link}"
+    ) + "Telegram could not accept this large video. Direct download (no ad page): " + link
     try:
         message_response = post(
             telegram_url,
@@ -105,7 +168,7 @@ def _send_public_host_link(
             "The video was uploaded, but Telegram could not deliver its download link."
         ) from None
 
-    if message_response.status_code >= 400:
+    if getattr(message_response, "status_code", 500) >= 400:
         raise RuntimeError(
             "The video was uploaded, but Telegram rejected the download-link message "
             f"(HTTP {message_response.status_code})."
@@ -118,7 +181,7 @@ def _send_public_host_link(
         raise RuntimeError(
             "The video was uploaded, but Telegram did not confirm the download-link message."
         )
-    print("Video exceeded Telegram's limit; sent a temporary download link (48-hour expiry).")
+    print("Sent a direct temporary video download link (72-hour expiry).")
 
 
 def deliver_video(

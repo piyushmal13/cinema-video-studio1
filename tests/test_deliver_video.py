@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from scripts import deliver_video as deliver_module
 from scripts.deliver_video import (
+    _upload_tmpfiles,
     PUBLIC_HOST_LIMIT_BYTES,
     UPLOAD_TARGET_BYTES,
     deliver_video,
@@ -31,15 +32,10 @@ class TelegramDeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             video = Path(temp_dir) / "final.mp4"
             video.write_bytes(b"x" * (UPLOAD_TARGET_BYTES + 1))
+            direct_url = "https://litterbox.catbox.moe/resources/internals/files/abc123.mp4"
             post = Mock(
                 side_effect=[
-                    Mock(
-                        status_code=200,
-                        json=lambda: {
-                            "status": "success",
-                            "data": {"url": "https://tmpfiles.org/123/final.mp4"},
-                        },
-                    ),
+                    Mock(status_code=200, text=direct_url),
                     Mock(status_code=200, json=lambda: {"ok": True}),
                 ]
             )
@@ -48,13 +44,30 @@ class TelegramDeliveryTests(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
         self.assertEqual(
             post.call_args_list[0].args[0],
-            "https://tmpfiles.org/api/v1/upload",
+            "https://litterbox.catbox.moe/resources/internals/api.php",
         )
-        self.assertEqual(post.call_args_list[0].kwargs["files"]["file"][0], "final.mp4")
         self.assertEqual(
             post.call_args.args[0],
             "https://api.telegram.org/bottest-token/sendMessage",
         )
+        self.assertIn(direct_url, post.call_args.kwargs["data"]["text"])
+
+    def test_tmpfiles_link_is_converted_to_direct_download(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video = Path(temp_dir) / "final.mp4"
+            video.write_bytes(b"x" * 1000)
+            response = Mock(
+                status_code=200,
+                json=lambda: {
+                    "status": "success",
+                    "data": {"url": "https://tmpfiles.org/123/final.mp4"},
+                },
+            )
+            post = Mock(return_value=response)
+
+            link = _upload_tmpfiles(video, post)
+
+        self.assertEqual(link, "https://tmpfiles.org/dl/123/final.mp4")
 
     def test_oversized_video_is_compressed_and_sent_inline(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -97,10 +110,7 @@ class TelegramDeliveryTests(unittest.TestCase):
                     ),
                     Mock(
                         status_code=200,
-                        json=lambda: {
-                            "status": "success",
-                            "data": {"url": "https://tmpfiles.org/123/final.mp4"},
-                        },
+                        text="https://litterbox.catbox.moe/resources/internals/files/abc123.mp4",
                     ),
                     Mock(status_code=200, json=lambda: {"ok": True}),
                 ]
@@ -109,12 +119,15 @@ class TelegramDeliveryTests(unittest.TestCase):
 
         self.assertEqual(post.call_count, 3)
         self.assertEqual(post.call_args_list[0].args[0], "https://api.telegram.org/bottest-token/sendVideo")
-        self.assertEqual(post.call_args_list[1].args[0], "https://tmpfiles.org/api/v1/upload")
+        self.assertEqual(
+            post.call_args_list[1].args[0],
+            "https://litterbox.catbox.moe/resources/internals/api.php",
+        )
         self.assertEqual(
             post.call_args.args[0],
             "https://api.telegram.org/bottest-token/sendMessage",
         )
-        self.assertIn("within 48 hours", post.call_args.kwargs["data"]["text"])
+        self.assertIn("Direct download", post.call_args.kwargs["data"]["text"])
 
     def test_public_link_uses_original_file_and_expiry(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -124,10 +137,7 @@ class TelegramDeliveryTests(unittest.TestCase):
                 side_effect=[
                     Mock(
                         status_code=200,
-                        json=lambda: {
-                            "status": "success",
-                            "data": {"url": "https://tmpfiles.org/123/final.mp4"},
-                        },
+                        text="https://litterbox.catbox.moe/resources/internals/files/abc123.mp4",
                     ),
                     Mock(status_code=200, json=lambda: {"ok": True}),
                 ]
@@ -135,8 +145,11 @@ class TelegramDeliveryTests(unittest.TestCase):
             deliver_video(video, "test-token", "123", post=post)
 
         upload_call = post.call_args_list[0]
-        self.assertEqual(upload_call.args[0], "https://tmpfiles.org/api/v1/upload")
-        self.assertEqual(upload_call.kwargs["data"]["expire"], "172800")
+        self.assertEqual(
+            upload_call.args[0],
+            "https://litterbox.catbox.moe/resources/internals/api.php",
+        )
+        self.assertEqual(upload_call.kwargs["files"]["fileToUpload"][0], "final.mp4")
 
     def test_public_host_rejects_files_over_its_documented_limit(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -179,13 +192,13 @@ class TelegramDeliveryTests(unittest.TestCase):
             video.write_bytes(b"small but rejected")
             post = Mock(side_effect=[
                 Mock(status_code=413, json=lambda: {"ok": False, "description": "Request Entity Too Large"}),
-                Mock(status_code=200, json=lambda: {"status": "success", "data": {"url": "https://tmpfiles.org/123/final.mp4"}}),
+                Mock(status_code=200, text="https://litterbox.catbox.moe/resources/internals/files/abc123.mp4"),
                 Mock(status_code=200, json=lambda: {"ok": True}),
             ])
             deliver_video(video, "test-token", "123", post=post, caption="A subject-specific market update")
         message = post.call_args.kwargs["data"]["text"]
         self.assertIn("A subject-specific market update", message)
-        self.assertIn("within 48 hours", message)
+        self.assertIn("Direct download", message)
 
     def test_reports_telegram_api_rejection(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -212,15 +225,15 @@ class TelegramDeliveryTests(unittest.TestCase):
             video.write_bytes(b"video after interrupted Telegram upload")
             post = Mock(side_effect=[
                 requests.ConnectionError("Telegram connection interrupted"),
-                Mock(status_code=200, json=lambda: {
-                    "status": "success",
-                    "data": {"url": "https://tmpfiles.org/123/final.mp4"},
-                }),
+                Mock(status_code=200, text="https://litterbox.catbox.moe/resources/internals/files/abc123.mp4"),
                 Mock(status_code=200, json=lambda: {"ok": True}),
             ])
             deliver_video(video, "test-token", "123", post=post)
         self.assertEqual(post.call_count, 3)
-        self.assertEqual(post.call_args_list[1].args[0], "https://tmpfiles.org/api/v1/upload")
+        self.assertEqual(
+            post.call_args_list[1].args[0],
+            "https://litterbox.catbox.moe/resources/internals/api.php",
+        )
         self.assertEqual(post.call_args.args[0], "https://api.telegram.org/bottest-token/sendMessage")
 
 
