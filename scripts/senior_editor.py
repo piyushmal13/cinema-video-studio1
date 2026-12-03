@@ -117,7 +117,7 @@ def audit_edit(video_data: dict[str, Any], profile: dict[str, Any]) -> dict[str,
             warnings.append(f"Scene {index + 1} headline has {len(words)} words; target is {MAX_HEADLINE_WORDS}.")
         if not scene.get("mediaFile") and not scene.get("mediaFiles"):
             warnings.append(f"Scene {index + 1} has no real media asset.")
-    if scenes and scenes[0].get("visualTreatment") in {"kinetic_typography", "cinema_end_frame"}:
+    if scenes and scenes[0].get("visualTreatment") in {"kinetic_typography", "cinema_end_frame", "minimal_kinetic"}:
         warnings.append("Opening scene is type-only; the hook needs a real visual subject.")
     previous = None
     repeats = 0
