@@ -3,8 +3,9 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from scripts import deliver_video as deliver_module
 from scripts.deliver_video import (
     PUBLIC_HOST_LIMIT_BYTES,
     UPLOAD_TARGET_BYTES,
@@ -26,7 +27,7 @@ class TelegramDeliveryTests(unittest.TestCase):
         self.assertEqual(post.call_args.args[0], "https://api.telegram.org/bottest-token/sendVideo")
         self.assertEqual(post.call_args.kwargs["data"]["chat_id"], "123")
 
-    def test_oversized_video_is_linked_without_transcoding(self):
+    def test_oversized_video_is_linked_when_encoding_is_unavailable(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             video = Path(temp_dir) / "final.mp4"
             video.write_bytes(b"x" * (UPLOAD_TARGET_BYTES + 1))
@@ -54,6 +55,32 @@ class TelegramDeliveryTests(unittest.TestCase):
             post.call_args.args[0],
             "https://api.telegram.org/bottest-token/sendMessage",
         )
+
+    def test_oversized_video_is_compressed_and_sent_inline(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video = Path(temp_dir) / "final.mp4"
+            video.write_bytes(b"x" * (UPLOAD_TARGET_BYTES + 1))
+            compressed = Path(temp_dir) / "final_telegram.mp4"
+            compressed.write_bytes(b"y" * 1000)
+            response = Mock(status_code=200, json=lambda: {"ok": True})
+            post = Mock(return_value=response)
+            report = {
+                "applied": True,
+                "path": str(compressed),
+                "original_bytes": video.stat().st_size,
+                "output_bytes": compressed.stat().st_size,
+            }
+            with patch.object(
+                deliver_module, "prepare_telegram_master", return_value=report
+            ) as prepare:
+                deliver_video(video, "test-token", "123", post=post)
+
+        prepare.assert_called_once()
+        self.assertEqual(
+            post.call_args.args[0],
+            "https://api.telegram.org/bottest-token/sendVideo",
+        )
+        self.assertEqual(post.call_args.kwargs["files"]["video"][0], "final_telegram.mp4")
 
     def test_telegram_413_sends_original_direct_link_without_retrying(self):
         with tempfile.TemporaryDirectory() as temp_dir:

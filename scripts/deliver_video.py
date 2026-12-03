@@ -10,11 +10,37 @@ from urllib.parse import urlparse
 
 import requests
 
+try:
+    from .telegram_master import prepare_telegram_master
+except ImportError:
+    from telegram_master import prepare_telegram_master
+
 
 UPLOAD_TARGET_BYTES = 47 * 1024 * 1024
+TELEGRAM_SAFE_BYTES = 40 * 1024 * 1024
 PUBLIC_HOST_LIMIT_BYTES = 100_000_000
 PUBLIC_HOST_EXPIRY_SECONDS = 172_800
 PUBLIC_HOST_UPLOAD_URL = "https://tmpfiles.org/api/v1/upload"
+
+
+def _compress_for_telegram(source: Path) -> Path:
+    """Make a smaller local copy instead of immediately falling back to a link."""
+    if source.stat().st_size <= TELEGRAM_SAFE_BYTES:
+        return source
+    try:
+        report = prepare_telegram_master(source, limit_bytes=TELEGRAM_SAFE_BYTES)
+    except (OSError, ValueError, TypeError) as error:
+        print(f"Telegram-safe encoding skipped: {error}")
+        return source
+    if report.get("applied"):
+        print(
+            "Prepared Telegram-safe master: "
+            f"{report['original_bytes'] / (1024 * 1024):.1f} MiB -> "
+            f"{report['output_bytes'] / (1024 * 1024):.1f} MiB."
+        )
+        return Path(report["path"])
+    print(f"Telegram-safe encoding unavailable: {report.get('reason', 'unknown reason')}")
+    return source
 
 
 def _send_public_host_link(
@@ -109,6 +135,8 @@ def deliver_video(
         raise ValueError("TELEGRAM_BOT_TOKEN and Telegram chat ID are required.")
     if not source.is_file() or source.stat().st_size == 0:
         raise FileNotFoundError(f"Rendered video is missing or empty: {source}")
+
+    source = _compress_for_telegram(source)
 
     if source.stat().st_size > UPLOAD_TARGET_BYTES:
         _send_public_host_link(source, bot_token, chat_id, post, caption)
