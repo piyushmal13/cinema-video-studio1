@@ -138,10 +138,15 @@ def main() -> int:
     parser.add_argument("--ocr", action="store_true", help="Require OCR-based text-overlap inspection.")
     args = parser.parse_args()
 
-    report = {"render": audit_render(args.video)}
+    expected_scenes: int | None = None
+    plan_scenes: list = []
+    critical: list[str] = []
+    report: dict = {}
     try:
         video_data = json.loads(Path(args.video_data).read_text(encoding="utf-8"))
-        plan = audit_visual_plan(video_data.get("scenes", []), "public")
+        plan_scenes = video_data.get("scenes", [])
+        expected_scenes = len(plan_scenes)
+        plan = audit_visual_plan(plan_scenes, "public")
         critical_markers = (
             "Scene media is missing:",
             "Duplicate media files are reused",
@@ -162,6 +167,30 @@ def main() -> int:
         }
     except (OSError, ValueError, TypeError) as error:
         report["plan"] = {"passed": False, "errors": [f"Could not inspect storyboard data: {error}"]}
+    report["render"] = audit_render(args.video, expected_scenes=expected_scenes)
+
+    # A hard-cut edit must actually show the cuts. If most planned boundaries
+    # are cuts but the render only contains a couple of visible scene changes,
+    # the edit has collapsed into a slide deck regardless of the storyboard.
+    cut_count = sum(
+        1
+        for scene in plan_scenes
+        if str(scene.get("transitionStyle", "")).casefold() == "cut"
+    )
+    render_cuts = report["render"].get("cuts") or {}
+    if (
+        expected_scenes
+        and cut_count >= max(1, round(expected_scenes * 0.6))
+        and render_cuts.get("available")
+        and int(render_cuts.get("shot_count", 0)) < max(2, round(expected_scenes * 0.6))
+    ):
+        critical.append(
+            f"Planned cut-driven edit produced only {render_cuts.get('shot_count')} "
+            f"visible shots for {expected_scenes} scenes."
+        )
+        critical = list(dict.fromkeys(critical))
+        report["plan"]["critical_warnings"] = critical
+        report["plan"]["passed"] = bool(report["plan"].get("passed")) and not critical
     if args.ocr:
         report["text_overlap"] = inspect_text_collisions(args.video)
     report["passed"] = bool(report["render"].get("passed")) and bool(report["plan"].get("passed")) and (

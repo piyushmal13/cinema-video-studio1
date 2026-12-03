@@ -1,9 +1,9 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from scripts.visual_quality import audit_visual_plan, measure_motion
+from scripts.visual_quality import audit_visual_plan, detect_cuts, measure_motion
 
 
 class VisualQualityTests(unittest.TestCase):
@@ -73,6 +73,26 @@ class VisualQualityTests(unittest.TestCase):
         self.assertTrue(
             any("Media coverage is below 50%" in item for item in report["critical_warnings"])
         )
+
+    def test_cut_detection_parses_ffmpeg_scene_changes(self):
+        scan = Mock(
+            returncode=0,
+            stderr=(
+                "[Parsed_showinfo_0] n:0 pts:36 pts_time:1.20 type:video\n"
+                "[Parsed_showinfo_0] n:1 pts:37 pts_time:1.21 type:video\n"
+                "[Parsed_showinfo_0] n:2 pts:174 pts_time:5.80 type:video\n"
+            ),
+        )
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan),
+        ):
+            report = detect_cuts("fake.mp4")
+
+        self.assertTrue(report["available"])
+        self.assertEqual(report["cuts"], 2)
+        self.assertEqual(report["shot_count"], 3)
+        self.assertEqual(report["cut_times"], [1.2, 5.8])
 
     def test_motion_measurement_is_optional_without_ffmpeg(self):
         with patch("scripts.visual_quality.shutil.which", return_value=None):
