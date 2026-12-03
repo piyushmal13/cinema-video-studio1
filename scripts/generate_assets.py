@@ -931,6 +931,15 @@ def try_archive_org_video(
     return False
 
 
+def _is_wikimedia_upload_url(url: str) -> bool:
+    """True only for the exact Wikimedia upload host, never a lookalike URL."""
+    try:
+        host = (urllib.parse.urlparse(url).hostname or "").casefold()
+    except ValueError:
+        return False
+    return host == "upload.wikimedia.org"
+
+
 def _retry_after_seconds(response: requests.Response, default: float = 1.5) -> float:
     raw = response.headers.get("Retry-After", "") if response is not None else ""
     try:
@@ -1361,7 +1370,7 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
                 if image_url in seen_urls:
                     continue
                 seen_urls.add(image_url)
-                is_wikimedia_upload = "upload.wikimedia.org" in image_url
+                is_wikimedia_upload = _is_wikimedia_upload_url(image_url)
                 if is_wikimedia_upload and time.time() < _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL:
                     continue
                 try:

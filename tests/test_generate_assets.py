@@ -548,6 +548,23 @@ class GenerateAssetsTests(unittest.TestCase):
 
         self.assertLess(score, 0)
 
+    def test_wikimedia_upload_host_check_rejects_lookalike_urls(self):
+        self.assertTrue(
+            generate_assets._is_wikimedia_upload_url(
+                "https://upload.wikimedia.org/wikipedia/commons/a/ab/photo.jpg"
+            )
+        )
+        self.assertFalse(
+            generate_assets._is_wikimedia_upload_url(
+                "https://upload.wikimedia.org.evil.example/photo.jpg"
+            )
+        )
+        self.assertFalse(
+            generate_assets._is_wikimedia_upload_url(
+                "https://notupload.wikimedia.org/photo.jpg"
+            )
+        )
+
     def test_openverse_unrelated_cc0_photo_scores_zero(self):
         score = generate_assets._openverse_score(
             "Mountain lake at sunrise",
