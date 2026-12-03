@@ -8,6 +8,7 @@ import {
 } from 'remotion';
 import type { SceneItem, VisualTreatment } from '../types';
 import { readableTextColor } from '../utils/color';
+import { GlassWidgets, MinimalKinetic, StudioConsole } from './ShortFormEffects';
 
 type Props = {
   scene: SceneItem;
@@ -478,6 +479,19 @@ export const SceneDirector: React.FC<Props> = ({
   const sceneNumber = (
     <SceneNumber index={sceneIndex} count={sceneCount} color={themeColor} isLandscape={isLandscape} />
   );
+
+  // 0. Reverse-engineered short-form effects: one quiet word, glass data
+  // widgets, and the chat/console meta frame. They are reserved for scenes the
+  // visual director explicitly assigns so the film keeps a variety grammar.
+  if (treatment === 'minimal_kinetic') {
+    return <MinimalKinetic scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
+  }
+  if (treatment === 'glass_widgets') {
+    return <GlassWidgets scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
+  }
+  if (treatment === 'studio_console') {
+    return <StudioConsole scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
+  }
 
   // 1. Kinetic typography: a designed type-only beat, not another headline card.
   if (treatment === 'kinetic_typography') {

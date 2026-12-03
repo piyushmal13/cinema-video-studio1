@@ -150,7 +150,7 @@ arresting subject in scene 1 and make the next scene answer the question the hoo
 - visualTreatment must be one of hero_full_bleed, documentary_lower_third, editorial_split,
   editorial_cover, kinetic_typography, vertical_timeline, process_blueprint, comparative_split,
   data_stage, market_chart, orbit_stage, cinema_end_frame, immersive_photo, photo_essay,
-  cinematic_side_caption. The director may refine the composition to enforce film-wide variety.
+  cinematic_side_caption, glass_widgets, studio_console, minimal_kinetic. Use glass_widgets for a data shot with a clear number, studio_console for a technology/tool shot, and minimal_kinetic at most once for a quiet one-word beat. The director may refine the composition to enforce film-wide variety; never use a text-only treatment for the opening.
 
 Available scene types: cinema_hero, three_d_globe, three_d_bars, candlestick_chart, split_compare, step_list, cinema_outro, kinetic_type, process_diagram, editorial_montage, data_viz.
 Use a different purposeful visual subject and shot family for every scene. Consecutive scenes must not repeat the same visual query, composition or treatment. Every scene needs a concrete, filmable subject that can be sourced as real photography or footage; default mediaMode to video or image. Use graphic or a text-led kinetic beat only when the words are genuinely stronger than any available image, at most once in a short film, and never for the opening or closing scene. Vary between full-bleed footage, editorial photography and restrained data visuals; do not default to two-column comparison cards or repeated boxed layouts. Never place all explanatory text at the bottom; use a deliberate upper/middle safe area and leave a separate lower caption band.

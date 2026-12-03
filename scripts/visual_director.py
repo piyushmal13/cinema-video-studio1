@@ -21,6 +21,9 @@ VISUAL_TREATMENTS = frozenset({
     "immersive_photo",
     "photo_essay",
     "cinematic_side_caption",
+    "glass_widgets",
+    "studio_console",
+    "minimal_kinetic",
 })
 
 CAMERA_MOTIONS = (
@@ -32,7 +35,9 @@ CAMERA_MOTIONS = (
 # boundary. Keep cuts in the grammar even when no reference profile is loaded.
 TRANSITIONS = ("cut", "cut", "dissolve", "cut", "push", "cut", "wipe", "flash")
 
-_TYPE_ONLY_TREATMENTS = frozenset({"kinetic_typography", "cinema_end_frame"})
+_TYPE_ONLY_TREATMENTS = frozenset({
+    "kinetic_typography", "cinema_end_frame", "minimal_kinetic"
+})
 
 
 _TYPE_TREATMENTS = {
@@ -44,10 +49,10 @@ _TYPE_TREATMENTS = {
         "immersive_photo", "photo_essay", "editorial_split",
         "documentary_lower_third", "editorial_cover",
     ),
-    "three_d_globe": ("orbit_stage", "hero_full_bleed", "cinematic_side_caption"),
-    "three_d_bars": ("data_stage", "market_chart"),
-    "data_viz": ("data_stage", "market_chart"),
-    "candlestick_chart": ("market_chart", "data_stage"),
+    "three_d_globe": ("orbit_stage", "studio_console", "hero_full_bleed", "cinematic_side_caption"),
+    "three_d_bars": ("glass_widgets", "data_stage", "market_chart"),
+    "data_viz": ("glass_widgets", "data_stage", "market_chart"),
+    "candlestick_chart": ("market_chart", "glass_widgets", "data_stage"),
     "split_compare": (
         "comparative_split", "editorial_split", "kinetic_typography",
         "documentary_lower_third", "editorial_cover",
@@ -60,7 +65,7 @@ _TYPE_TREATMENTS = {
         "process_blueprint", "kinetic_typography", "editorial_split",
         "documentary_lower_third", "editorial_cover",
     ),
-    "kinetic_type": ("kinetic_typography", "editorial_cover"),
+    "kinetic_type": ("kinetic_typography", "minimal_kinetic", "editorial_cover"),
     "cinema_outro": ("cinema_end_frame", "hero_full_bleed"),
 }
 
@@ -73,6 +78,8 @@ _GENERIC_TREATMENTS = (
     "immersive_photo",
     "photo_essay",
     "cinematic_side_caption",
+    "glass_widgets",
+    "studio_console",
 )
 
 

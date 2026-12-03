@@ -20,7 +20,8 @@ export type VisualTreatment =
   | 'editorial_cover' | 'kinetic_typography' | 'vertical_timeline'
   | 'process_blueprint' | 'comparative_split' | 'data_stage'
   | 'market_chart' | 'orbit_stage' | 'cinema_end_frame'
-  | 'immersive_photo' | 'photo_essay' | 'cinematic_side_caption';
+  | 'immersive_photo' | 'photo_essay' | 'cinematic_side_caption'
+  | 'glass_widgets' | 'studio_console' | 'minimal_kinetic';
 
 export interface SceneItem {
   type: SceneType;

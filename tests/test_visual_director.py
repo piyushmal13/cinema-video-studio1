@@ -110,7 +110,27 @@ class VisualDirectorTests(unittest.TestCase):
 
         result = assign_visual_language(scenes, "explainer", "opening-media-job")
 
-        self.assertNotIn(result[0]["visualTreatment"], {"kinetic_typography", "cinema_end_frame"})
+        self.assertNotIn(
+            result[0]["visualTreatment"],
+            {"kinetic_typography", "cinema_end_frame", "minimal_kinetic"},
+        )
+
+    def test_short_form_effect_treatments_are_in_the_grammar(self):
+        scenes = [
+            {
+                "type": "data_viz",
+                "headline": f"Signal {index}",
+                "visualQuery": f"finance data {index}",
+                "statValue": f"{index + 1}.2%",
+            }
+            for index in range(8)
+        ]
+
+        result = assign_visual_language(scenes, "technology", "short-form-effects-job")
+        assigned = {scene["visualTreatment"] for scene in result}
+
+        self.assertIn("glass_widgets", assigned)
+        self.assertTrue(assigned.issubset(VISUAL_TREATMENTS))
 
     def test_hard_cuts_are_part_of_the_transition_grammar(self):
         scenes = [

@@ -259,7 +259,9 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
       <TransitionSeries>
         {scenes.map((scene, index) => {
           const durationFrames = paddedDurations[index];
-          const textOnly = scene.visualTreatment === 'kinetic_typography' || scene.type === 'kinetic_type';
+          const textOnly = scene.visualTreatment === 'kinetic_typography'
+            || scene.visualTreatment === 'minimal_kinetic'
+            || scene.type === 'kinetic_type';
           const cleanMedia = textOnly ? '' : (scene.mediaFile || '').replace(/^\/?public\//, '');
           const cue =
             scene.sfxCue === 'boom'
