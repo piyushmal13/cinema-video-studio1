@@ -186,13 +186,17 @@ const AnimatedHeadline: React.FC<{
       flexDirection: stacked ? 'column' : 'row',
       alignItems: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
       justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
-      columnGap: `${Math.max(6, size * 0.16)}px`,
+      // A real word space. At 0.16em the gaps between words closed up at large
+      // display sizes and neighbouring words read as one collided block (the
+      // OCR quality gate flagged "Questions"/"Surrounding" and
+      // "Inflation"/"and" as overlapping text).
+      columnGap: `${Math.max(10, size * 0.3)}px`,
       rowGap: stacked ? 0 : `${Math.max(0, size * 0.015)}px`,
       fontFamily: serif ? '"Noto Serif", Georgia, "Times New Roman", serif' : fontFamily,
       fontSize: size,
       fontWeight: serif ? 700 : 900,
       lineHeight: serif ? 1.02 : 0.96,
-      letterSpacing: serif ? '-0.025em' : '-0.045em',
+      letterSpacing: serif ? '-0.025em' : '-0.03em',
       color,
       textAlign: align,
       textTransform: uppercase ? 'uppercase' : 'none',
