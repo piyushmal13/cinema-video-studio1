@@ -102,6 +102,8 @@ jobs:
       - name: Direct Film, Fetch AI Cinema Visuals, Synthesize Voice & Score
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           FORMAT: ${{ github.event.inputs.format || github.event.client_payload.format || 'vertical' }}
           PROMPT: ${{ github.event.inputs.prompt || github.event.client_payload.text }}
           PROMPT_CONTEXT: ${{ github.event.client_payload.prompt_context }}
@@ -190,9 +192,11 @@ jobs:
             out/hardware_report.json
             out/model_admission.json
             out/production_ledger.jsonl
+            out/production_report.json
             out/render_quality_report.json
             out/reference_style.json
             out/reference_style_profile.json
+            public/video_data.json
             out/reference_frames/**
             out/reference_crops/**
           if-no-files-found: ignore

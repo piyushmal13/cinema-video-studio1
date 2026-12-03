@@ -93,6 +93,35 @@ class VisualDirectorTests(unittest.TestCase):
         self.assertTrue(all(item in VISUAL_TREATMENTS for item in treatments))
         self.assertTrue(all(a != b for a, b in zip(treatments, treatments[1:])))
 
+    def test_opening_scene_cannot_be_type_only(self):
+        scenes = [
+            {
+                "type": "cinema_hero",
+                "headline": "The hook",
+                "visualQuery": "supermarket shelf price labels",
+                "visualTreatment": "kinetic_typography",
+            },
+            {
+                "type": "editorial_montage",
+                "headline": "The evidence",
+                "visualQuery": "grocery receipt closeup",
+            },
+        ]
+
+        result = assign_visual_language(scenes, "explainer", "opening-media-job")
+
+        self.assertNotIn(result[0]["visualTreatment"], {"kinetic_typography", "cinema_end_frame"})
+
+    def test_hard_cuts_are_part_of_the_transition_grammar(self):
+        scenes = [
+            {"type": "editorial_montage", "headline": f"Beat {index}", "visualQuery": f"visual idea {index}"}
+            for index in range(10)
+        ]
+
+        result = assign_visual_language(scenes, "documentary", "cut-language-job")
+
+        self.assertIn("cut", [scene["transitionStyle"] for scene in result])
+
     def test_orientation_is_carried_to_every_scene(self):
         scenes = [{"type": "cinema_hero", "headline": "Wide image", "visualQuery": "city panorama"}]
         result = assign_visual_language(scenes, "travel", "wide-job", "landscape")

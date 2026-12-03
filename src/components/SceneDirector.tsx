@@ -874,16 +874,21 @@ export const SceneDirector: React.FC<Props> = ({
           )}
           {bars.length === 0 && scene.bullets?.length ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 18 }}>
-              {scene.bullets.slice(0, 4).map((item, index) => (
-                <div key={`${index}-${item}`} style={{
-                  padding: '8px 12px',
-                  border: `1px solid ${themeColor}55`,
-                  borderRadius: 999,
-                  color: '#E2E8F0',
-                  font: '600 13px "Inter", system-ui, sans-serif',
-                  background: 'rgba(3,7,13,0.72)',
-                }}>{item}</div>
-              ))}
+              {scene.bullets.slice(0, 4).map((item, index) => {
+                const p = reveal(frame, fps, 18 + index * 4, 18, 120);
+                return (
+                  <div key={`${index}-${item}`} style={{
+                    padding: '8px 12px',
+                    border: `1px solid ${themeColor}55`,
+                    borderRadius: 999,
+                    color: '#E2E8F0',
+                    font: '600 13px "Inter", system-ui, sans-serif',
+                    background: 'rgba(3,7,13,0.72)',
+                    opacity: p,
+                    transform: `translateY(${(1 - p) * 10}px)`,
+                  }}>{item}</div>
+                );
+              })}
             </div>
           ) : null}
           </div>
@@ -952,69 +957,13 @@ export const SceneDirector: React.FC<Props> = ({
     );
   }
 
-  // 7a. Opening hook: the first scene always gets a full-frame type moment,
-  // even when the visual director picked a side caption or data layout.
-  if (sceneIndex === 0) {
-    return (
-      <AbsoluteFill style={{
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: align === 'right' ? 'flex-end' : 'flex-start',
-        padding: isLandscape ? '0 9%' : '0 7%',
-        boxSizing: 'border-box',
-        zIndex: 25,
-        pointerEvents: 'none',
-      }}>
-        <GhostIndex index={sceneIndex} color={themeColor} size={isLandscape ? 320 : 390} side={align} />
-        <div style={{
-          width: 'fit-content',
-          maxWidth,
-          paddingLeft: align === 'left' ? 22 : 0,
-          paddingRight: align === 'right' ? 22 : 0,
-          borderLeft: align === 'left' ? `5px solid ${themeColor}` : undefined,
-          borderRight: align === 'right' ? `5px solid ${themeColor}` : undefined,
-        }}>
-          <AnimatedKicker color={themeColor} align={align}>{kicker || 'THE HOOK'}</AnimatedKicker>
-          <AnimatedHeadline
-            text={title}
-            size={Math.max(64, Math.min(isLandscape ? 124 : 132, fittedTitleSize * 2.2))}
-            align={align}
-            accentColor={themeColor}
-            fontFamily={textFont}
-            layout="marker"
-            uppercase
-          />
-          <AnimatedRule color={themeColor} width={112} align={align} />
-          <Subline size={smallSize} align={align} maxWidth={maxWidth * 0.8} delay={18}>{subline}</Subline>
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: align === 'right' ? 'flex-end' : 'flex-start',
-            gap: 10,
-            marginTop: 24,
-            opacity: 0.72,
-          }}>
-            <span style={{
-              font: '800 10px "JetBrains Mono", monospace',
-              letterSpacing: '0.26em',
-              color: themeColor,
-            }}>01 / OPENING HOOK</span>
-            <span style={{
-              width: 42,
-              height: 1,
-              background: `${themeColor}88`,
-            }} />
-          </div>
-        </div>
-      </AbsoluteFill>
-    );
-  }
-
-  // 7b. Hero / editorial cover: a lower-left or lower-right cover line, not a top card.
+  // 7. Hero / editorial cover: media-first cover line, never a full-frame
+  // type card. Scene one uses a slightly larger hook line but still leaves the
+  // photograph or footage visible behind it.
   if (treatment === 'hero_full_bleed' || treatment === 'editorial_cover') {
     const right = scene.textSide === 'right';
     const serifCover = treatment === 'editorial_cover';
+    const opening = sceneIndex === 0;
     return (
       <>
         <GhostIndex
@@ -1027,7 +976,7 @@ export const SceneDirector: React.FC<Props> = ({
           position: 'absolute',
           left: 0,
           right: 0,
-          bottom: isLandscape ? '12%' : '17%',
+          bottom: opening ? (isLandscape ? '10%' : '14%') : (isLandscape ? '12%' : '17%'),
           padding: isLandscape ? '0 8%' : '0 7%',
           zIndex: 25,
           pointerEvents: 'none',
@@ -1035,7 +984,7 @@ export const SceneDirector: React.FC<Props> = ({
           justifyContent: right ? 'flex-end' : 'flex-start',
         }}>
         <div style={{
-          maxWidth: isLandscape ? '68%' : '94%',
+          maxWidth: isLandscape ? (opening ? '78%' : '68%') : '94%',
           textAlign: right ? 'right' : 'left',
           padding: serifCover ? '20px 22px' : '16px 20px',
           borderLeft: right ? undefined : `5px solid ${themeColor}`,
@@ -1046,17 +995,36 @@ export const SceneDirector: React.FC<Props> = ({
           borderRadius: right ? '8px 0 0 8px' : '0 8px 8px 0',
           backdropFilter: 'blur(5px)',
         }}>
+          {opening && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: right ? 'flex-end' : 'flex-start',
+              gap: 10,
+              marginBottom: 10,
+            }}>
+              <span style={{
+                font: '800 10px "JetBrains Mono", monospace',
+                letterSpacing: '0.26em',
+                color: themeColor,
+              }}>01 / OPENING HOOK</span>
+              <span style={{ width: 42, height: 1, background: `${themeColor}88` }} />
+            </div>
+          )}
           <AnimatedKicker color={themeColor} align={right ? 'right' : 'left'}>{kicker}</AnimatedKicker>
           <AnimatedHeadline
             text={title}
-            size={Math.max(48, Math.min(isLandscape ? 84 : 78, fittedTitleSize * 1.34))}
+            size={Math.max(
+              opening ? 58 : 48,
+              Math.min(isLandscape ? (opening ? 100 : 84) : (opening ? 94 : 78), fittedTitleSize * (opening ? 1.62 : 1.34)),
+            )}
             align={right ? 'right' : 'left'}
             accentColor={themeColor}
             fontFamily={serifCover ? textFont : '"Montserrat", "Arial Black", sans-serif'}
             layout={serifCover ? 'serif' : 'marker'}
             uppercase={!serifCover}
           />
-          <AnimatedRule color={themeColor} width={96} align={right ? 'right' : 'left'} delay={14} />
+          <AnimatedRule color={themeColor} width={opening ? 112 : 96} align={right ? 'right' : 'left'} delay={14} />
           <Subline
             size={smallSize}
             align={right ? 'right' : 'left'}

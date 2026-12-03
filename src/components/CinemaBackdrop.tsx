@@ -117,6 +117,10 @@ export const CinemaBackdrop: React.FC<{
   const handheld = cameraMotion === 'handheld';
   const shakeX = handheld ? noise2D('handheld-x', frame / (fps * 0.45), sceneIndex) * 2.2 : 0;
   const shakeY = handheld ? noise2D('handheld-y', sceneIndex, frame / (fps * 0.45)) * 2.2 : 0;
+  const fallbackDriftX = noise2D(`fallback-x-${sceneIndex}`, frame / (fps * 3.4), 0) * 9;
+  const fallbackDriftY = noise2D(`fallback-y-${sceneIndex}`, sceneIndex + 7, frame / (fps * 3.4)) * 7;
+  const fallbackOrbX = noise2D(`fallback-orb-x-${sceneIndex}`, frame / (fps * 4.2), 2) * 16;
+  const fallbackOrbY = noise2D(`fallback-orb-y-${sceneIndex}`, frame / (fps * 4.2), 9) * 12;
 
   let beatPulse = 0;
   if (beatSync && beatTimestamps.length > 0) {
@@ -202,11 +206,26 @@ export const CinemaBackdrop: React.FC<{
       )}
 
       {(!mediaFile || mediaKind === 'none') && (
-        <AbsoluteFill style={{
-          background: fallbackBackground,
-          backgroundSize: GRAPHIC_TREATMENTS.has(visualTreatment) ? '58px 58px,58px 58px,cover' : 'cover',
-          transform: mediaTransform,
-        }} />
+        <>
+          <AbsoluteFill style={{
+            background: fallbackBackground,
+            backgroundSize: GRAPHIC_TREATMENTS.has(visualTreatment) ? '58px 58px,58px 58px,cover' : 'cover',
+            backgroundPosition: `${52 + fallbackDriftX}% ${48 + fallbackDriftY}%`,
+            transform: mediaTransform,
+          }} />
+          <AbsoluteFill style={{
+            background: `radial-gradient(circle at ${50 + fallbackOrbX}% ${44 + fallbackOrbY}%, ${backdropAccent}30 0%, ${backdropAccent}12 24%, transparent 52%)`,
+            opacity: 0.8,
+            transform: mediaTransform,
+            mixBlendMode: 'screen',
+          }} />
+          <AbsoluteFill style={{
+            background: `radial-gradient(circle at ${28 - fallbackOrbX * 0.6}% ${68 - fallbackOrbY * 0.4}%, ${backdropAccent}1c 0%, transparent 38%)`,
+            opacity: 0.7,
+            transform: mediaTransform,
+            mixBlendMode: 'screen',
+          }} />
+        </>
       )}
 
       <AbsoluteFill style={{ background: scrim }} />
@@ -216,6 +235,7 @@ export const CinemaBackdrop: React.FC<{
           opacity: 0.18,
           backgroundImage: 'linear-gradient(rgba(255,255,255,0.10) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.10) 1px,transparent 1px)',
           backgroundSize: '42px 42px',
+          backgroundPosition: `${(frame * 0.16) % 42}px ${(frame * 0.1) % 42}px`,
           maskImage: 'linear-gradient(90deg,transparent,black 28%,black 88%,transparent)',
         }} />
       )}

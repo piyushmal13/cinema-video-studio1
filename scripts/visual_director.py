@@ -28,7 +28,11 @@ CAMERA_MOTIONS = (
     "tilt_up", "tilt_down", "drift_diagonal", "handheld", "static",
 )
 
-TRANSITIONS = ("dissolve", "push", "wipe", "flash")
+# Short-form reference edits are carried by clean cuts, not a dissolve on every
+# boundary. Keep cuts in the grammar even when no reference profile is loaded.
+TRANSITIONS = ("cut", "cut", "dissolve", "cut", "push", "cut", "wipe", "flash")
+
+_TYPE_ONLY_TREATMENTS = frozenset({"kinetic_typography", "cinema_end_frame"})
 
 
 _TYPE_TREATMENTS = {
@@ -152,6 +156,14 @@ def assign_visual_language(
             chosen = next(
                 (item for item in ranked if item not in recent_treatments[-2:]),
                 chosen,
+            )
+        if index == 0 and chosen in _TYPE_ONLY_TREATMENTS:
+            # The hook must show a real subject, not a full-frame type card.
+            # This also protects against a storyboard that explicitly requests
+            # kinetic_typography for scene one.
+            chosen = next(
+                (item for item in ranked if item not in _TYPE_ONLY_TREATMENTS),
+                "hero_full_bleed",
             )
         scene["visualTreatment"] = chosen
         recent_treatments.append(chosen)
