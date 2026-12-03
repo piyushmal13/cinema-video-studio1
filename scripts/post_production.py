@@ -62,7 +62,7 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
         notes.append(f"Production engine: {provider}")
 
     caption_parts = [title, description]
-    if notes and kind == "market_update":
+    if notes:
         caption_parts.append(notes[0])
     caption_parts.append(" ".join(hashtags))
     caption = "\n\n".join(part for part in caption_parts if part)
