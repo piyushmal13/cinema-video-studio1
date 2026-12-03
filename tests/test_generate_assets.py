@@ -32,6 +32,7 @@ class GenerateAssetsTests(unittest.TestCase):
         generate_assets._AI_VIDEO_COOLDOWN_UNTIL = 0.0
         generate_assets._WIKIMEDIA_COOLDOWN_UNTIL = 0.0
         generate_assets._WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL = 0.0
+        generate_assets._GEMINI_MODEL_COOLDOWN.clear()
         generate_assets.SCENE_MEDIA_FILES.clear()
         generate_assets.SCENE_MEDIA_CREDITS.clear()
 
@@ -1006,6 +1007,42 @@ class GenerateAssetsTests(unittest.TestCase):
         self.assertEqual(
             result[0]["visualQuerySource"], "free-llm:groq:llama-3.3-70b-versatile"
         )
+
+
+    def test_rate_limited_gemini_models_are_skipped_instead_of_retried(self):
+        storyboard = {
+            "narration": VALID_NARRATION,
+            "scenes": self._scenes(5),
+        }
+        pollinations = Mock(
+            status_code=200,
+            json=lambda: {
+                "choices": [{"message": {"content": json.dumps(storyboard)}}]
+            },
+        )
+        cooldown = time.time() + 60
+        with (
+            patch.object(generate_assets, "GEMINI_API_KEY", "test-key"),
+            patch.dict(os.environ, {"PREFER_GEMINI": "1"}, clear=False),
+            patch.object(
+                generate_assets,
+                "_GEMINI_MODEL_COOLDOWN",
+                {
+                    "gemini-3.8-flash": cooldown,
+                    "gemini-3.5-flash-lite": cooldown,
+                    "gemini-3.6-flash": cooldown,
+                },
+            ),
+            patch.object(generate_assets, "free_llm_providers", return_value=[]),
+            patch.object(generate_assets.requests, "post", return_value=pollinations) as post,
+        ):
+            result = generate_assets.generate_storyboard(
+                "A test prompt", "A test system prompt", 5
+            )
+
+        self.assertEqual(result["storyboardProvider"], "pollinations:openai")
+        self.assertEqual(post.call_count, 1)
+        self.assertIn("text.pollinations.ai", post.call_args.args[0])
 
 
 if __name__ == "__main__":

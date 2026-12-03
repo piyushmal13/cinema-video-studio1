@@ -38,7 +38,8 @@ if __package__:
     )
     from .visual_director import assign_visual_language
     from .comfyui_client import generate_from_environment
-    from .speech_alignment import align_with_whisperx
+    from .speech_alignment import align_with_faster_whisper, align_with_whisperx
+    from .open_stack import try_audiocraft_score, upscale_still
     from .timeline_export import export_otio
     from .visual_quality import audit_visual_plan
     from .word_semantics import analyze_words
@@ -79,7 +80,8 @@ else:
     )
     from visual_director import assign_visual_language
     from comfyui_client import generate_from_environment
-    from speech_alignment import align_with_whisperx
+    from speech_alignment import align_with_faster_whisper, align_with_whisperx
+    from open_stack import try_audiocraft_score, upscale_still
     from timeline_export import export_otio
     from visual_quality import audit_visual_plan
     from word_semantics import analyze_words
@@ -107,6 +109,14 @@ SCENE_MEDIA_FILES: dict[int, list[str]] = {}
 SCENE_MEDIA_CREDITS: dict[int, str] = {}
 _AI_IMAGE_COOLDOWN_UNTIL = 0.0
 _AI_VIDEO_COOLDOWN_UNTIL = 0.0
+_GEMINI_MODEL_COOLDOWN: dict[str, float] = {}
+
+
+def _gemini_retry_delay(error_text: str) -> float:
+    """Honour Gemini's 'Retry after Ns' signal without retrying in a hot loop."""
+    match = re.search(r"retry\s+after\s+(\d+(?:\.\d+)?)\s*s", str(error_text or ""), re.I)
+    seconds = float(match.group(1)) if match else 30.0
+    return max(5.0, min(120.0, seconds))
 
 os.makedirs("public/media", exist_ok=True)
 os.makedirs("out", exist_ok=True)
@@ -465,6 +475,9 @@ def generate_storyboard(
             "gemini-3.6-flash",
         ]))
         for model_id in models:
+            if time.time() < _GEMINI_MODEL_COOLDOWN.get(model_id, 0.0):
+                print(f"Gemini {model_id} is cooling down after a rate limit; trying next model.")
+                continue
             attempted = False
             for api_key in gemini_pool.candidates():
                 attempted = True
@@ -493,12 +506,20 @@ def generate_storyboard(
                         )
                         if response.status_code in {401, 403, 429, 500, 502, 503, 504}:
                             gemini_pool.mark_failure(api_key, response.status_code)
+                        if response.status_code in {402, 429}:
+                            delay = _gemini_retry_delay(response.text)
+                            _GEMINI_MODEL_COOLDOWN[model_id] = time.time() + delay
+                            print(
+                                f"Gemini {model_id} is rate-limited; cooling this model "
+                                f"for {delay:.0f}s instead of retrying every production."
+                            )
                         # A 402 model limit often clears on a different model,
                         # so keep the key available for the next variant.
                         continue
                     raw = response.json()["candidates"][0]["content"]["parts"][0]["text"]
                     result = validate_storyboard(clean_json_response(raw), minimum_words)
                     result["storyboardProvider"] = f"gemini:{model_id}"
+                    _GEMINI_MODEL_COOLDOWN.pop(model_id, None)
                     gemini_pool.mark_success(api_key)
                     print(f"Creative director used Gemini ({model_id}).")
                     return result
@@ -835,6 +856,9 @@ def _frame_still(relative_path: str, orientation: str) -> None:
         return
     path = os.path.join("public", relative_path.replace("/", os.sep))
     try:
+        upscale = upscale_still(path, scale=2)
+        if upscale.get("applied"):
+            print(f"Upscaled {relative_path} with {upscale.get('method')}.")
         if frame_image(path, orientation):
             print(f"Framed {relative_path} for {orientation} delivery.")
     except (OSError, ValueError, TypeError) as error:
@@ -2441,6 +2465,12 @@ def main():
             narration,
             language=language_code,
         )
+        if not aligned_words:
+            aligned_words = align_with_faster_whisper(
+                "public/voiceover.mp3",
+                narration,
+                language=language_code,
+            )
         if aligned_words:
             words = aligned_words
 
@@ -2519,12 +2549,13 @@ def main():
         for warning in visual_report["warnings"]:
             print(f"VISUAL QA WARNING: {warning}")
 
-    synthesize_ambient_cinema_score(
-        total_duration,
-        "public/ambient_score.mp3",
-        timed_scenes,
-        score_style=viral_plan.score_style,
-    )
+    if not try_audiocraft_score(full_prompt, "public/ambient_score.mp3", total_duration):
+        synthesize_ambient_cinema_score(
+            total_duration,
+            "public/ambient_score.mp3",
+            timed_scenes,
+            score_style=viral_plan.score_style,
+        )
     boom_file, whoosh_file = synthesize_transition_sfx("public")
     asset_dir = os.environ.get("CINEMA_AUDIO_ASSET_DIR", "assets/audio")
     beat_track = os.path.join(
