@@ -566,6 +566,16 @@ class GenerateAssetsTests(unittest.TestCase):
             )
         )
 
+    def test_openverse_strict_scoring_rejects_one_incidental_subject_word(self):
+        score = generate_assets._openverse_score(
+            "Parliament building, lower house chamber",
+            ["government", "architecture"],
+            "equity indexes were lower",
+            strict=True,
+        )
+
+        self.assertLess(score, 0)
+
     def test_openverse_unrelated_cc0_photo_scores_zero(self):
         score = generate_assets._openverse_score(
             "Mountain lake at sunrise",
@@ -1043,6 +1053,38 @@ class GenerateAssetsTests(unittest.TestCase):
         self.assertEqual(result["storyboardProvider"], "pollinations:openai")
         self.assertEqual(post.call_count, 1)
         self.assertIn("text.pollinations.ai", post.call_args.args[0])
+
+
+    def test_scene_cuts_snap_to_nearby_beats(self):
+        scenes = [
+            {"startSec": 0.0, "endSec": 5.1},
+            {"startSec": 5.1, "endSec": 10.2},
+            {"startSec": 10.2, "endSec": 15.0},
+        ]
+
+        snapped = generate_assets.snap_scene_boundaries_to_beats(
+            scenes, [1.0, 4.9, 10.05, 14.8]
+        )
+
+        self.assertEqual(snapped, 2)
+        self.assertEqual(scenes[0]["endSec"], 4.9)
+        self.assertEqual(scenes[1]["startSec"], 4.9)
+        self.assertEqual(scenes[1]["endSec"], 10.05)
+        self.assertEqual(scenes[2]["startSec"], 10.05)
+        self.assertEqual(scenes[2]["endSec"], 15.0)
+
+    def test_distant_beats_do_not_move_a_cut(self):
+        scenes = [
+            {"startSec": 0.0, "endSec": 5.0},
+            {"startSec": 5.0, "endSec": 10.0},
+        ]
+
+        snapped = generate_assets.snap_scene_boundaries_to_beats(
+            scenes, [1.0, 2.0, 8.0, 9.0]
+        )
+
+        self.assertEqual(snapped, 0)
+        self.assertEqual(scenes[0]["endSec"], 5.0)
 
 
 if __name__ == "__main__":

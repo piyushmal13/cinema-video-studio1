@@ -1465,7 +1465,13 @@ def _word_in(term: str, haystack: str) -> bool:
     ) is not None
 
 
-def _openverse_score(title: str, tags: list[str], query: str) -> int:
+def _openverse_score(
+    title: str,
+    tags: list[str],
+    query: str,
+    *,
+    strict: bool = True,
+) -> int:
     """Rank a CC result against the shot subject; negative means reject.
 
     The previous scorer rejected any three-word query unless two words matched
@@ -1489,10 +1495,14 @@ def _openverse_score(title: str, tags: list[str], query: str) -> int:
         if word.casefold() in terms
     )
     head_hit = any(_word_in(term, haystack) for term in terms[-2:])
+    # A literal shot query with only one incidental word match is how a
+    # parliament photo used to win an "equity indexes were lower" scene. Require
+    # two concrete matches for literal searches; a related-family fallback is
+    # allowed to accept a strong head-noun match.
+    if strict and len(terms) >= 3 and len(matched) < 2:
+        return -1
     score = len(matched) * 2 + (2 if head_hit else 0) + (1 if proper_noun else 0)
-    # A single incidental match in a long query is weak evidence. Keep it only
-    # as a last-resort candidate, below any two-word or head match.
-    if len(terms) >= 3 and len(matched) == 1 and not head_hit:
+    if not strict and len(terms) >= 3 and len(matched) == 1 and not head_hit:
         score -= 1
     # Non-positive means "no usable subject evidence": the caller must skip it
     # rather than cutting to an unrelated photograph just because it is CC0.
@@ -1527,18 +1537,18 @@ def _openverse_results(query: str, orientation: str, limit: int = 8) -> list[dic
 
 def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str, str]:
     global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL
-    searches: list[tuple[str, str]] = [
-        (item, query) for item in _openverse_queries(query)
+    searches: list[tuple[str, str, bool]] = [
+        (item, query, True) for item in _openverse_queries(query)
     ]
     # If the literal shot does not exist, cut to the closest real B-roll from
     # the same visual family instead of leaving the scene on a procedural card.
     searches.extend(
-        (item, item) for item in _openverse_fallback_queries(query, idx)
+        (item, item, False) for item in _openverse_fallback_queries(query, idx)
     )
     seen_queries: set[str] = set()
     seen_urls: set[str] = set()
     deadline = time.monotonic() + 26.0
-    for search_query, score_query in searches:
+    for search_query, score_query, strict in searches:
         key = search_query.casefold()
         if key in seen_queries:
             continue
@@ -1559,7 +1569,15 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
                 for tag in (result.get("tags") or [])
                 if isinstance(tag, dict) and tag.get("name")
             ]
-            score = _openverse_score(title, tags, score_query)
+            score = max(
+                _openverse_score(title, tags, score_query, strict=strict),
+                _openverse_score(
+                    title,
+                    tags,
+                    resolve_concrete_subject(score_query),
+                    strict=strict,
+                ),
+            )
             if score > 0:
                 # Prefer sources that do not hand us a rate-limited Wikimedia
                 # upload URL; direct Wikimedia fetches are still allowed.
@@ -1879,6 +1897,35 @@ def analyze_beat_timestamps(audio_path: str, duration_sec: float) -> list[float]
         for timestamp in beats
         if 0 <= float(timestamp) < duration_sec
     ][:512]
+
+
+def snap_scene_boundaries_to_beats(
+    scenes: list[dict],
+    beat_timestamps: list[float],
+    tolerance: float = 0.30,
+) -> int:
+    """Move internal scene cuts to the nearest audible beat.
+
+    Only boundaries already within ``tolerance`` of a beat move, so narration
+    timing and total duration are never rewritten. This is the editor's basic
+    cut-on-beat discipline without risking a cut in the middle of a word.
+    """
+    if len(scenes) < 2 or not beat_timestamps:
+        return 0
+    snapped = 0
+    for index in range(len(scenes) - 1):
+        current = float(scenes[index].get("endSec", 0.0))
+        previous_start = float(scenes[index].get("startSec", 0.0))
+        following_end = float(scenes[index + 1].get("endSec", current + 1.0))
+        nearest = min(beat_timestamps, key=lambda beat: abs(beat - current))
+        if abs(nearest - current) > tolerance or abs(nearest - current) < 0.02:
+            continue
+        if not previous_start + 0.4 < nearest < following_end - 0.4:
+            continue
+        scenes[index]["endSec"] = round(nearest, 2)
+        scenes[index + 1]["startSec"] = round(nearest, 2)
+        snapped += 1
+    return snapped
 
 
 def _retime_words(words: list[dict], original_duration: float, new_duration: float) -> list[dict]:
@@ -2491,6 +2538,13 @@ def main():
     if style_profile.get("available"):
         scenes = apply_edit_plan(scenes, style_profile, total_duration)
 
+    asset_dir = os.environ.get("CINEMA_AUDIO_ASSET_DIR", "assets/audio")
+    beat_track = os.path.join(
+        asset_dir,
+        "phonk_bed.mp3" if viral_plan.score_style == "phonk" else "cinema_bed.mp3",
+    )
+    beat_timestamps = analyze_beat_timestamps(beat_track, total_duration)
+
     total_weight = sum(float(scene.get("weight", 1.0)) for scene in scenes)
     cursor = 0.0
     timed_scenes = []
@@ -2542,6 +2596,10 @@ def main():
         scene["visualSeed"] = stable_visual_seed(JOB_ID, idx, query)
         timed_scenes.append(scene)
 
+    beat_snaps = snap_scene_boundaries_to_beats(timed_scenes, beat_timestamps)
+    if beat_snaps:
+        print(f"Editor timing: snapped {beat_snaps} scene cuts to the music beat.")
+
     # Visual audit is diagnostic: a weak asset is reported instead of being disguised as success.
     timed_scenes = dedupe_scene_media(timed_scenes, "public")
     visual_report = audit_visual_plan(timed_scenes, "public")
@@ -2557,12 +2615,6 @@ def main():
             score_style=viral_plan.score_style,
         )
     boom_file, whoosh_file = synthesize_transition_sfx("public")
-    asset_dir = os.environ.get("CINEMA_AUDIO_ASSET_DIR", "assets/audio")
-    beat_track = os.path.join(
-        asset_dir,
-        "phonk_bed.mp3" if viral_plan.score_style == "phonk" else "cinema_bed.mp3",
-    )
-    beat_timestamps = analyze_beat_timestamps(beat_track, total_duration)
     mix_final_audio(
         "public/voiceover.mp3",
         "public/ambient_score.mp3",

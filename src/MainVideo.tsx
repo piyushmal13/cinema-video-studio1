@@ -32,6 +32,7 @@ import { CinemaBackdrop } from './components/CinemaBackdrop';
 import { ThreeDScenes } from './components/ThreeDScenes';
 import { SceneDirector } from './components/SceneDirector';
 import { ShotMotion } from './components/ShotMotion';
+import { SceneChoreography } from './components/SceneChoreography';
 import { EditorialAtmosphere } from './components/EditorialAtmosphere';
 import { VideoProps, SceneItem } from './types';
 import { readableTextColor } from './utils/color';
@@ -127,7 +128,7 @@ const SubtitleOverlay: React.FC<{
   const { start, end } = phraseRange(words, activeIndex, maxWords);
   const visibleWords = words.slice(start, end);
   const baseSize = height * (isLandscape ? 0.024 : 0.0205);
-  const fontSize = Math.max(20, Math.min(karaoke ? 42 : ticker ? 25 : 34, baseSize));
+  const fontSize = Math.max(26, Math.min(karaoke ? 48 : ticker ? 29 : 41, baseSize));
 
   return (
     <div style={{
@@ -281,6 +282,13 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
             <React.Fragment key={`scene-${index}`}>
               <TransitionSeries.Sequence durationInFrames={durationFrames}>
                 <AbsoluteFill>
+                  <SceneChoreography
+                    sceneIndex={index}
+                    sceneStartSec={scene.startSec}
+                    durationInFrames={durationFrames}
+                    cameraMotion={scene.cameraMotion}
+                    beatTimestamps={videoData.beatTimestamps}
+                  >
                   <CinemaBackdrop
                     mediaFile={cleanMedia}
                     mediaKind={textOnly ? 'none' : scene.mediaKind}
@@ -336,6 +344,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       />
                     </Sequence>
                   )}
+                  </SceneChoreography>
                   <TransitionFlash />
                 </AbsoluteFill>
               </TransitionSeries.Sequence>
