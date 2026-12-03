@@ -6,7 +6,7 @@ whisperx>=3.3,<4
 faster-whisper>=1.0,<2
 
 # OpenTimelineIO enables NLE-compatible .otio timeline exports.
-opentimelineio>=0.17,<1
+opentimelineio>=0.18.1,<1
 
 # Kokoro is an optional local neural TTS path; its voice/model weights have separate terms.
 kokoro-onnx>=0.4,<1
