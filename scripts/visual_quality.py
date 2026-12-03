@@ -145,7 +145,47 @@ def measure_motion(video_path: str | Path) -> dict[str, Any]:
             pass
 
 
-def audit_render(video_path: str | Path) -> dict[str, Any]:
+def detect_cuts(video_path: str | Path, threshold: float = 0.28) -> dict[str, Any]:
+    """Detect visible shot changes with FFmpeg's scene score.
+
+    This is intentionally lightweight: no OpenCV, no model download, and no
+    extra service. It answers the question "did the edit actually cut, or did
+    the renderer hold one composition for ten planned scenes?"
+    """
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"available": False}
+    try:
+        result = subprocess.run(
+            [
+                ffmpeg, "-hide_banner", "-loglevel", "info", "-i", str(video_path),
+                "-vf", f"select='gt(scene,{threshold})',showinfo",
+                "-an", "-f", "null", "-",
+            ],
+            check=False, capture_output=True, text=True, timeout=90,
+        )
+        if result.returncode not in {0, 255}:
+            return {"available": False}
+        times: list[float] = []
+        for raw in re.findall(r"pts_time:([0-9]+(?:\.[0-9]+)?)", result.stderr or ""):
+            value = round(float(raw), 2)
+            if not times or value - times[-1] >= 0.25:
+                times.append(value)
+        return {
+            "available": True,
+            "threshold": threshold,
+            "cuts": len(times),
+            "shot_count": len(times) + 1,
+            "cut_times": times[:60],
+        }
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"available": False}
+
+
+def audit_render(
+    video_path: str | Path,
+    expected_scenes: int | None = None,
+) -> dict[str, Any]:
     path = Path(video_path)
     if not path.is_file() or path.stat().st_size == 0:
         return {"passed": False, "errors": [f"Video output is missing: {path}"], "warnings": []}
@@ -222,9 +262,19 @@ def audit_render(video_path: str | Path) -> dict[str, Any]:
                 "and add a continuous camera move or media motion."
             )
 
+    cuts = detect_cuts(path) if duration >= 3 else {"available": False}
+    if cuts.get("available") and expected_scenes:
+        minimum_shots = max(2, round(int(expected_scenes) * 0.6))
+        if int(cuts["shot_count"]) < minimum_shots:
+            warnings.append(
+                f"Only {cuts['shot_count']} shot changes were detected for "
+                f"{expected_scenes} planned scenes; hard cuts may not be landing."
+            )
+
     return {
         "passed": not errors,
         "motion": motion,
+        "cuts": cuts,
         "duration_sec": round(duration, 2),
         "size_bytes": path.stat().st_size,
         "streams": sorted(stream_types),

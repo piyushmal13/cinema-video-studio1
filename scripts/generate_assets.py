@@ -45,7 +45,19 @@ if __package__:
     from .kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from .reference_analyzer import prepare_reference_images, reference_prompt_context
     from .senior_editor import apply_edit_plan, load_profile as load_style_profile
-    from .stock_video_engine import fetch_best_real_video, resolve_concrete_subject
+    from .stock_video_engine import (
+        fetch_best_real_video,
+        has_stock_video_keys,
+        resolve_concrete_subject,
+    )
+    from .smart_framing import frame_image
+    from .key_rotation import KeyPool, keys_from_env
+    from .free_llm import (
+        available_providers as free_llm_providers,
+        generate_json as generate_free_llm_json,
+        json_payload as free_llm_json_payload,
+        provider_diagnostics as free_llm_diagnostics,
+    )
 else:
     from prompt_intent import compose_story_prompt, parse_prompt_intent, validate_storyboard
     from viral_engineer import (
@@ -74,7 +86,19 @@ else:
     from kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from reference_analyzer import prepare_reference_images, reference_prompt_context
     from senior_editor import apply_edit_plan, load_profile as load_style_profile
-    from stock_video_engine import fetch_best_real_video, resolve_concrete_subject
+    from stock_video_engine import (
+        fetch_best_real_video,
+        has_stock_video_keys,
+        resolve_concrete_subject,
+    )
+    from smart_framing import frame_image
+    from key_rotation import KeyPool, keys_from_env
+    from free_llm import (
+        available_providers as free_llm_providers,
+        generate_json as generate_free_llm_json,
+        json_payload as free_llm_json_payload,
+        provider_diagnostics as free_llm_diagnostics,
+    )
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 RAW_PROMPT = os.environ.get("PROMPT", "Create a cinematic short film on how AI is transforming global finance").strip()
@@ -428,43 +452,84 @@ def generate_storyboard(
             print(f"Ollama director unavailable; trying Gemini/Pollinations: {error}")
 
     # 2) Prefer the configured Gemini API over the keyless generic provider.
-    if GEMINI_API_KEY and os.environ.get("PREFER_GEMINI", "1").casefold() not in {"0", "false", "no"}:
+    # Multiple free-tier keys can be supplied as GEMINI_API_KEYS or
+    # GEMINI_API_KEY_1..N; each model tries the available keys in rotation.
+    gemini_keys = list(dict.fromkeys([
+        key for key in [GEMINI_API_KEY, *keys_from_env("GEMINI_API_KEY")] if key
+    ]))
+    gemini_pool = KeyPool(gemini_keys)
+    if gemini_pool and os.environ.get("PREFER_GEMINI", "1").casefold() not in {"0", "false", "no"}:
         models = list(dict.fromkeys([
             os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
             "gemini-3.5-flash-lite",
             "gemini-3.6-flash",
         ]))
         for model_id in models:
-            try:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
-                response = requests.post(
-                    url,
-                    headers={
-                        "Content-Type": "application/json",
-                        "x-goog-api-key": GEMINI_API_KEY,
-                    },
-                    json={
-                        "systemInstruction": {"parts": [{"text": sys_prompt}]},
-                        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-                        "generationConfig": {
-                            "responseMimeType": "application/json",
-                            "maxOutputTokens": 8192,
+            attempted = False
+            for api_key in gemini_pool.candidates():
+                attempted = True
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+                    response = requests.post(
+                        url,
+                        headers={
+                            "Content-Type": "application/json",
+                            "x-goog-api-key": api_key,
                         },
-                    },
-                    timeout=75,
-                )
-                if response.status_code != 200:
-                    print(f"Gemini {model_id} returned HTTP {response.status_code}: {response.text[:180]}")
-                    continue
-                raw = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+                        json={
+                            "systemInstruction": {"parts": [{"text": sys_prompt}]},
+                            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                            "generationConfig": {
+                                "responseMimeType": "application/json",
+                                "maxOutputTokens": 8192,
+                            },
+                        },
+                        timeout=75,
+                    )
+                    if response.status_code != 200:
+                        print(
+                            f"Gemini {model_id} returned HTTP {response.status_code}: "
+                            f"{response.text[:180]}"
+                        )
+                        if response.status_code in {401, 403, 429, 500, 502, 503, 504}:
+                            gemini_pool.mark_failure(api_key, response.status_code)
+                        # A 402 model limit often clears on a different model,
+                        # so keep the key available for the next variant.
+                        continue
+                    raw = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    result = validate_storyboard(clean_json_response(raw), minimum_words)
+                    result["storyboardProvider"] = f"gemini:{model_id}"
+                    gemini_pool.mark_success(api_key)
+                    print(f"Creative director used Gemini ({model_id}).")
+                    return result
+                except Exception as error:
+                    print(f"Gemini {model_id} unavailable; trying next provider: {error}")
+            if not attempted:
+                break
+
+    # 3) Free OpenAI-compatible providers (GitHub Models, Groq, OpenRouter,
+    # Mistral, Cerebras, or a custom endpoint) with key rotation.
+    if free_llm_providers():
+        free_prompt = (
+            f"{user_prompt}\n\nReturn one complete, valid JSON object only. "
+            "Do not wrap it in Markdown and do not omit the narration or scenes."
+        )
+        try:
+            free_result = generate_free_llm_json(sys_prompt, free_prompt)
+        except Exception as error:
+            free_result = None
+            print(f"Free LLM provider chain failed: {error}")
+        if free_result:
+            raw, provider_label = free_result
+            try:
                 result = validate_storyboard(clean_json_response(raw), minimum_words)
-                result["storyboardProvider"] = f"gemini:{model_id}"
-                print(f"Creative director used Gemini ({model_id}).")
+                result["storyboardProvider"] = f"free-llm:{provider_label}"
+                print(f"Creative director used free LLM provider ({provider_label}).")
                 return result
             except Exception as error:
-                print(f"Gemini {model_id} unavailable; trying next provider: {error}")
+                print(f"Free LLM storyboard failed validation; trying Pollinations: {error}")
 
-    # 3) Keyless Pollinations fallback. Every request carries a fresh creative variation key.
+    # 4) Keyless Pollinations fallback. Every request carries a fresh creative variation key.
     pollinations_error = None
     free_model = os.environ.get("POLLINATIONS_TEXT_MODEL", "openai")
     retry_prompt = f"{user_prompt}\n\nRespond with valid JSON only."
@@ -644,7 +709,7 @@ def try_generate_ai_video_clip(
         print(f"Optional ComfyUI video route unavailable for scene {idx}: {error}")
 
     # If high-definition stock video API key (Pexels / Pixabay) is provided, use it first
-    if os.environ.get("PEXELS_API_KEY") or os.environ.get("PIXABAY_API_KEY"):
+    if has_stock_video_keys():
         try:
             if fetch_best_real_video(prompt, out_mp4, orientation):
                 if _is_valid_mp4(out_mp4):
@@ -762,6 +827,124 @@ def _visual_subject_terms(query: str) -> list[str]:
     # example "pump" from "grocery receipts rent bill fuel pump"), which made
     # both relevance checks and Openverse searches match the wrong subject.
     return list(dict.fromkeys([*terms[:2], *terms[-3:]]))
+
+
+def _frame_still(relative_path: str, orientation: str) -> None:
+    """Crop a downloaded still to the delivery frame with face-aware headroom."""
+    if not relative_path:
+        return
+    path = os.path.join("public", relative_path.replace("/", os.sep))
+    try:
+        if frame_image(path, orientation):
+            print(f"Framed {relative_path} for {orientation} delivery.")
+    except (OSError, ValueError, TypeError) as error:
+        print(f"Smart framing skipped for {relative_path}: {error}")
+
+
+def _refine_visual_queries(scenes: list[dict], topic: str) -> list[dict]:
+    """Use a second free model to turn abstract shot ideas into filmable subjects.
+
+    Only the optional visual query is changed. Narration, headlines and timing
+    remain authored by the first director, so this pass cannot desynchronise the
+    voiceover. A rewrite must stay on the same subject and must not duplicate a
+    query already used in the film.
+    """
+    if not scenes:
+        return scenes
+    if os.environ.get("CINEMA_FREE_VISUAL_REVIEW", "1").casefold() in {"0", "false", "no"}:
+        return scenes
+    if not free_llm_providers():
+        return scenes
+    request = {
+        "topic": str(topic)[:600],
+        "scenes": [
+            {
+                "index": index,
+                "headline": str(scene.get("headline", ""))[:180],
+                "visualQuery": str(scene.get("visualQuery", ""))[:180],
+            }
+            for index, scene in enumerate(scenes)
+        ],
+    }
+    system_prompt = (
+        "You are a senior documentary shot planner. Rewrite every visualQuery as "
+        "a concrete, filmable physical subject that a real camera could capture "
+        "today: a place, object, action, person at work, or measurable evidence. "
+        "Keep the scene's original meaning and topic. Remove abstractions such as "
+        "concept, idea, impact, future, growth or success unless a physical object "
+        "is also present. Never repeat a query between scenes. Use 2 to 8 plain "
+        "English words, no camera jargon, no punctuation, no proper-noun pileups."
+    )
+    user_prompt = (
+        json.dumps(request, ensure_ascii=False)
+        + '\n\nReturn exactly {"scenes":[{"index":0,"visualQuery":"..."}]} '
+        "with one entry for every scene index."
+    )
+    try:
+        result = generate_free_llm_json(
+            system_prompt,
+            user_prompt,
+            timeout=50,
+            temperature=0.35,
+            max_tokens=1800,
+        )
+    except Exception as error:
+        print(f"Free visual-query review unavailable: {error}")
+        return scenes
+    if not result:
+        return scenes
+    content, provider_label = result
+    payload = free_llm_json_payload(content)
+    updates = payload.get("scenes") if isinstance(payload, dict) else None
+    if not isinstance(updates, list):
+        print("Free visual-query review returned no usable scene list.")
+        return scenes
+
+    used = {
+        str(scene.get("visualQuery", "")).strip().casefold()
+        for scene in scenes
+        if str(scene.get("visualQuery", "")).strip()
+    }
+    changed = 0
+    for update in updates:
+        if not isinstance(update, dict):
+            continue
+        index = update.get("index")
+        if not isinstance(index, int) or not 0 <= index < len(scenes):
+            continue
+        scene = scenes[index]
+        old_query = str(scene.get("visualQuery", "")).strip()
+        query = re.sub(r"\s+", " ", str(update.get("visualQuery") or "")).strip()
+        word_count = len(query.split())
+        if not 2 <= word_count <= 12:
+            continue
+        if _REJECT_MEDIA_TERMS.search(query):
+            continue
+        if query.casefold() in used:
+            continue
+        new_terms = set(_visual_subject_terms(query))
+        if len(new_terms) < 2:
+            continue
+        old_terms = set(_visual_subject_terms(old_query))
+        old_is_abstract = (
+            resolve_concrete_subject(old_query).casefold() != old_query.casefold()
+        )
+        if old_terms and not (old_terms & new_terms) and not old_is_abstract:
+            # A completely unrelated rewrite is more dangerous than a slightly
+            # generic original. Keep the director's subject unless the original
+            # was abstract enough for a concrete replacement.
+            continue
+        used.discard(old_query.casefold())
+        used.add(query.casefold())
+        scene["visualQuery"] = query
+        scene["visualQuerySource"] = f"free-llm:{provider_label}"
+        changed += 1
+    if changed:
+        print(
+            f"Free LLM refined {changed}/{len(scenes)} visual queries "
+            f"with {provider_label}."
+        )
+    return scenes
 
 
 def _subject_match_count(title: str, query: str) -> int:
@@ -961,7 +1144,8 @@ def _commons_pages(query: str, filetype: str, orientation: str = "landscape") ->
         "gsrlimit": 6,
         "prop": "imageinfo",
         "iiprop": "url|extmetadata|size",
-        "iiurlwidth": 1280 if orientation == "landscape" else 768,
+        # Portrait crops need enough source pixels to survive a 9:16 slice.
+        "iiurlwidth": 1440 if orientation == "landscape" else 1600,
         "format": "json",
     }
     response = None
@@ -1087,6 +1271,7 @@ def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str,
         SCENE_MEDIA_CREDITS[idx] = (
             f"{credit_title} · {license_name.upper()} · Wikimedia Commons"
         )
+        _frame_still(relative_path, orientation)
         print(f"Using Wikimedia Commons {license_name} photo for scene {idx}: {title}")
         return relative_path, "image"
     return "", "none"
@@ -1412,6 +1597,7 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
                 license_label = "CC0" if license_name == "cc0" else "PUBLIC DOMAIN"
                 credit = title or search_query
                 SCENE_MEDIA_CREDITS[idx] = f"{credit} · {creator} · {license_label} · Openverse"
+                _frame_still(relative_path, orientation)
                 print(
                     f"Using Openverse {license_label} photo for scene {idx}: "
                     f"{credit} (search: {search_query})"
@@ -1426,7 +1612,7 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
         return "", "none"
     clip_path = os.path.join("public", "media", f"scene_{idx}_stock.mp4")
     # If API keys are supplied for professional stock video, check them first
-    if os.environ.get("PEXELS_API_KEY") or os.environ.get("PIXABAY_API_KEY"):
+    if has_stock_video_keys():
         if fetch_best_real_video(query, clip_path, orientation):
             return f"media/scene_{idx}_stock.mp4", "video"
     if try_archive_org_video(query, idx, orientation, clip_path):
@@ -1472,6 +1658,7 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
                 destination = os.path.join("public", relative_path.replace("/", os.sep))
                 os.makedirs(os.path.dirname(destination), exist_ok=True)
                 shutil.copyfile(candidate, destination)
+                _frame_still(relative_path, orientation)
                 media_batch.append(relative_path)
                 if len(media_batch) >= batch_limit:
                     break
@@ -1525,6 +1712,7 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "wb") as image_file:
                     image_file.write(response.content)
+                _frame_still(relative_path, orientation)
                 return relative_path, "image"
         print(
             f"Flux image unavailable for scene {idx}: HTTP {response.status_code}, "
@@ -2228,6 +2416,8 @@ def main():
     scenes = diversify_scenes(storyboard.get("scenes", []))
     scenes = apply_hook_opening(scenes, hook)
     scenes = assign_visual_language(scenes, topic_kind, JOB_ID, orientation)
+    if not offline_mode:
+        scenes = _refine_visual_queries(scenes, full_prompt)
     SCENE_MEDIA_FILES.clear()
     SCENE_MEDIA_CREDITS.clear()
     if not scenes:
@@ -2392,9 +2582,12 @@ def main():
         "sfxFiles": SFX_VARIANTS,
     }
     media_kind_counts: dict[str, int] = {}
+    query_sources: dict[str, int] = {}
     for scene in timed_scenes:
         kind = str(scene.get("mediaKind", "none"))
         media_kind_counts[kind] = media_kind_counts.get(kind, 0) + 1
+        source = str(scene.get("visualQuerySource", "storyboard"))
+        query_sources[source] = query_sources.get(source, 0) + 1
     production_diagnostics = {
         "jobId": JOB_ID,
         "sceneCount": len(timed_scenes),
@@ -2409,6 +2602,9 @@ def main():
         ),
         "mediaKinds": media_kind_counts,
         "visualTreatments": visual_report.get("visual_treatments", []),
+        "visualQuerySources": query_sources,
+        "freeLlmProviders": free_llm_providers(),
+        "freeLlmKeys": free_llm_diagnostics(),
         "providerState": {
             "aiImageCooling": time.time() < _AI_IMAGE_COOLDOWN_UNTIL,
             "aiVideoCooling": time.time() < _AI_VIDEO_COOLDOWN_UNTIL,

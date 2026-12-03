@@ -23,7 +23,30 @@ from typing import Any, Optional
 
 import requests
 
+if __package__:
+    from .key_rotation import KeyPool, keys_from_env, split_keys
+else:
+    from key_rotation import KeyPool, keys_from_env, split_keys
+
 _USER_AGENT = "CinemaVideoStudio/3.0 (Production House Engine; +https://github.com/piyushmal13/cinema-video-studio1)"
+_STOCK_POOLS: dict[tuple[str, tuple[str, ...]], KeyPool] = {}
+
+
+def _stock_pool(provider: str, api_key: Optional[str] = None) -> KeyPool:
+    keys = tuple(split_keys(api_key)) if api_key else tuple(
+        keys_from_env(f"{provider}_API_KEY")
+    )
+    cache_key = (provider, keys)
+    pool = _STOCK_POOLS.get(cache_key)
+    if pool is None:
+        pool = KeyPool(list(keys))
+        _STOCK_POOLS[cache_key] = pool
+    return pool
+
+
+def has_stock_video_keys() -> bool:
+    """True when at least one Pexels or Pixabay key is configured."""
+    return bool(keys_from_env("PEXELS_API_KEY") or keys_from_env("PIXABAY_API_KEY"))
 
 # Concrete physical visual mapping for abstract topics
 # Prevents generic "girl/portrait" or confusing abstract visuals
@@ -142,8 +165,8 @@ def fetch_pexels_video(
     api_key: Optional[str] = None,
 ) -> bool:
     """Search and download real B-roll video from Pexels Video API."""
-    key = api_key or os.environ.get("PEXELS_API_KEY", "").strip()
-    if not key:
+    pool = _stock_pool("PEXELS", api_key)
+    if not pool:
         return False
 
     concrete = resolve_concrete_subject(query)
@@ -151,15 +174,29 @@ def fetch_pexels_video(
     url = f"https://api.pexels.com/videos/search?query={urllib.parse.quote(concrete)}&orientation={pex_orientation}&per_page=5"
 
     try:
-        res = requests.get(
-            url,
-            headers={"Authorization": key, "User-Agent": _USER_AGENT},
-            timeout=(5, 12),
-        )
-        if res.status_code != 200:
+        payload = None
+        for key in pool.candidates():
+            res = requests.get(
+                url,
+                headers={"Authorization": key, "User-Agent": _USER_AGENT},
+                timeout=(5, 12),
+            )
+            if res.status_code == 200:
+                pool.mark_success(key)
+                payload = res.json()
+                break
+            print(
+                f"[StockVideo] Pexels key {key[:4]}… returned HTTP "
+                f"{res.status_code}; rotating."
+            )
+            if res.status_code in {401, 403, 402, 429, 500, 502, 503, 504}:
+                pool.mark_failure(key, res.status_code)
+                continue
+            break
+        if payload is None:
             return False
-            
-        videos = res.json().get("videos", [])
+
+        videos = payload.get("videos", [])
         if not videos:
             return False
 
@@ -210,22 +247,40 @@ def fetch_pixabay_video(
     api_key: Optional[str] = None,
 ) -> bool:
     """Search and download real B-roll video from Pixabay Video API."""
-    key = api_key or os.environ.get("PIXABAY_API_KEY", "").strip()
-    if not key:
+    pool = _stock_pool("PIXABAY", api_key)
+    if not pool:
         return False
 
     concrete = resolve_concrete_subject(query)
-    url = (
-        f"https://pixabay.com/api/videos/?key={key}&q={urllib.parse.quote(concrete)}"
+    base_url = (
+        f"https://pixabay.com/api/videos/?q={urllib.parse.quote(concrete)}"
         f"&video_type=film&safesearch=true&per_page=5"
     )
 
     try:
-        res = requests.get(url, headers={"User-Agent": _USER_AGENT}, timeout=(5, 12))
-        if res.status_code != 200:
+        payload = None
+        for key in pool.candidates():
+            res = requests.get(
+                f"{base_url}&key={urllib.parse.quote(key)}",
+                headers={"User-Agent": _USER_AGENT},
+                timeout=(5, 12),
+            )
+            if res.status_code == 200:
+                pool.mark_success(key)
+                payload = res.json()
+                break
+            print(
+                f"[StockVideo] Pixabay key {key[:4]}… returned HTTP "
+                f"{res.status_code}; rotating."
+            )
+            if res.status_code in {401, 403, 402, 429, 500, 502, 503, 504}:
+                pool.mark_failure(key, res.status_code)
+                continue
+            break
+        if payload is None:
             return False
-            
-        hits = res.json().get("hits", [])
+
+        hits = payload.get("hits", [])
         if not hits:
             return False
 

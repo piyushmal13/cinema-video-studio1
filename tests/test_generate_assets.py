@@ -920,5 +920,93 @@ class GenerateAssetsTests(unittest.TestCase):
         )
 
 
+    def test_gemini_rotates_to_second_key_after_rate_limit(self):
+        storyboard = {
+            "narration": VALID_NARRATION,
+            "scenes": self._scenes(5),
+        }
+        limited = Mock(status_code=429, text="rate limited")
+        success = Mock(
+            status_code=200,
+            json=lambda: {
+                "candidates": [{
+                    "content": {"parts": [{"text": json.dumps(storyboard)}]}
+                }]
+            },
+        )
+        with (
+            patch.object(generate_assets, "GEMINI_API_KEY", "first-key"),
+            patch.dict(
+                os.environ,
+                {
+                    "GEMINI_API_KEY_1": "second-key",
+                    "PREFER_GEMINI": "1",
+                },
+                clear=False,
+            ),
+            patch.object(generate_assets.requests, "post", side_effect=[limited, success]) as post,
+        ):
+            result = generate_assets.generate_storyboard("A test prompt", "A test system prompt", 5)
+
+        self.assertEqual(result["storyboardProvider"], "gemini:gemini-3.8-flash")
+        self.assertEqual(
+            [call.kwargs["headers"]["x-goog-api-key"] for call in post.call_args_list],
+            ["first-key", "second-key"],
+        )
+
+    def test_free_llm_chain_can_direct_the_storyboard(self):
+        storyboard = {
+            "narration": VALID_NARRATION,
+            "scenes": self._scenes(5),
+        }
+        with (
+            patch.object(generate_assets, "GEMINI_API_KEY", ""),
+            patch.object(generate_assets, "free_llm_providers", return_value=["Groq"]),
+            patch.object(
+                generate_assets,
+                "generate_free_llm_json",
+                return_value=(json.dumps(storyboard), "groq:llama-3.3-70b-versatile"),
+            ),
+            patch.object(generate_assets.requests, "post") as post,
+        ):
+            result = generate_assets.generate_storyboard("A test prompt", "A test system prompt", 5)
+
+        self.assertEqual(
+            result["storyboardProvider"], "free-llm:groq:llama-3.3-70b-versatile"
+        )
+        post.assert_not_called()
+
+    def test_free_llm_refines_only_compatible_visual_queries(self):
+        scenes = [
+            {"headline": "Shelves", "visualQuery": "supermarket shelves price labels"},
+            {"headline": "Cash", "visualQuery": "bank teller counting cash"},
+            {"headline": "Floor", "visualQuery": "trading desk bond papers"},
+        ]
+        response = json.dumps({
+            "scenes": [
+                {"index": 0, "visualQuery": "supermarket checkout counter receipt"},
+                {"index": 1, "visualQuery": "bank vault cash counting machine"},
+                # Duplicate of scene 0: must be rejected.
+                {"index": 2, "visualQuery": "supermarket checkout counter receipt"},
+            ]
+        })
+        with (
+            patch.object(generate_assets, "free_llm_providers", return_value=["Groq"]),
+            patch.object(
+                generate_assets,
+                "generate_free_llm_json",
+                return_value=(response, "groq:llama-3.3-70b-versatile"),
+            ),
+        ):
+            result = generate_assets._refine_visual_queries(scenes, "inflation and rent")
+
+        self.assertEqual(result[0]["visualQuery"], "supermarket checkout counter receipt")
+        self.assertEqual(result[1]["visualQuery"], "bank vault cash counting machine")
+        self.assertEqual(result[2]["visualQuery"], "trading desk bond papers")
+        self.assertEqual(
+            result[0]["visualQuerySource"], "free-llm:groq:llama-3.3-70b-versatile"
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
