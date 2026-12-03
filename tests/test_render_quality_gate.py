@@ -97,6 +97,23 @@ class RenderQualityGateTests(unittest.TestCase):
         ]
         self.assertEqual(len(overlapping_boxes(rows)), 1)
 
+    def test_adjacent_wrapped_headline_lines_are_not_a_collision(self):
+        # Run 47108019587: "0.95%" and "Nifty" are two lines of one headline.
+        # Tesseract's uneven box heights made them overlap by 60% of the
+        # shorter box even though the glyphs were on separate baselines.
+        rows = [
+            {"level": "5", "text": "0.95%", "left": "100", "top": "500", "width": "50", "height": "20", "conf": "95"},
+            {"level": "5", "text": "Nifty", "left": "100", "top": "452", "width": "50", "height": "60", "conf": "95"},
+        ]
+        self.assertEqual(overlapping_boxes(rows), [])
+
+    def test_stacked_words_on_different_baselines_are_still_a_collision(self):
+        rows = [
+            {"level": "5", "text": "HEADLINE", "left": "100", "top": "480", "width": "100", "height": "40", "conf": "95"},
+            {"level": "5", "text": "SUBTITLE", "left": "140", "top": "485", "width": "100", "height": "40", "conf": "95"},
+        ]
+        self.assertEqual(len(overlapping_boxes(rows)), 1)
+
     def test_quality_gate_cli_help_has_no_duplicate_video_data_option(self):
         import subprocess
         import sys
