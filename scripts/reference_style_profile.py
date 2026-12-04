@@ -332,6 +332,88 @@ def _ocr_frames(video_path: str | Path, times: list[float]) -> dict[str, Any]:
     }
 
 
+def _shot_text_states(
+    video_path: str | Path,
+    boundaries: list[float],
+) -> dict[str, Any]:
+    """Measure the on-screen text of every reference shot, not just one average.
+
+    This is the frame-by-frame learn pass: for each detected shot it records how
+    many confident word boxes exist, how large the largest word is, and whether
+    the layout looks like a quiet one-word beat, a widget grid, or a console UI.
+    The source pixels are never stored in the project — only these measurements.
+    """
+    tesseract = shutil.which("tesseract")
+    ffmpeg = shutil.which("ffmpeg")
+    if not tesseract or not ffmpeg or len(boundaries) < 2:
+        return {"available": False, "reason": "tesseract/ffmpeg unavailable or no shot boundaries"}
+    shots: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="cinema-shot-text-") as directory:
+        for index, (start, end) in enumerate(zip(boundaries, boundaries[1:])):
+            duration = float(end) - float(start)
+            if duration < 0.4:
+                continue
+            timestamp = round(float(start) + duration / 2, 3)
+            image = Path(directory) / f"shot-{index:02d}.png"
+            extracted = _run([
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", f"{timestamp:.3f}",
+                "-i", str(video_path), "-frames:v", "1",
+                "-vf", "scale=540:960:force_original_aspect_ratio=decrease,pad=540:960:(ow-iw)/2:(oh-ih)/2",
+                "-y", str(image),
+            ], timeout=60)
+            if not extracted or not image.is_file():
+                continue
+            ocr = _run([tesseract, str(image), "stdout", "tsv"], timeout=30)
+            if not ocr:
+                continue
+            words = _parse_tesseract_tsv(ocr.stdout)
+            if not words:
+                shots.append({
+                    "index": index,
+                    "start_sec": round(float(start), 3),
+                    "end_sec": round(float(end), 3),
+                    "word_count": 0,
+                    "one_word_beat": False,
+                    "widget_grid": False,
+                    "console_frame": False,
+                })
+                continue
+            heights = sorted(word["h"] for word in words)
+            largest = heights[-1]
+            upper = sum(1 for word in words if word["y"] < 0.36)
+            lower = sum(1 for word in words if word["y"] > 0.62)
+            middle = len(words) - upper - lower
+            shots.append({
+                "index": index,
+                "start_sec": round(float(start), 3),
+                "end_sec": round(float(end), 3),
+                "word_count": len(words),
+                "largest_word_height_1080": round(largest * 1080, 1),
+                "upper_share": round(upper / len(words), 3),
+                "middle_share": round(max(0, middle) / len(words), 3),
+                "lower_share": round(lower / len(words), 3),
+                "one_word_beat": len(words) <= 2 and largest >= 0.07,
+                "widget_grid": len(words) >= 4 and upper >= 1 and lower >= 1,
+                "console_frame": len(words) >= 5 and upper >= 2 and lower >= 1 and middle <= 2,
+                "sample_text": [word["text"] for word in words[:8]],
+            })
+    if not shots:
+        return {"available": False, "reason": "No reference shot could be OCR sampled"}
+    def share(key: str) -> float:
+        return round(sum(1 for shot in shots if shot.get(key)) / len(shots), 3)
+    return {
+        "available": True,
+        "shots": shots,
+        "shot_count": len(shots),
+        "one_word_per_shot_share": share("one_word_beat"),
+        "widget_grid_share": share("widget_grid"),
+        "console_frame_share": share("console_frame"),
+        "silent_beat_share": round(
+            sum(1 for shot in shots if shot.get("word_count") == 0) / len(shots), 3
+        ),
+    }
+
+
 def _ocr_from_json(path: str | Path) -> dict[str, Any]:
     """Import word boxes from an external OCR pass (for example tesseract.js)."""
     try:
@@ -420,6 +502,25 @@ def _rules(profile: dict[str, Any]) -> list[str]:
             f"Keep the audio bed restrained: reference median RMS {audio['median_rms_db']:.1f} dB "
             f"with {audio['working_range_db']:.1f} dB of working range."
         )
+    shots = profile.get("shot_analysis") or {}
+    if shots.get("available"):
+        if shots.get("one_word_per_shot_share", 0) >= 0.3:
+            rules.append(
+                "Use quiet one-word beats for several shots (minimal_kinetic); "
+                "let one large light-weight word carry the frame."
+            )
+        if shots.get("widget_grid_share", 0) >= 0.3:
+            rules.append(
+                "Stage data shots with floating glass widgets: one number, one progress "
+                "indicator and one small chart per shot (glass_widgets)."
+            )
+        if shots.get("console_frame_share", 0) >= 0.25:
+            rules.append(
+                "For technology shots, frame the clip inside a restrained console UI "
+                "with a command chip and status line (studio_console)."
+            )
+        if shots.get("silent_beat_share", 0) >= 0.25:
+            rules.append("Allow pure visual beats with no on-screen words between message shots.")
     motion = profile.get("motion") or {}
     if motion.get("available") and motion.get("median_frame_delta", 99) < 3:
         rules.append(
@@ -451,6 +552,7 @@ def build_profile(
         "cadence": {},
         "grade": {},
         "typography": {},
+        "shot_analysis": {},
         "audio": {},
         "motion": {},
         "editor_rules": [],
@@ -501,6 +603,7 @@ def build_profile(
     profile["typography"] = (
         _ocr_from_json(ocr_json_path) if ocr_json_path else _ocr_frames(source_path, times)
     )
+    profile["shot_analysis"] = _shot_text_states(source_path, boundaries)
     profile["audio"] = _audio_energy(source_path)
     profile["motion"] = _motion_energy(source_path)
     profile["editor_rules"] = _rules(profile)

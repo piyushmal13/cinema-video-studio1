@@ -24,6 +24,10 @@ VISUAL_TREATMENTS = frozenset({
     "glass_widgets",
     "studio_console",
     "minimal_kinetic",
+    "floating_panels",
+    "feature_stack",
+    "dashboard_grid",
+    "demo_cta",
 })
 
 CAMERA_MOTIONS = (
@@ -50,15 +54,15 @@ _TYPE_TREATMENTS = {
         "documentary_lower_third", "editorial_cover",
     ),
     "three_d_globe": ("orbit_stage", "studio_console", "hero_full_bleed", "cinematic_side_caption"),
-    "three_d_bars": ("glass_widgets", "data_stage", "market_chart"),
-    "data_viz": ("glass_widgets", "data_stage", "market_chart"),
+    "three_d_bars": ("dashboard_grid", "glass_widgets", "data_stage", "market_chart"),
+    "data_viz": ("dashboard_grid", "glass_widgets", "data_stage", "market_chart"),
     "candlestick_chart": ("market_chart", "glass_widgets", "data_stage"),
     "split_compare": (
         "comparative_split", "editorial_split", "kinetic_typography",
         "documentary_lower_third", "editorial_cover",
     ),
     "step_list": (
-        "vertical_timeline", "kinetic_typography", "editorial_cover",
+        "feature_stack", "vertical_timeline", "kinetic_typography", "editorial_cover",
         "documentary_lower_third", "photo_essay",
     ),
     "process_diagram": (
@@ -66,7 +70,7 @@ _TYPE_TREATMENTS = {
         "documentary_lower_third", "editorial_cover",
     ),
     "kinetic_type": ("kinetic_typography", "minimal_kinetic", "editorial_cover"),
-    "cinema_outro": ("cinema_end_frame", "hero_full_bleed"),
+    "cinema_outro": ("demo_cta", "cinema_end_frame", "hero_full_bleed"),
 }
 
 _GENERIC_TREATMENTS = (
@@ -80,6 +84,9 @@ _GENERIC_TREATMENTS = (
     "cinematic_side_caption",
     "glass_widgets",
     "studio_console",
+    "floating_panels",
+    "feature_stack",
+    "dashboard_grid",
 )
 
 
@@ -116,16 +123,24 @@ def assign_visual_language(
     topic_kind: str,
     job_id: str,
     orientation: str = "vertical",
+    avoid_treatments: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Give every scene an authored composition, camera grammar and transition.
 
     The language layer is deliberately separate from scene meaning: the AI still
     chooses what each shot depicts, while this director ensures the finished film
     does not become one repeated headline-card template.
+
+    ``avoid_treatments`` carries the previous production's per-scene treatment
+    sequence. When supplied, the director steps to a different treatment at the
+    same position, so two consecutive reels cannot repeat one visual rotation.
     """
     if not scenes:
         return scenes
 
+    previous_treatments = [
+        str(item).strip() for item in (avoid_treatments or []) if str(item).strip()
+    ]
     recent_treatments: list[str] = []
     recent_motions: list[str] = []
     previous_transition = ""
@@ -155,13 +170,19 @@ def assign_visual_language(
         ranked = ranked[offset:] + ranked[:offset]
         ranked.extend(item for item in _GENERIC_TREATMENTS if item not in ranked)
 
-        chosen = requested or next(
-            (item for item in ranked if item not in recent_treatments[-2:]),
+        banned = set(recent_treatments[-2:])
+        if index < len(previous_treatments):
+            banned.add(previous_treatments[index])
+        chosen = requested if requested and requested not in banned else next(
+            (item for item in ranked if item not in banned),
             ranked[0],
         )
-        if chosen in recent_treatments[-2:]:
+        if chosen in recent_treatments[-2:] or (
+            index < len(previous_treatments)
+            and chosen == previous_treatments[index]
+        ):
             chosen = next(
-                (item for item in ranked if item not in recent_treatments[-2:]),
+                (item for item in ranked if item not in banned),
                 chosen,
             )
         if index == 0 and chosen in _TYPE_ONLY_TREATMENTS:
@@ -169,7 +190,8 @@ def assign_visual_language(
             # This also protects against a storyboard that explicitly requests
             # kinetic_typography for scene one.
             chosen = next(
-                (item for item in ranked if item not in _TYPE_ONLY_TREATMENTS),
+                (item for item in ranked
+                 if item not in _TYPE_ONLY_TREATMENTS and item not in banned),
                 "hero_full_bleed",
             )
         scene["visualTreatment"] = chosen
@@ -181,18 +203,40 @@ def assign_visual_language(
         scene["textSide"] = "right" if (seed + index) % 2 else "left"
         scene["captionStyle"] = _caption_style(chosen, topic_kind)
 
+        # --- MOTION COORDINATION ---
+        # Production signature provides subtle ambient motion only.
+        # Per-scene cameraMotion takes primary responsibility.
+        # We ensure cameraMotion diversity and prevent the signature
+        # from overriding or conflicting with scene-level motion.
+        
         current_motion = scene.get("cameraMotion")
         if current_motion not in CAMERA_MOTIONS:
             current_motion = ""
+        
+        # Build motion order seeded per production, but step past recently used
         motion_offset = seed % len(CAMERA_MOTIONS)
         motion_order = CAMERA_MOTIONS[motion_offset:] + CAMERA_MOTIONS[:motion_offset]
+        
         if not current_motion or current_motion in recent_motions[-2:]:
+            # Step past the last 2 used motions, but also ensure we don't pick
+            # a motion that would conflict with the production signature's dominant motif
+            forbidden = set(recent_motions[-2:])
+            # If production signature has a dominant motif, avoid its primary direction
+            sig_motif = str(scene.get("productionSignatureMotif", "")).lower()
+            if sig_motif == "ticker_tape":
+                forbidden.add("zoom_in")  # ticker + zoom creates overwhelming motion
+            if sig_motif == "chart_animation":
+                forbidden.add("pulse_rings")  # chart anim + pulse rings = too busy
             current_motion = next(
-                (item for item in motion_order if item not in recent_motions[-2:]),
+                (item for item in motion_order if item not in forbidden),
                 motion_order[0],
             )
         scene["cameraMotion"] = current_motion
         recent_motions.append(current_motion)
+
+        # CRITICAL: Also store the primary motif for this scene so the
+        # ProductionSignature can coordinate (not conflict)
+        scene["productionSignatureMotif"] = current_motion
 
         transition_offset = (seed // 7 + index) % len(TRANSITIONS)
         transition_order = TRANSITIONS[transition_offset:] + TRANSITIONS[:transition_offset]

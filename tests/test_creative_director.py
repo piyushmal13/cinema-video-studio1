@@ -7,7 +7,9 @@ from scripts.creative_director import (
     detect_supplied_script,
     diversify_scenes,
     infer_creative_intent,
+    resolve_creative_identity,
     select_editing_style,
+    select_story_shape,
 )
 
 
@@ -59,6 +61,25 @@ class CreativeDirectorTests(unittest.TestCase):
         self.assertIn(0, selected)
         self.assertIn(11, selected)
         self.assertGreaterEqual(max(selected) - min(selected), 8)
+
+    def test_story_shape_avoids_the_previous_production_shape(self):
+        previous = select_story_shape("job-a")[0]
+        rotated = select_story_shape("job-a", avoid=[previous])[0]
+
+        self.assertNotEqual(previous, rotated)
+        self.assertEqual(rotated, select_story_shape("job-a", avoid=[previous])[0])
+
+    def test_creative_identity_rotates_story_and_motion_together(self):
+        first = resolve_creative_identity("job-rotation")
+        second = resolve_creative_identity(
+            "job-rotation",
+            avoid_story_shapes=[first.story_shape],
+            avoid_motion_signatures=[first.motion_signature],
+        )
+
+        self.assertNotEqual(first.story_shape, second.story_shape)
+        self.assertNotEqual(first.motion_signature, second.motion_signature)
+        self.assertEqual(len(second.motifs), 3)
 
     def test_duplicate_visual_queries_are_repaired(self):
         scenes = [

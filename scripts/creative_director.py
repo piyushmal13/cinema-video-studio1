@@ -149,10 +149,241 @@ EDITING_STYLE_PROFILES = (
 )
 
 
-def select_editing_style(seed: str) -> tuple[str, str]:
+STORY_SHAPES = (
+    (
+        "myth_bust",
+        "Open by naming the belief most viewers already hold, then dismantle it with one concrete piece of evidence per beat. The final line restates what is actually true.",
+    ),
+    (
+        "case_file",
+        "Treat the film as a compact case file: context, three exhibits of evidence, the complication, and the finding. Each beat should reveal one new document, place or number.",
+    ),
+    (
+        "five_moves",
+        "Build the film as five distinct moves or decisions a practitioner makes, each with its own physical location and consequence. No beat may repeat the previous beat's framing.",
+    ),
+    (
+        "before_after",
+        "Show the before state, the mechanism of change, and the after state. Make the contrast physical: the same object or place transformed, not two abstract claims.",
+    ),
+    (
+        "inside_story",
+        "Take the viewer inside one real place or process: the entrance, the work, the instrumentation, the moment of risk, the exit. Use spatial continuity rather than a listicle.",
+    ),
+    (
+        "countdown",
+        "Count down the most consequential items in order of increasing surprise. Each item is a different concrete subject; the last item reverses the opening assumption.",
+    ),
+    (
+        "contrarian_brief",
+        "Argue one defensible contrarian point. Concede what is true, then show the overlooked mechanism with evidence. Avoid both hype and false balance.",
+    ),
+    (
+        "field_notes",
+        "Present the film as field notes from an observer: what was seen, what was measured, what remains uncertain. Ground every claim in a visible object or location.",
+    ),
+    # FINANCE-OPTIMIZED SHAPES
+    (
+        "trend_spotlight",
+        "Identify an emerging market trend or sentiment shift, present the evidence (charts, trader reactions, data), and conclude with a practical position or next step. Use real data points and avoid hype.",
+    ),
+    (
+        "myth_busting_finance",
+        "Debunk a common financial misconception (e.g., 'more risk always means more return', 'timing the market is possible', 'crypto is the only hedge'). Lead with the myth, dismantle with evidence, restate the financial truth.",
+    ),
+    (
+        "data_driven_narrative",
+        "Build the story around actual data, statistics, or verified numbers. Each beat reveals one data point or metric, shows its implication, and connects it to the overall financial picture. Use real sourced values only.",
+    ),
+    (
+        "client_journey",
+        "Map a prospect's path from financial problem awareness to solution consideration. Beat 1: problem recognition. Beat 2: exploring options. Beat 3: key decision point. Beat 4: hesitation/objection. Beat 5: resolution or next step. Ground each beat in real behavior or observable action.",
+    ),
+    (
+        "risk_reward_story",
+        "Illustrate a specific risk/reward scenario: position setup, risk parameters, market conditions, trigger event, outcome. Each beat explores one layer (position sizing, stop loss, take profit, correlation, opportunity cost). Conclude with a verified takeaway.",
+    ),
+)
+
+
+MOTION_SIGNATURES = (
+    ("editorial_grid", ("grid_perspective", "corner_hud", "light_sweep")),
+    ("orbital_lab", ("orbital_rings", "pulse_rings", "particle_field")),
+    ("night_signal", ("scanline", "ticker_tape", "light_sweep")),
+    ("quiet_luxury", ("light_sweep", "corner_hud", "film_gate")),
+    ("kinetic_pulse", ("pulse_rings", "particle_field", "corner_hud")),
+    ("archive_terminal", ("scanline", "grid_perspective", "ticker_tape")),
+    ("atmospheric_room", ("particle_field", "light_sweep", "film_gate")),
+    ("measurement_lab", ("grid_perspective", "pulse_rings", "ticker_tape")),
+    # EXPANDED MOTION SIGNATURES
+    ("financial_ticker", ("ticker_tape", "light_sweep", "grid_perspective")),
+    ("trading_desk", ("drift_diagonal", "handheld", "zoom_in")),
+    ("chart_animation", ("pulse_rings", "particle_field", "orbital_rings")),
+    ("order_flow", ("grid_perspective", "corner_hud", "scanline")),
+    ("market_pulse", ("ticker_tape", "orbital_rings", "particle_field")),
+    ("execution_flow", ("drift_diagonal", "zoom_in", "tilt_up")),
+    ("sentiment_visualization", ("light_sweep", "particle_field", "corner_hud")),
+    ("macro_trends", ("grid_perspective", "orbital_rings", "light_sweep")),
+)
+
+
+SHOT_FAMILIES = (
+    ("establishing_architecture", "wide establishing architectural exterior"),
+    ("macro_detail", "extreme closeup material texture detail"),
+    ("hands_at_work", "close detail of hands working"),
+    ("overhead_layout", "overhead top down flat lay"),
+    ("silhouette_window", "side silhouette against window light"),
+    ("screen_reflection", "reflection across glass screen surface"),
+    ("aerial_pattern", "aerial top down geometric pattern"),
+    ("crowd_motion", "motion blur people passing"),
+    ("low_angle_scale", "low angle monumental scale"),
+    ("archival_paper", "close archival paper document archive"),
+)
+
+# One compact camera token per family. A full cinematic phrase appended to a
+# shot query pushes the actual subject out of the media scorer's term window,
+# so the enforced family touches the query with a single word and keeps the
+# physical subject intact.
+_SHOT_ANGLE_TOKENS = {
+    "establishing_architecture": "wide",
+    "macro_detail": "macro",
+    "hands_at_work": "",
+    "overhead_layout": "overhead",
+    "silhouette_window": "silhouette",
+    "screen_reflection": "reflection",
+    "aerial_pattern": "aerial",
+    "crowd_motion": "",
+    "low_angle_scale": "low-angle",
+    "archival_paper": "archive",
+}
+
+
+_ANGLE_MARKERS = re.compile(
+    r"\b(?:wide|closeup|close-up|macro|overhead|aerial|top[- ]down|"
+    r"silhouette|reflection|low[- ]angle|detail|pattern|motion blur|"
+    r"establishing|flat lay|archive|archival)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class CreativeIdentity:
+    """The film-wide creative choices selected for one production."""
+
+    editing_style: str
+    editing_direction: str
+    story_shape: str
+    story_direction: str
+    motion_signature: str
+    motifs: tuple[str, ...]
+
+
+def _digest(seed: str) -> str:
+    return hashlib.sha256(str(seed).encode("utf-8")).hexdigest()
+
+
+def _choose_profile(
+    profiles: tuple[tuple[Any, ...], ...],
+    digest: str,
+    avoid: tuple[str, ...] | list[str] = (),
+) -> tuple[Any, ...]:
+    """Pick a deterministic profile while stepping past identities used by the
+    last few productions. Rotation memory supplies ``avoid``; a cache miss or a
+    single-profile catalog still returns a stable choice."""
+    start = int(digest[:8], 16) % len(profiles)
+    avoided = {str(item).strip().casefold() for item in avoid if str(item).strip()}
+    for offset in range(len(profiles)):
+        candidate = profiles[(start + offset) % len(profiles)]
+        if str(candidate[0]).casefold() not in avoided:
+            return candidate
+    return profiles[start]
+
+
+def select_editing_style(
+    seed: str,
+    avoid: tuple[str, ...] | list[str] = (),
+) -> tuple[str, str]:
     """Choose one reproducible, job-specific edit identity without extra model calls."""
-    digest = hashlib.sha256(str(seed).encode("utf-8")).hexdigest()
-    return EDITING_STYLE_PROFILES[int(digest[:8], 16) % len(EDITING_STYLE_PROFILES)]
+    return _choose_profile(EDITING_STYLE_PROFILES, _digest(seed), avoid)  # type: ignore[return-value]
+
+
+def select_story_shape(
+    seed: str,
+    avoid: tuple[str, ...] | list[str] = (),
+) -> tuple[str, str]:
+    """Pick a narrative structure so two briefs on the same topic do not
+    produce the same opening, beat order and ending."""
+    return _choose_profile(STORY_SHAPES, _digest(f"{seed}:story"), avoid)  # type: ignore[return-value]
+
+
+def select_motion_signature(
+    seed: str,
+    avoid: tuple[str, ...] | list[str] = (),
+) -> tuple[str, tuple[str, ...]]:
+    """Pick the reel's motion-graphics family. The Remotion layer renders only
+    these motifs, so successive reels do not share the same overlay package."""
+    return _choose_profile(  # type: ignore[return-value]
+        MOTION_SIGNATURES, _digest(f"{seed}:motion"), avoid
+    )
+
+
+def resolve_creative_identity(
+    seed: str,
+    *,
+    avoid_editing_styles: tuple[str, ...] | list[str] = (),
+    avoid_story_shapes: tuple[str, ...] | list[str] = (),
+    avoid_motion_signatures: tuple[str, ...] | list[str] = (),
+) -> CreativeIdentity:
+    editing_style, editing_direction = select_editing_style(
+        seed, avoid_editing_styles
+    )
+    story_shape, story_direction = select_story_shape(seed, avoid_story_shapes)
+    motion_signature, motifs = select_motion_signature(
+        seed, avoid_motion_signatures
+    )
+    return CreativeIdentity(
+        editing_style=editing_style,
+        editing_direction=editing_direction,
+        story_shape=story_shape,
+        story_direction=story_direction,
+        motion_signature=motion_signature,
+        motifs=tuple(motifs),
+    )
+
+
+def apply_shot_variety(
+    scenes: list[dict[str, Any]],
+    seed: str = "",
+) -> list[dict[str, Any]]:
+    """Give every scene a different physical shot family.
+
+    Similar finance briefs used to ask for the same generic subjects (trading
+    floor, terminal, exchange) and the media search then returned the same
+    photographs. Rotating a concrete camera-and-subject family across the reel
+    forces genuinely different physical evidence for each beat while keeping
+    the scene's original topic words.
+    """
+    if not scenes:
+        return scenes
+    digest = _digest(f"{seed}:shot-families")
+    offset = int(digest[24:32], 16) % len(SHOT_FAMILIES)
+    for index, scene in enumerate(scenes):
+        family_name, _angle = SHOT_FAMILIES[(offset + index) % len(SHOT_FAMILIES)]
+        scene["shotFamily"] = family_name
+        scene["shotAngle"] = _SHOT_ANGLE_TOKENS.get(family_name, "")
+        query = re.sub(r"\s+", " ", str(scene.get("visualQuery", "")).strip())
+        if not query or _ANGLE_MARKERS.search(query):
+            continue
+        token = scene["shotAngle"]
+        if not token:
+            continue
+        words = query.split()
+        if len(words) >= 8:
+            # Do not truncate the subject out of a long, specific query just to
+            # bolt on a camera token. The family still ships as metadata.
+            continue
+        scene["visualQuery"] = " ".join([*words, token])
+    return scenes
 
 
 
@@ -164,9 +395,35 @@ def build_creative_direction(
     production_style: str,
     seed: str,
     research_context: str = "",
+    identity: CreativeIdentity | None = None,
+    avoid_editing_styles: tuple[str, ...] | list[str] = (),
+    avoid_story_shapes: tuple[str, ...] | list[str] = (),
+    avoid_motion_signatures: tuple[str, ...] | list[str] = (),
+    previous_scene_types: tuple[str, ...] | list[str] = (),
 ) -> str:
     skill = load_skill(topic_kind) or load_skill("general")
-    editing_style, editing_direction = select_editing_style(seed)
+    identity = identity or resolve_creative_identity(
+        seed,
+        avoid_editing_styles=avoid_editing_styles,
+        avoid_story_shapes=avoid_story_shapes,
+        avoid_motion_signatures=avoid_motion_signatures,
+    )
+    editing_style = identity.editing_style
+    editing_direction = identity.editing_direction
+    story_shape = identity.story_shape
+    story_direction = identity.story_direction
+    motion_signature = identity.motion_signature
+    motifs = identity.motifs
+    previous_rhythm = ", ".join(
+        str(item).strip() for item in previous_scene_types if str(item).strip()
+    )
+    previous_rhythm_line = (
+        "Previous reel's scene rhythm: "
+        + previous_rhythm
+        + ". Do not repeat that beat order; build a different rhythm from the selected narrative structure."
+        if previous_rhythm
+        else ""
+    )
     common = f"""
 CREATIVE DIRECTOR BRIEF
 Production archetype: {production_style}
@@ -175,6 +432,10 @@ Input mode: {input_mode}
 Production variation key: {seed}
 Editing style identity: {editing_style}
 Editing direction: {editing_direction}
+Narrative structure: {story_shape}
+Structure direction: {story_direction}
+Motion-graphics signature: {motion_signature} ({", ".join(motifs)})
+{previous_rhythm_line}
 Use this as the film-wide visual identity, but vary shot composition and treatment per scene.
 
 NON-NEGOTIABLE CREATIVE RULES
@@ -194,14 +455,16 @@ NON-NEGOTIABLE CREATIVE RULES
 - Never invent facts, market values, statistics, quotations, people, locations or sources.
 - Do not add a brand, logo, watermark, CTA or promotion unless the user named or selected it.
 
-SCENE VARIETY
-Use different concrete shot families across the film: location establishing architecture, close-up macro details,
-real process and equipment footage, technical apparatus, archive/documentary historical footage,
-data interfaces, meaningful diagrams, dynamic motion graphics, and generated motion.
-Always ground every visualQuery in concrete, physical objects, settings or environments.
-Never use ungrounded abstract nouns (like 'future', 'growth', 'intelligence') or random human portraits
-as visual queries unless the script specifically profiles a real historical individual.
-Consecutive scenes must not share the same composition or visual query. Give this production a distinct visual identity from other jobs: vary the opening grammar, shot rhythm, transition language, type scale, negative space and sound accents to fit the selected editing style. Do not reuse one fixed template across all videos.
+STORY AND SHOT VARIETY
+Follow the narrative structure above instead of a default explainer template. Choose a
+different concrete shot family for every scene from: wide establishing architecture, macro
+material detail, hands at work, overhead flat lay, silhouette against window light, screen
+reflection, aerial pattern, moving crowd, low-angle scale, archival paper. Do not let two
+scenes share the same family. The visualQuery must name the physical subject, place and
+shot scale, not only a concept. Consecutive scenes must not share the same composition or
+visual query. Give this production a distinct visual identity from other jobs: vary the
+opening grammar, shot rhythm, transition language, type scale, negative space and sound
+accents to fit the selected editing style. Do not reuse one fixed template across videos.
 """.strip()
     context = ""
     if research_context.strip():

@@ -34,6 +34,7 @@ import { SceneDirector } from './components/SceneDirector';
 import { ShotMotion } from './components/ShotMotion';
 import { SceneChoreography } from './components/SceneChoreography';
 import { EditorialAtmosphere } from './components/EditorialAtmosphere';
+import { ProductionSignature } from './components/ProductionSignature';
 import { VideoProps, SceneItem } from './types';
 import { readableTextColor } from './utils/color';
 
@@ -230,6 +231,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const videoData = { ...defaultVideoData, ...props };
   const { fps } = useVideoConfig();
   const themeColor = videoData.themeColor || '#D4AF37';
+  const editingStyle = String(videoData.editingStyle || '');
+  const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
   const scenes = videoData.scenes || [];
   const defaultTransitionFrames = scenes.length > 1 ? (videoData.mode === 'shorts' ? 6 : 8) : 0;
   const boundaryFrames = scenes.slice(0, -1).map((scene) =>
@@ -323,6 +326,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       sceneIndex={index}
                       sceneCount={scenes.length}
                       isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                      headingFont={serifHeading ? 'serif' : 'sans'}
                     />
                   </ShotMotion>
                   {index === scenes.length - 1 && scene.sourceNote && (
@@ -378,6 +382,10 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         })}
       </TransitionSeries>
 
+      <ProductionSignature
+        primaryMotif={videoData.motionSignature || ''}
+        accentColor={themeColor}
+      />
       <EditorialAtmosphere />
 
       {videoData.brandTag && (

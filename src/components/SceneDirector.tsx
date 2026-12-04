@@ -9,6 +9,12 @@ import {
 import type { SceneItem, VisualTreatment } from '../types';
 import { readableTextColor } from '../utils/color';
 import { GlassWidgets, MinimalKinetic, StudioConsole } from './ShortFormEffects';
+import {
+  DashboardGrid,
+  DemoCTA,
+  FeatureStack,
+  FloatingPanels,
+} from './ProductDemoEffects';
 
 type Props = {
   scene: SceneItem;
@@ -16,6 +22,7 @@ type Props = {
   sceneIndex: number;
   sceneCount?: number;
   isLandscape?: boolean;
+  headingFont?: 'serif' | 'sans';
 };
 
 type Align = 'left' | 'center' | 'right';
@@ -442,6 +449,7 @@ export const SceneDirector: React.FC<Props> = ({
   sceneIndex,
   sceneCount,
   isLandscape = false,
+  headingFont = 'sans',
 }) => {
   const frame = useCurrentFrame();
   const { height, width, fps } = useVideoConfig();
@@ -462,7 +470,7 @@ export const SceneDirector: React.FC<Props> = ({
     Math.round(baseTitleSize * Math.min(1, Math.pow(36 / Math.max(1, titleLength), 0.38))),
   );
   const align: Align = scene.textSide === 'right' ? 'right' : 'left';
-  const textFont = treatment === 'editorial_cover'
+  const textFont = treatment === 'editorial_cover' || headingFont === 'serif'
     ? '"Noto Serif", Georgia, serif'
     : '"Montserrat", "Arial Black", system-ui, sans-serif';
 
@@ -491,6 +499,18 @@ export const SceneDirector: React.FC<Props> = ({
   }
   if (treatment === 'studio_console') {
     return <StudioConsole scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
+  }
+  if (treatment === 'floating_panels') {
+    return <FloatingPanels scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
+  }
+  if (treatment === 'feature_stack') {
+    return <FeatureStack scene={scene} themeColor={themeColor} />;
+  }
+  if (treatment === 'dashboard_grid') {
+    return <DashboardGrid scene={scene} themeColor={themeColor} />;
+  }
+  if (treatment === 'demo_cta') {
+    return <DemoCTA scene={scene} themeColor={themeColor} />;
   }
 
   // 1. Kinetic typography: a designed type-only beat, not another headline card.
