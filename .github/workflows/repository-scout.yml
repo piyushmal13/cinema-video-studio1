@@ -19,8 +19,8 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install scout dependency
@@ -35,7 +35,7 @@ jobs:
             --query "$SCOUT_QUERY" \
             --limit "$SCOUT_LIMIT" \
             --output out/repository_scout.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cinema-repository-scout-${{ github.run_id }}
           path: out/repository_scout.json
