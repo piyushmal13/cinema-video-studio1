@@ -1477,9 +1477,25 @@ def _openverse_queries(query: str) -> list[str]:
             unique.append(normalized)
     if not unique:
         return []
-    # Keep the literal shot first, then rotate the broader ladder per job so two
-    # reels on the same topic do not probe the same fallback query order.
-    return [unique[0], *_rotate_unique(unique[1:], "openverse-query-ladder")][:10]
+    # The literal query's own physical bigrams ("bank teller", "cash machine")
+    # are the highest-value fallbacks and must never be rotated out of the
+    # ladder. Rotation applies only to the broader derived candidates so two
+    # reels on the same topic still probe a different fallback order.
+    literal_bigrams = [
+        " ".join(terms[index:index + 2])
+        for index in range(max(0, len(terms) - 1))
+    ]
+    unique_set = set(unique)
+    literal_ordered = list(dict.fromkeys(
+        bigram for bigram in literal_bigrams if bigram in unique_set
+    ))
+    literal_set = set(literal_ordered)
+    rotated_rest = _rotate_unique(
+        [item for item in unique[1:] if item not in literal_set],
+        "openverse-query-ladder",
+    )
+    result = [unique[0], *literal_ordered, *rotated_rest]
+    return list(dict.fromkeys(result))[:12]
 
 
 _OPENVERSE_FALLBACK_FAMILIES: tuple[tuple[str, float, frozenset[str], tuple[str, ...]], ...] = (
