@@ -182,6 +182,27 @@ STORY_SHAPES = (
         "field_notes",
         "Present the film as field notes from an observer: what was seen, what was measured, what remains uncertain. Ground every claim in a visible object or location.",
     ),
+    # FINANCE-OPTIMIZED SHAPES
+    (
+        "trend_spotlight",
+        "Identify an emerging market trend or sentiment shift, present the evidence (charts, trader reactions, data), and conclude with a practical position or next step. Use real data points and avoid hype.",
+    ),
+    (
+        "myth_busting_finance",
+        "Debunk a common financial misconception (e.g., 'more risk always means more return', 'timing the market is possible', 'crypto is the only hedge'). Lead with the myth, dismantle with evidence, restate the financial truth.",
+    ),
+    (
+        "data_driven_narrative",
+        "Build the story around actual data, statistics, or verified numbers. Each beat reveals one data point or metric, shows its implication, and connects it to the overall financial picture. Use real sourced values only.",
+    ),
+    (
+        "client_journey",
+        "Map a prospect's path from financial problem awareness to solution consideration. Beat 1: problem recognition. Beat 2: exploring options. Beat 3: key decision point. Beat 4: hesitation/objection. Beat 5: resolution or next step. Ground each beat in real behavior or observable action.",
+    ),
+    (
+        "risk_reward_story",
+        "Illustrate a specific risk/reward scenario: position setup, risk parameters, market conditions, trigger event, outcome. Each beat explores one layer (position sizing, stop loss, take profit, correlation, opportunity cost). Conclude with a verified takeaway.",
+    ),
 )
 
 
@@ -194,6 +215,15 @@ MOTION_SIGNATURES = (
     ("archive_terminal", ("scanline", "grid_perspective", "ticker_tape")),
     ("atmospheric_room", ("particle_field", "light_sweep", "film_gate")),
     ("measurement_lab", ("grid_perspective", "pulse_rings", "ticker_tape")),
+    # EXPANDED MOTION SIGNATURES
+    ("financial_ticker", ("ticker_tape", "light_sweep", "grid_perspective")),
+    ("trading_desk", ("drift_diagonal", "handheld", "zoom_in")),
+    ("chart_animation", ("pulse_rings", "particle_field", "orbital_rings")),
+    ("order_flow", ("grid_perspective", "corner_hud", "scanline")),
+    ("market_pulse", ("ticker_tape", "orbital_rings", "particle_field")),
+    ("execution_flow", ("drift_diagonal", "zoom_in", "tilt_up")),
+    ("sentiment_visualization", ("light_sweep", "particle_field", "corner_hud")),
+    ("macro_trends", ("grid_perspective", "orbital_rings", "light_sweep")),
 )
 
 

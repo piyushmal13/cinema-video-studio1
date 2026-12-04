@@ -383,7 +383,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
       </TransitionSeries>
 
       <ProductionSignature
-        motifs={videoData.motionMotifs || []}
+        primaryMotif={videoData.motionSignature || ''}
         accentColor={themeColor}
       />
       <EditorialAtmosphere />
