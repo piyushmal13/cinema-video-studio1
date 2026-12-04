@@ -24,6 +24,10 @@ VISUAL_TREATMENTS = frozenset({
     "glass_widgets",
     "studio_console",
     "minimal_kinetic",
+    "floating_panels",
+    "feature_stack",
+    "dashboard_grid",
+    "demo_cta",
 })
 
 CAMERA_MOTIONS = (
@@ -50,15 +54,15 @@ _TYPE_TREATMENTS = {
         "documentary_lower_third", "editorial_cover",
     ),
     "three_d_globe": ("orbit_stage", "studio_console", "hero_full_bleed", "cinematic_side_caption"),
-    "three_d_bars": ("glass_widgets", "data_stage", "market_chart"),
-    "data_viz": ("glass_widgets", "data_stage", "market_chart"),
+    "three_d_bars": ("dashboard_grid", "glass_widgets", "data_stage", "market_chart"),
+    "data_viz": ("dashboard_grid", "glass_widgets", "data_stage", "market_chart"),
     "candlestick_chart": ("market_chart", "glass_widgets", "data_stage"),
     "split_compare": (
         "comparative_split", "editorial_split", "kinetic_typography",
         "documentary_lower_third", "editorial_cover",
     ),
     "step_list": (
-        "vertical_timeline", "kinetic_typography", "editorial_cover",
+        "feature_stack", "vertical_timeline", "kinetic_typography", "editorial_cover",
         "documentary_lower_third", "photo_essay",
     ),
     "process_diagram": (
@@ -66,7 +70,7 @@ _TYPE_TREATMENTS = {
         "documentary_lower_third", "editorial_cover",
     ),
     "kinetic_type": ("kinetic_typography", "minimal_kinetic", "editorial_cover"),
-    "cinema_outro": ("cinema_end_frame", "hero_full_bleed"),
+    "cinema_outro": ("demo_cta", "cinema_end_frame", "hero_full_bleed"),
 }
 
 _GENERIC_TREATMENTS = (
@@ -80,6 +84,9 @@ _GENERIC_TREATMENTS = (
     "cinematic_side_caption",
     "glass_widgets",
     "studio_console",
+    "floating_panels",
+    "feature_stack",
+    "dashboard_grid",
 )
 
 

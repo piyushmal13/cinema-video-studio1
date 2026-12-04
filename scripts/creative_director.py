@@ -149,10 +149,125 @@ EDITING_STYLE_PROFILES = (
 )
 
 
+STORY_SHAPES = (
+    (
+        "myth_bust",
+        "Open by naming the belief most viewers already hold, then dismantle it with one concrete piece of evidence per beat. The final line restates what is actually true.",
+    ),
+    (
+        "case_file",
+        "Treat the film as a compact case file: context, three exhibits of evidence, the complication, and the finding. Each beat should reveal one new document, place or number.",
+    ),
+    (
+        "five_moves",
+        "Build the film as five distinct moves or decisions a practitioner makes, each with its own physical location and consequence. No beat may repeat the previous beat's framing.",
+    ),
+    (
+        "before_after",
+        "Show the before state, the mechanism of change, and the after state. Make the contrast physical: the same object or place transformed, not two abstract claims.",
+    ),
+    (
+        "inside_story",
+        "Take the viewer inside one real place or process: the entrance, the work, the instrumentation, the moment of risk, the exit. Use spatial continuity rather than a listicle.",
+    ),
+    (
+        "countdown",
+        "Count down the most consequential items in order of increasing surprise. Each item is a different concrete subject; the last item reverses the opening assumption.",
+    ),
+    (
+        "contrarian_brief",
+        "Argue one defensible contrarian point. Concede what is true, then show the overlooked mechanism with evidence. Avoid both hype and false balance.",
+    ),
+    (
+        "field_notes",
+        "Present the film as field notes from an observer: what was seen, what was measured, what remains uncertain. Ground every claim in a visible object or location.",
+    ),
+)
+
+
+MOTION_SIGNATURES = (
+    ("editorial_grid", ("grid_perspective", "corner_hud", "light_sweep")),
+    ("orbital_lab", ("orbital_rings", "pulse_rings", "particle_field")),
+    ("night_signal", ("scanline", "ticker_tape", "light_sweep")),
+    ("quiet_luxury", ("light_sweep", "corner_hud", "film_gate")),
+    ("kinetic_pulse", ("pulse_rings", "particle_field", "corner_hud")),
+    ("archive_terminal", ("scanline", "grid_perspective", "ticker_tape")),
+    ("atmospheric_room", ("particle_field", "light_sweep", "film_gate")),
+    ("measurement_lab", ("grid_perspective", "pulse_rings", "ticker_tape")),
+)
+
+
+SHOT_FAMILIES = (
+    ("establishing_architecture", "wide establishing architectural exterior"),
+    ("macro_detail", "extreme closeup material texture detail"),
+    ("hands_at_work", "close detail of hands working"),
+    ("overhead_layout", "overhead top down flat lay"),
+    ("silhouette_window", "side silhouette against window light"),
+    ("screen_reflection", "reflection across glass screen surface"),
+    ("aerial_pattern", "aerial top down geometric pattern"),
+    ("crowd_motion", "motion blur people passing"),
+    ("low_angle_scale", "low angle monumental scale"),
+    ("archival_paper", "close archival paper document archive"),
+)
+
+
+_ANGLE_MARKERS = re.compile(
+    r"\b(?:wide|closeup|close-up|macro|overhead|aerial|top[- ]down|"
+    r"silhouette|reflection|low[- ]angle|detail|pattern|motion blur|"
+    r"establishing|flat lay|archive|archival)\b",
+    re.IGNORECASE,
+)
+
+
+def _digest(seed: str) -> bytes:
+    return hashlib.sha256(str(seed).encode("utf-8")).digest()
+
+
 def select_editing_style(seed: str) -> tuple[str, str]:
     """Choose one reproducible, job-specific edit identity without extra model calls."""
-    digest = hashlib.sha256(str(seed).encode("utf-8")).hexdigest()
+    digest = _digest(seed)
     return EDITING_STYLE_PROFILES[int(digest[:8], 16) % len(EDITING_STYLE_PROFILES)]
+
+
+def select_story_shape(seed: str) -> tuple[str, str]:
+    """Pick a narrative structure so two briefs on the same topic do not
+    produce the same opening, beat order and ending."""
+    digest = _digest(f"{seed}:story")
+    return STORY_SHAPES[int(digest[8:16], 16) % len(STORY_SHAPES)]
+
+
+def select_motion_signature(seed: str) -> tuple[str, tuple[str, ...]]:
+    """Pick the reel's motion-graphics family. The Remotion layer renders only
+    these motifs, so successive reels do not share the same overlay package."""
+    digest = _digest(f"{seed}:motion")
+    return MOTION_SIGNATURES[int(digest[16:24], 16) % len(MOTION_SIGNATURES)]
+
+
+def apply_shot_variety(
+    scenes: list[dict[str, Any]],
+    seed: str = "",
+) -> list[dict[str, Any]]:
+    """Give every scene a different physical shot family.
+
+    Similar finance briefs used to ask for the same generic subjects (trading
+    floor, terminal, exchange) and the media search then returned the same
+    photographs. Rotating a concrete camera-and-subject family across the reel
+    forces genuinely different physical evidence for each beat while keeping
+    the scene's original topic words.
+    """
+    if not scenes:
+        return scenes
+    digest = _digest(f"{seed}:shot-families")
+    offset = int(digest[24:32], 16) % len(SHOT_FAMILIES)
+    for index, scene in enumerate(scenes):
+        family_name, angle = SHOT_FAMILIES[(offset + index) % len(SHOT_FAMILIES)]
+        scene["shotFamily"] = family_name
+        query = re.sub(r"\s+", " ", str(scene.get("visualQuery", "")).strip())
+        if not query or _ANGLE_MARKERS.search(query):
+            continue
+        words = (query + " " + angle).split()
+        scene["visualQuery"] = " ".join(words[:11])
+    return scenes
 
 
 
@@ -167,6 +282,8 @@ def build_creative_direction(
 ) -> str:
     skill = load_skill(topic_kind) or load_skill("general")
     editing_style, editing_direction = select_editing_style(seed)
+    story_shape, story_direction = select_story_shape(seed)
+    motion_signature, motifs = select_motion_signature(seed)
     common = f"""
 CREATIVE DIRECTOR BRIEF
 Production archetype: {production_style}
@@ -175,6 +292,9 @@ Input mode: {input_mode}
 Production variation key: {seed}
 Editing style identity: {editing_style}
 Editing direction: {editing_direction}
+Narrative structure: {story_shape}
+Structure direction: {story_direction}
+Motion-graphics signature: {motion_signature} ({", ".join(motifs)})
 Use this as the film-wide visual identity, but vary shot composition and treatment per scene.
 
 NON-NEGOTIABLE CREATIVE RULES
@@ -194,14 +314,16 @@ NON-NEGOTIABLE CREATIVE RULES
 - Never invent facts, market values, statistics, quotations, people, locations or sources.
 - Do not add a brand, logo, watermark, CTA or promotion unless the user named or selected it.
 
-SCENE VARIETY
-Use different concrete shot families across the film: location establishing architecture, close-up macro details,
-real process and equipment footage, technical apparatus, archive/documentary historical footage,
-data interfaces, meaningful diagrams, dynamic motion graphics, and generated motion.
-Always ground every visualQuery in concrete, physical objects, settings or environments.
-Never use ungrounded abstract nouns (like 'future', 'growth', 'intelligence') or random human portraits
-as visual queries unless the script specifically profiles a real historical individual.
-Consecutive scenes must not share the same composition or visual query. Give this production a distinct visual identity from other jobs: vary the opening grammar, shot rhythm, transition language, type scale, negative space and sound accents to fit the selected editing style. Do not reuse one fixed template across all videos.
+STORY AND SHOT VARIETY
+Follow the narrative structure above instead of a default explainer template. Choose a
+different concrete shot family for every scene from: wide establishing architecture, macro
+material detail, hands at work, overhead flat lay, silhouette against window light, screen
+reflection, aerial pattern, moving crowd, low-angle scale, archival paper. Do not let two
+scenes share the same family. The visualQuery must name the physical subject, place and
+shot scale, not only a concept. Consecutive scenes must not share the same composition or
+visual query. Give this production a distinct visual identity from other jobs: vary the
+opening grammar, shot rhythm, transition language, type scale, negative space and sound
+accents to fit the selected editing style. Do not reuse one fixed template across videos.
 """.strip()
     context = ""
     if research_context.strip():

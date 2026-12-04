@@ -30,13 +30,17 @@ if __package__:
     from .media_cache import MediaAssetCache
     from .setup_real_audio import SFX_VARIANTS, ensure_audio_assets
     from .creative_director import (
+        apply_shot_variety,
         build_creative_direction,
         choose_video_scene_indexes,
         classify_topic,
         diversify_scenes,
+        select_motion_signature,
+        select_story_shape,
         stable_visual_seed,
     )
     from .visual_director import assign_visual_language
+    from .media_memory import MediaUsageLedger
     from .comfyui_client import generate_from_environment
     from .speech_alignment import align_with_faster_whisper, align_with_whisperx
     from .open_stack import try_audiocraft_score, upscale_still
@@ -72,13 +76,17 @@ else:
     from media_cache import MediaAssetCache
     from setup_real_audio import SFX_VARIANTS, ensure_audio_assets
     from creative_director import (
+        apply_shot_variety,
         build_creative_direction,
         choose_video_scene_indexes,
         classify_topic,
         diversify_scenes,
+        select_motion_signature,
+        select_story_shape,
         stable_visual_seed,
     )
     from visual_director import assign_visual_language
+    from media_memory import MediaUsageLedger
     from comfyui_client import generate_from_environment
     from speech_alignment import align_with_faster_whisper, align_with_whisperx
     from open_stack import try_audiocraft_score, upscale_still
@@ -110,6 +118,91 @@ SCENE_MEDIA_CREDITS: dict[int, str] = {}
 _AI_IMAGE_COOLDOWN_UNTIL = 0.0
 _AI_VIDEO_COOLDOWN_UNTIL = 0.0
 _GEMINI_MODEL_COOLDOWN: dict[str, float] = {}
+_ACTIVE_TOPIC_KIND = ""
+
+# Finance shots used to be won by random"leaf" / nature photos because a CC0
+# caption contained one incidental abstract word. Reject clearly off-topic
+# visual families for money briefs before any relevance scoring happens.
+_OFF_TOPIC_VISUAL = re.compile(
+    r"\b(?:leaf|leaves|plant|tree|flower|forest|beach|ocean|mountain|garden|"
+    r"palm|sunset|wedding|baby|puppy|kitten|cat|dog|food|recipe|salad|fruit)\b",
+    re.IGNORECASE,
+)
+
+
+def set_active_topic_kind(kind: str) -> None:
+    global _ACTIVE_TOPIC_KIND
+    _ACTIVE_TOPIC_KIND = str(kind or "").casefold()
+
+
+def _topic_rejects_visual(haystack: str) -> bool:
+    return (
+        _ACTIVE_TOPIC_KIND in {"market_update", "finance", "financial"}
+        and bool(_OFF_TOPIC_VISUAL.search(str(haystack or "")))
+    )
+
+
+# ---------------------------------------------------------------------------
+# Cross-production media memory
+#
+# GitHub restores .cache/cinema-media between renders, so this ledger survives
+# from reel to reel. Media memory is only active for a real production job (the
+# workflow always passes CINEMA_JOB_ID); local unit tests and ad-hoc runs keep
+# the old stateless behaviour.
+# ---------------------------------------------------------------------------
+_MEDIA_LEDGER: MediaUsageLedger | None = None
+_SESSION_MEDIA_FINGERPRINTS: set[str] = set()
+
+
+def _media_memory_enabled() -> bool:
+    if os.environ.get("CINEMA_MEDIA_MEMORY", "1").casefold() in {"0", "false", "no"}:
+        return False
+    return bool(os.environ.get("CINEMA_JOB_ID", "").strip())
+
+
+def _media_memory() -> MediaUsageLedger:
+    global _MEDIA_LEDGER
+    if _MEDIA_LEDGER is None:
+        _MEDIA_LEDGER = MediaUsageLedger()
+    return _MEDIA_LEDGER
+
+
+def _media_used_recently(fingerprint: str) -> bool:
+    if not fingerprint:
+        return False
+    if fingerprint in _SESSION_MEDIA_FINGERPRINTS:
+        return True
+    if not _media_memory_enabled():
+        return False
+    return _media_memory().seen_recently(fingerprint, job_id=JOB_ID)
+
+
+def _remember_media(fingerprint: str, query: str, source: str = "") -> None:
+    if not fingerprint:
+        return
+    _SESSION_MEDIA_FINGERPRINTS.add(fingerprint)
+    if _media_memory_enabled():
+        _media_memory().remember(fingerprint, JOB_ID, query, source)
+
+
+def _seeded_order(items: list, salt: str) -> list:
+    """Deterministic job-seeded shuffle so the same query can pick a different
+    good result on the next production without becoming unrepeatable."""
+    return sorted(
+        items,
+        key=lambda item: hashlib.sha1(
+            f"{JOB_ID}\0{salt}\0{item!r}".encode("utf-8")
+        ).hexdigest(),
+    )
+
+
+def _rotate_unique(items: list[str], salt: str) -> list[str]:
+    unique = list(dict.fromkeys(item for item in items if item))
+    if len(unique) < 2:
+        return unique
+    digest = hashlib.sha256(f"{JOB_ID}\0{salt}".encode("utf-8")).hexdigest()
+    offset = int(digest[:8], 16) % len(unique)
+    return unique[offset:] + unique[:offset]
 
 
 def _gemini_retry_delay(error_text: str) -> float:
@@ -150,7 +243,7 @@ arresting subject in scene 1 and make the next scene answer the question the hoo
 - visualTreatment must be one of hero_full_bleed, documentary_lower_third, editorial_split,
   editorial_cover, kinetic_typography, vertical_timeline, process_blueprint, comparative_split,
   data_stage, market_chart, orbit_stage, cinema_end_frame, immersive_photo, photo_essay,
-  cinematic_side_caption, glass_widgets, studio_console, minimal_kinetic. Use glass_widgets for a data shot with a clear number, studio_console for a technology/tool shot, and minimal_kinetic at most once for a quiet one-word beat. The director may refine the composition to enforce film-wide variety; never use a text-only treatment for the opening.
+  cinematic_side_caption, glass_widgets, studio_console, minimal_kinetic, floating_panels, feature_stack, dashboard_grid, demo_cta. Use floating_panels/feature_stack/dashboard_grid for product or technology demos with concrete named modules, demo_cta for the closing offer, glass_widgets for a data shot with a clear number, studio_console for a tool-interface shot, and minimal_kinetic at most once for a quiet one-word beat. The director may refine the composition to enforce film-wide variety; never use a text-only treatment for the opening.
 
 Available scene types: cinema_hero, three_d_globe, three_d_bars, candlestick_chart, split_compare, step_list, cinema_outro, kinetic_type, process_diagram, editorial_montage, data_viz.
 Use a different purposeful visual subject and shot family for every scene. Consecutive scenes must not repeat the same visual query, composition or treatment. Every scene needs a concrete, filmable subject that can be sourced as real photography or footage; default mediaMode to video or image. Use graphic or a text-led kinetic beat only when the words are genuinely stronger than any available image, at most once in a short film, and never for the opening or closing scene. Vary between full-bleed footage, editorial photography and restrained data visuals; do not default to two-column comparison cards or repeated boxed layouts. Never place all explanatory text at the bottom; use a deliberate upper/middle safe area and leave a separate lower caption band.
@@ -1165,7 +1258,7 @@ def _commons_pages(query: str, filetype: str, orientation: str = "landscape") ->
         "generator": "search",
         "gsrsearch": f"filetype:{filetype} {query}",
         "gsrnamespace": 6,
-        "gsrlimit": 6,
+        "gsrlimit": 12,
         "prop": "imageinfo",
         "iiprop": "url|extmetadata|size",
         # Portrait crops need enough source pixels to survive a 9:16 slice.
@@ -1243,14 +1336,24 @@ def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str,
     global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL
     if time.time() < _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL:
         return "", "none"
+    candidates: list[tuple[str, dict, str]] = []
     for page in _commons_pages(query, "bitmap", orientation).values():
         title = str(page.get("title", ""))
         if not _matches_visual_subject(title, query) or title.lower().endswith(".svg"):
             continue
+        if _REJECT_MEDIA_TERMS.search(title) or _topic_rejects_visual(title):
+            continue
         image_info = (page.get("imageinfo") or [{}])[0]
         reusable, license_name = _commons_license(image_info)
+        if not reusable:
+            continue
+        candidates.append((title, image_info, license_name))
+    for title, image_info, license_name in _seeded_order(candidates, f"commons-{idx}-{query}"):
+        fingerprint = MediaUsageLedger.wikimedia_fingerprint(title)
+        if _media_used_recently(fingerprint):
+            continue
         image_url = image_info.get("thumburl") or image_info.get("url")
-        if not reusable or not image_url or image_url.lower().split("?")[0].endswith(".svg"):
+        if not image_url or image_url.lower().split("?")[0].endswith(".svg"):
             continue
         image_response = None
         for attempt in range(2):
@@ -1295,6 +1398,7 @@ def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str,
         SCENE_MEDIA_CREDITS[idx] = (
             f"{credit_title} · {license_name.upper()} · Wikimedia Commons"
         )
+        _remember_media(fingerprint, query, "wikimedia")
         _frame_still(relative_path, orientation)
         print(f"Using Wikimedia Commons {license_name} photo for scene {idx}: {title}")
         return relative_path, "image"
@@ -1345,7 +1449,11 @@ def _openverse_queries(query: str) -> list[str]:
         if normalized and key not in seen:
             seen.add(key)
             unique.append(normalized)
-    return unique[:10]
+    if not unique:
+        return []
+    # Keep the literal shot first, then rotate the broader ladder per job so two
+    # reels on the same topic do not probe the same fallback query order.
+    return [unique[0], *_rotate_unique(unique[1:], "openverse-query-ladder")][:10]
 
 
 _OPENVERSE_FALLBACK_FAMILIES: tuple[tuple[str, float, frozenset[str], tuple[str, ...]], ...] = (
@@ -1465,6 +1573,13 @@ def _word_in(term: str, haystack: str) -> bool:
     ) is not None
 
 
+_GENERIC_FRAME_WORDS = frozenset({
+    "interior", "exterior", "view", "closeup", "close-up", "detail", "room",
+    "hall", "wall", "floor", "background", "scene", "photo", "photograph",
+    "image", "picture", "building", "display", "surface",
+})
+
+
 def _openverse_score(
     title: str,
     tags: list[str],
@@ -1474,34 +1589,52 @@ def _openverse_score(
 ) -> int:
     """Rank a CC result against the shot subject; negative means reject.
 
-    The previous scorer rejected any three-word query unless two words matched
-    the title. That is too strict for Openverse, whose metadata is sparse: a
-    perfectly usable "supermarket shelf" image can fail a "supermarket shelf
-    price labels macro" query. Score partial matches instead, with a preference
-    for the visual head (the last nouns) and proper nouns.
+    The scorer has to reject beautiful-but-wrong photos. A "Memorial Hall
+    interior" used to win a stock-exchange scene because "hall" and "interior"
+    happened to match; both are generic frame words, not evidence for the
+    subject. Title evidence now outweighs noisy tags, at least one *anchor*
+    word (the specific place, object or instrument) must appear in the title
+    for a literal search, and titles matching several anchors win.
     """
-    haystack = " ".join([title, *tags]).casefold()
+    title_text = str(title or "").casefold()
+    tag_text = " ".join(str(tag) for tag in tags).casefold()
+    haystack = f"{title_text} {tag_text}"
     if _REJECT_MEDIA_TERMS.search(haystack) or _OPENVERSE_REJECT.search(haystack):
+        return -1
+    if _topic_rejects_visual(haystack) and not _topic_rejects_visual(query):
         return -1
     terms = _visual_subject_terms(query)
     if not terms:
         return -1
-    matched = [term for term in terms if _word_in(term, haystack)]
+    title_hits = [term for term in terms if _word_in(term, title_text)]
+    tag_only_hits = [
+        term for term in terms
+        if term not in title_hits and _word_in(term, tag_text)
+    ]
+    matched = list(dict.fromkeys([*title_hits, *tag_only_hits]))
     if not matched:
         return -1
+    anchors = [term for term in terms if term not in _GENERIC_FRAME_WORDS]
+    anchor_title_hits = [term for term in anchors if term in title_hits]
+    anchor_hits = [term for term in anchors if term in matched]
     proper_noun = any(
         word[:1].isupper()
         for word in re.findall(r"[A-Za-z][A-Za-z0-9-]{2,}", query)
         if word.casefold() in terms
     )
-    head_hit = any(_word_in(term, haystack) for term in terms[-2:])
-    # A literal shot query with only one incidental word match is how a
-    # parliament photo used to win an "equity indexes were lower" scene. Require
-    # two concrete matches for literal searches; a related-family fallback is
-    # allowed to accept a strong head-noun match.
-    if strict and len(terms) >= 3 and len(matched) < 2:
-        return -1
-    score = len(matched) * 2 + (2 if head_hit else 0) + (1 if proper_noun else 0)
+    head_terms = anchors[-2:] if anchors else terms[-2:]
+    head_hit = any(_word_in(term, haystack) for term in head_terms)
+    if strict:
+        if len(terms) >= 3 and len(matched) < 2:
+            return -1
+        if anchors and not anchor_title_hits:
+            # Tags alone are too noisy to prove a literal shot; allow a strong
+            # two-anchor tag match so sparse CC metadata is not starved.
+            if len(anchor_hits) < 2 or len(title_hits) < 1:
+                return -1
+    score = len(title_hits) * 3 + len(tag_only_hits) + (3 if head_hit else 0)
+    score += 2 if len(anchor_title_hits) >= 2 else 0
+    score += 1 if proper_noun else 0
     if not strict and len(terms) >= 3 and len(matched) == 1 and not head_hit:
         score -= 1
     # Non-positive means "no usable subject evidence": the caller must skip it
@@ -1557,7 +1690,7 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
             print(f"Openverse search budget exhausted for scene {idx}.")
             break
         try:
-            results = _openverse_results(search_query, orientation)
+            results = _openverse_results(search_query, orientation, limit=12)
         except (requests.RequestException, ValueError) as error:
             print(f"Openverse search unavailable for {search_query!r}: {error}")
             continue
@@ -1584,10 +1717,28 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
                 if str(result.get("source", "")).casefold() != "wikimedia":
                     score += 1
                 candidates.append((score, result))
-        for _, result in sorted(candidates, key=lambda item: item[0], reverse=True):
+        if not candidates:
+            continue
+        # Rotate inside the best score band. Search ranking is stable across
+        # jobs, so always taking the first hit is exactly why the same NYSE
+        # archive photo appeared in reel after reel. The ledger removes assets
+        # used by recent productions; the seeded shuffle chooses a different
+        # good candidate when several are equally valid.
+        best = max(score for score, _ in candidates)
+        band = [item for item in candidates if item[0] >= best - 1]
+        for _, result in _seeded_order(band, f"openverse-{idx}-{search_query}"):
             title = str(result.get("title", ""))
             license_name = str(result.get("license", "")).casefold()
             if license_name not in {"cc0", "pdm"}:
+                continue
+            identity = str(
+                result.get("id")
+                or result.get("foreign_landing_url")
+                or result.get("url")
+                or title
+            )
+            fingerprint = MediaUsageLedger.openverse_fingerprint(identity)
+            if _media_used_recently(fingerprint):
                 continue
             urls = [
                 str(result.get("url", "")),
@@ -1639,6 +1790,7 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
                 license_label = "CC0" if license_name == "cc0" else "PUBLIC DOMAIN"
                 credit = title or search_query
                 SCENE_MEDIA_CREDITS[idx] = f"{credit} · {creator} · {license_label} · Openverse"
+                _remember_media(fingerprint, query, "openverse")
                 _frame_still(relative_path, orientation)
                 print(
                     f"Using Openverse {license_label} photo for scene {idx}: "
@@ -2371,6 +2523,7 @@ def main():
     orientation = intent.format
     subject_text = intent.script_text if intent.input_mode == "script" else intent.prompt
     topic_kind = classify_topic(subject_text)
+    set_active_topic_kind(topic_kind)
     is_hinglish = intent.voice.startswith("hi-IN-")
     creative_direction = build_creative_direction(
         subject_text,

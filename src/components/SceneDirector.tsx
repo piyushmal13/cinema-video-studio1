@@ -9,6 +9,12 @@ import {
 import type { SceneItem, VisualTreatment } from '../types';
 import { readableTextColor } from '../utils/color';
 import { GlassWidgets, MinimalKinetic, StudioConsole } from './ShortFormEffects';
+import {
+  DashboardGrid,
+  DemoCTA,
+  FeatureStack,
+  FloatingPanels,
+} from './ProductDemoEffects';
 
 type Props = {
   scene: SceneItem;
@@ -491,6 +497,18 @@ export const SceneDirector: React.FC<Props> = ({
   }
   if (treatment === 'studio_console') {
     return <StudioConsole scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
+  }
+  if (treatment === 'floating_panels') {
+    return <FloatingPanels scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
+  }
+  if (treatment === 'feature_stack') {
+    return <FeatureStack scene={scene} themeColor={themeColor} />;
+  }
+  if (treatment === 'dashboard_grid') {
+    return <DashboardGrid scene={scene} themeColor={themeColor} />;
+  }
+  if (treatment === 'demo_cta') {
+    return <DemoCTA scene={scene} themeColor={themeColor} />;
   }
 
   // 1. Kinetic typography: a designed type-only beat, not another headline card.

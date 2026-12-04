@@ -21,7 +21,8 @@ export type VisualTreatment =
   | 'process_blueprint' | 'comparative_split' | 'data_stage'
   | 'market_chart' | 'orbit_stage' | 'cinema_end_frame'
   | 'immersive_photo' | 'photo_essay' | 'cinematic_side_caption'
-  | 'glass_widgets' | 'studio_console' | 'minimal_kinetic';
+  | 'glass_widgets' | 'studio_console' | 'minimal_kinetic'
+  | 'floating_panels' | 'feature_stack' | 'dashboard_grid' | 'demo_cta';
 
 export interface SceneItem {
   type: SceneType;
