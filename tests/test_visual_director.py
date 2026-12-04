@@ -64,6 +64,30 @@ class VisualDirectorTests(unittest.TestCase):
 
         self.assertNotIn(result[0]["visualTreatment"], {"data_stage", "market_chart"})
 
+    def test_previous_treatment_sequence_is_rotated(self):
+        first_scenes = [
+            {"type": "cinema_hero", "headline": f"Beat {index}", "visualQuery": f"subject {index}"}
+            for index in range(6)
+        ]
+        first = assign_visual_language(first_scenes, "general", "rotation-job")
+        previous = [item["visualTreatment"] for item in first]
+
+        second_scenes = [
+            {"type": "cinema_hero", "headline": f"Beat {index}", "visualQuery": f"subject {index}"}
+            for index in range(6)
+        ]
+        second = assign_visual_language(
+            second_scenes,
+            "general",
+            "rotation-job",
+            avoid_treatments=previous,
+        )
+
+        self.assertNotEqual(
+            [item["visualTreatment"] for item in second],
+            previous,
+        )
+
     def test_mixed_film_gets_layout_and_caption_variety(self):
         scene_types = [
             "cinema_hero",

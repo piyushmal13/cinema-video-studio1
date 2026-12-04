@@ -77,6 +77,10 @@ export interface VideoProps extends Record<string, unknown> {
   mode: 'cinema' | 'shorts';
   format?: 'vertical' | 'landscape';
   viralMode?: 'phonk' | 'meme' | 'cinema' | 'newsroom' | 'commercial' | 'explainer' | 'travel' | 'story' | 'technology' | 'editorial';
+  editingStyle?: string;
+  storyShape?: string;
+  motionSignature?: string;
+  motionMotifs?: string[];
   beatSync?: boolean;
   beatTimestamps?: number[];
   totalDurationSec: number;

@@ -123,16 +123,24 @@ def assign_visual_language(
     topic_kind: str,
     job_id: str,
     orientation: str = "vertical",
+    avoid_treatments: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Give every scene an authored composition, camera grammar and transition.
 
     The language layer is deliberately separate from scene meaning: the AI still
     chooses what each shot depicts, while this director ensures the finished film
     does not become one repeated headline-card template.
+
+    ``avoid_treatments`` carries the previous production's per-scene treatment
+    sequence. When supplied, the director steps to a different treatment at the
+    same position, so two consecutive reels cannot repeat one visual rotation.
     """
     if not scenes:
         return scenes
 
+    previous_treatments = [
+        str(item).strip() for item in (avoid_treatments or []) if str(item).strip()
+    ]
     recent_treatments: list[str] = []
     recent_motions: list[str] = []
     previous_transition = ""
@@ -162,13 +170,19 @@ def assign_visual_language(
         ranked = ranked[offset:] + ranked[:offset]
         ranked.extend(item for item in _GENERIC_TREATMENTS if item not in ranked)
 
-        chosen = requested or next(
-            (item for item in ranked if item not in recent_treatments[-2:]),
+        banned = set(recent_treatments[-2:])
+        if index < len(previous_treatments):
+            banned.add(previous_treatments[index])
+        chosen = requested if requested and requested not in banned else next(
+            (item for item in ranked if item not in banned),
             ranked[0],
         )
-        if chosen in recent_treatments[-2:]:
+        if chosen in recent_treatments[-2:] or (
+            index < len(previous_treatments)
+            and chosen == previous_treatments[index]
+        ):
             chosen = next(
-                (item for item in ranked if item not in recent_treatments[-2:]),
+                (item for item in ranked if item not in banned),
                 chosen,
             )
         if index == 0 and chosen in _TYPE_ONLY_TREATMENTS:
@@ -176,7 +190,8 @@ def assign_visual_language(
             # This also protects against a storyboard that explicitly requests
             # kinetic_typography for scene one.
             chosen = next(
-                (item for item in ranked if item not in _TYPE_ONLY_TREATMENTS),
+                (item for item in ranked
+                 if item not in _TYPE_ONLY_TREATMENTS and item not in banned),
                 "hero_full_bleed",
             )
         scene["visualTreatment"] = chosen

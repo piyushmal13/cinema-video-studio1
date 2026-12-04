@@ -585,6 +585,32 @@ class GenerateAssetsTests(unittest.TestCase):
 
         self.assertLessEqual(score, 0)
 
+    def test_finance_gate_rejects_generic_data_photo_without_a_finance_subject(self):
+        generate_assets.set_active_topic_kind("market_update")
+        try:
+            score = generate_assets._openverse_score(
+                "Language Categories · cogblog",
+                ["data", "language", "design"],
+                "financial data",
+            )
+        finally:
+            generate_assets.set_active_topic_kind("")
+
+        self.assertLess(score, 0)
+
+    def test_finance_gate_accepts_a_photo_that_proves_the_finance_subject(self):
+        generate_assets.set_active_topic_kind("market_update")
+        try:
+            score = generate_assets._openverse_score(
+                "Traders on the New York Stock Exchange floor",
+                ["stock exchange", "trading"],
+                "stock exchange trading floor",
+            )
+        finally:
+            generate_assets.set_active_topic_kind("")
+
+        self.assertGreater(score, 0)
+
     def test_real_media_is_preferred_before_generative_image(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             original_dir = os.getcwd()

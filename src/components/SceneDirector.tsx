@@ -22,6 +22,7 @@ type Props = {
   sceneIndex: number;
   sceneCount?: number;
   isLandscape?: boolean;
+  headingFont?: 'serif' | 'sans';
 };
 
 type Align = 'left' | 'center' | 'right';
@@ -448,6 +449,7 @@ export const SceneDirector: React.FC<Props> = ({
   sceneIndex,
   sceneCount,
   isLandscape = false,
+  headingFont = 'sans',
 }) => {
   const frame = useCurrentFrame();
   const { height, width, fps } = useVideoConfig();
@@ -468,7 +470,7 @@ export const SceneDirector: React.FC<Props> = ({
     Math.round(baseTitleSize * Math.min(1, Math.pow(36 / Math.max(1, titleLength), 0.38))),
   );
   const align: Align = scene.textSide === 'right' ? 'right' : 'left';
-  const textFont = treatment === 'editorial_cover'
+  const textFont = treatment === 'editorial_cover' || headingFont === 'serif'
     ? '"Noto Serif", Georgia, serif'
     : '"Montserrat", "Arial Black", system-ui, sans-serif';
 

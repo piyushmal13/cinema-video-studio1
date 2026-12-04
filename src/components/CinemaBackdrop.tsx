@@ -165,13 +165,21 @@ export const CinemaBackdrop: React.FC<{
       ? (visualTreatment === 'editorial_split'
         ? 'linear-gradient(90deg,rgba(2,5,9,0.85) 0%,rgba(2,5,9,0.53) 48%,rgba(2,5,9,0.05) 83%)'
         : 'linear-gradient(270deg,rgba(2,5,9,0.88) 0%,rgba(2,5,9,0.50) 43%,rgba(2,5,9,0.04) 82%)')
-      : visualTreatment === 'kinetic_typography' || visualTreatment === 'cinema_end_frame'
-        ? 'radial-gradient(ellipse at center,rgba(2,5,9,0.18),rgba(2,5,9,0.58) 92%)'
-        : 'linear-gradient(180deg,rgba(2,5,9,0.22) 0%,rgba(2,5,9,0.05) 34%,rgba(2,5,9,0.78) 100%)';
+      : GRAPHIC_TREATMENTS.has(visualTreatment) || visualTreatment === 'comparative_split'
+        ? 'linear-gradient(180deg,rgba(2,5,9,0.74) 0%,rgba(2,5,9,0.48) 42%,rgba(2,5,9,0.82) 100%)'
+        : visualTreatment === 'kinetic_typography' || visualTreatment === 'cinema_end_frame'
+          ? 'radial-gradient(ellipse at center,rgba(2,5,9,0.18),rgba(2,5,9,0.58) 92%)'
+          : 'linear-gradient(180deg,rgba(2,5,9,0.22) 0%,rgba(2,5,9,0.05) 34%,rgba(2,5,9,0.78) 100%)';
 
-  const photoFilter = LIGHT_TREATMENTS.has(visualTreatment)
-    ? 'saturate(1.08) contrast(1.04) brightness(0.98)'
-    : 'saturate(1.14) contrast(1.10) brightness(0.9)';
+  // Data and process treatments layer measured labels over the backdrop. A
+  // sharp photograph of an exchange-rate board underneath produced OCR
+  // collisions with the overlay numbers, so graphic beats deliberately soften
+  // their source image into texture instead of competing typography.
+  const photoFilter = GRAPHIC_TREATMENTS.has(visualTreatment) || visualTreatment === 'comparative_split'
+    ? 'blur(9px) saturate(0.58) contrast(0.88) brightness(0.46)'
+    : LIGHT_TREATMENTS.has(visualTreatment)
+      ? 'saturate(1.08) contrast(1.04) brightness(0.98)'
+      : 'saturate(1.14) contrast(1.10) brightness(0.9)';
 
   return (
     <AbsoluteFill style={{ overflow: 'hidden', background: '#05070B' }}>

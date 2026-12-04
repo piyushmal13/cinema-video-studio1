@@ -184,7 +184,7 @@ export const DashboardGrid: React.FC<Props> = ({ scene, themeColor }) => {
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ font: '800 14px "Inter", sans-serif', color: '#F8FAFC' }}>
-            {scene.brandTag || scene.kicker || 'STUDIO'}
+            {scene.kicker || 'STUDIO'}
           </span>
           <span style={{
             font: '700 8px "JetBrains Mono", monospace',

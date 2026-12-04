@@ -210,6 +210,23 @@ SHOT_FAMILIES = (
     ("archival_paper", "close archival paper document archive"),
 )
 
+# One compact camera token per family. A full cinematic phrase appended to a
+# shot query pushes the actual subject out of the media scorer's term window,
+# so the enforced family touches the query with a single word and keeps the
+# physical subject intact.
+_SHOT_ANGLE_TOKENS = {
+    "establishing_architecture": "wide",
+    "macro_detail": "macro",
+    "hands_at_work": "",
+    "overhead_layout": "overhead",
+    "silhouette_window": "silhouette",
+    "screen_reflection": "reflection",
+    "aerial_pattern": "aerial",
+    "crowd_motion": "",
+    "low_angle_scale": "low-angle",
+    "archival_paper": "archive",
+}
+
 
 _ANGLE_MARKERS = re.compile(
     r"\b(?:wide|closeup|close-up|macro|overhead|aerial|top[- ]down|"
@@ -219,28 +236,89 @@ _ANGLE_MARKERS = re.compile(
 )
 
 
-def _digest(seed: str) -> bytes:
-    return hashlib.sha256(str(seed).encode("utf-8")).digest()
+@dataclass(frozen=True)
+class CreativeIdentity:
+    """The film-wide creative choices selected for one production."""
+
+    editing_style: str
+    editing_direction: str
+    story_shape: str
+    story_direction: str
+    motion_signature: str
+    motifs: tuple[str, ...]
 
 
-def select_editing_style(seed: str) -> tuple[str, str]:
+def _digest(seed: str) -> str:
+    return hashlib.sha256(str(seed).encode("utf-8")).hexdigest()
+
+
+def _choose_profile(
+    profiles: tuple[tuple[Any, ...], ...],
+    digest: str,
+    avoid: tuple[str, ...] | list[str] = (),
+) -> tuple[Any, ...]:
+    """Pick a deterministic profile while stepping past identities used by the
+    last few productions. Rotation memory supplies ``avoid``; a cache miss or a
+    single-profile catalog still returns a stable choice."""
+    start = int(digest[:8], 16) % len(profiles)
+    avoided = {str(item).strip().casefold() for item in avoid if str(item).strip()}
+    for offset in range(len(profiles)):
+        candidate = profiles[(start + offset) % len(profiles)]
+        if str(candidate[0]).casefold() not in avoided:
+            return candidate
+    return profiles[start]
+
+
+def select_editing_style(
+    seed: str,
+    avoid: tuple[str, ...] | list[str] = (),
+) -> tuple[str, str]:
     """Choose one reproducible, job-specific edit identity without extra model calls."""
-    digest = _digest(seed)
-    return EDITING_STYLE_PROFILES[int(digest[:8], 16) % len(EDITING_STYLE_PROFILES)]
+    return _choose_profile(EDITING_STYLE_PROFILES, _digest(seed), avoid)  # type: ignore[return-value]
 
 
-def select_story_shape(seed: str) -> tuple[str, str]:
+def select_story_shape(
+    seed: str,
+    avoid: tuple[str, ...] | list[str] = (),
+) -> tuple[str, str]:
     """Pick a narrative structure so two briefs on the same topic do not
     produce the same opening, beat order and ending."""
-    digest = _digest(f"{seed}:story")
-    return STORY_SHAPES[int(digest[8:16], 16) % len(STORY_SHAPES)]
+    return _choose_profile(STORY_SHAPES, _digest(f"{seed}:story"), avoid)  # type: ignore[return-value]
 
 
-def select_motion_signature(seed: str) -> tuple[str, tuple[str, ...]]:
+def select_motion_signature(
+    seed: str,
+    avoid: tuple[str, ...] | list[str] = (),
+) -> tuple[str, tuple[str, ...]]:
     """Pick the reel's motion-graphics family. The Remotion layer renders only
     these motifs, so successive reels do not share the same overlay package."""
-    digest = _digest(f"{seed}:motion")
-    return MOTION_SIGNATURES[int(digest[16:24], 16) % len(MOTION_SIGNATURES)]
+    return _choose_profile(  # type: ignore[return-value]
+        MOTION_SIGNATURES, _digest(f"{seed}:motion"), avoid
+    )
+
+
+def resolve_creative_identity(
+    seed: str,
+    *,
+    avoid_editing_styles: tuple[str, ...] | list[str] = (),
+    avoid_story_shapes: tuple[str, ...] | list[str] = (),
+    avoid_motion_signatures: tuple[str, ...] | list[str] = (),
+) -> CreativeIdentity:
+    editing_style, editing_direction = select_editing_style(
+        seed, avoid_editing_styles
+    )
+    story_shape, story_direction = select_story_shape(seed, avoid_story_shapes)
+    motion_signature, motifs = select_motion_signature(
+        seed, avoid_motion_signatures
+    )
+    return CreativeIdentity(
+        editing_style=editing_style,
+        editing_direction=editing_direction,
+        story_shape=story_shape,
+        story_direction=story_direction,
+        motion_signature=motion_signature,
+        motifs=tuple(motifs),
+    )
 
 
 def apply_shot_variety(
@@ -260,13 +338,21 @@ def apply_shot_variety(
     digest = _digest(f"{seed}:shot-families")
     offset = int(digest[24:32], 16) % len(SHOT_FAMILIES)
     for index, scene in enumerate(scenes):
-        family_name, angle = SHOT_FAMILIES[(offset + index) % len(SHOT_FAMILIES)]
+        family_name, _angle = SHOT_FAMILIES[(offset + index) % len(SHOT_FAMILIES)]
         scene["shotFamily"] = family_name
+        scene["shotAngle"] = _SHOT_ANGLE_TOKENS.get(family_name, "")
         query = re.sub(r"\s+", " ", str(scene.get("visualQuery", "")).strip())
         if not query or _ANGLE_MARKERS.search(query):
             continue
-        words = (query + " " + angle).split()
-        scene["visualQuery"] = " ".join(words[:11])
+        token = scene["shotAngle"]
+        if not token:
+            continue
+        words = query.split()
+        if len(words) >= 8:
+            # Do not truncate the subject out of a long, specific query just to
+            # bolt on a camera token. The family still ships as metadata.
+            continue
+        scene["visualQuery"] = " ".join([*words, token])
     return scenes
 
 
@@ -279,11 +365,35 @@ def build_creative_direction(
     production_style: str,
     seed: str,
     research_context: str = "",
+    identity: CreativeIdentity | None = None,
+    avoid_editing_styles: tuple[str, ...] | list[str] = (),
+    avoid_story_shapes: tuple[str, ...] | list[str] = (),
+    avoid_motion_signatures: tuple[str, ...] | list[str] = (),
+    previous_scene_types: tuple[str, ...] | list[str] = (),
 ) -> str:
     skill = load_skill(topic_kind) or load_skill("general")
-    editing_style, editing_direction = select_editing_style(seed)
-    story_shape, story_direction = select_story_shape(seed)
-    motion_signature, motifs = select_motion_signature(seed)
+    identity = identity or resolve_creative_identity(
+        seed,
+        avoid_editing_styles=avoid_editing_styles,
+        avoid_story_shapes=avoid_story_shapes,
+        avoid_motion_signatures=avoid_motion_signatures,
+    )
+    editing_style = identity.editing_style
+    editing_direction = identity.editing_direction
+    story_shape = identity.story_shape
+    story_direction = identity.story_direction
+    motion_signature = identity.motion_signature
+    motifs = identity.motifs
+    previous_rhythm = ", ".join(
+        str(item).strip() for item in previous_scene_types if str(item).strip()
+    )
+    previous_rhythm_line = (
+        "Previous reel's scene rhythm: "
+        + previous_rhythm
+        + ". Do not repeat that beat order; build a different rhythm from the selected narrative structure."
+        if previous_rhythm
+        else ""
+    )
     common = f"""
 CREATIVE DIRECTOR BRIEF
 Production archetype: {production_style}
@@ -295,6 +405,7 @@ Editing direction: {editing_direction}
 Narrative structure: {story_shape}
 Structure direction: {story_direction}
 Motion-graphics signature: {motion_signature} ({", ".join(motifs)})
+{previous_rhythm_line}
 Use this as the film-wide visual identity, but vary shot composition and treatment per scene.
 
 NON-NEGOTIABLE CREATIVE RULES

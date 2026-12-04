@@ -35,12 +35,12 @@ if __package__:
         choose_video_scene_indexes,
         classify_topic,
         diversify_scenes,
-        select_motion_signature,
-        select_story_shape,
+        resolve_creative_identity,
         stable_visual_seed,
     )
     from .visual_director import assign_visual_language
     from .media_memory import MediaUsageLedger
+    from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
     from .speech_alignment import align_with_faster_whisper, align_with_whisperx
     from .open_stack import try_audiocraft_score, upscale_still
@@ -81,12 +81,12 @@ else:
         choose_video_scene_indexes,
         classify_topic,
         diversify_scenes,
-        select_motion_signature,
-        select_story_shape,
+        resolve_creative_identity,
         stable_visual_seed,
     )
     from visual_director import assign_visual_language
     from media_memory import MediaUsageLedger
+    from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
     from speech_alignment import align_with_faster_whisper, align_with_whisperx
     from open_stack import try_audiocraft_score, upscale_still
@@ -129,6 +129,24 @@ _OFF_TOPIC_VISUAL = re.compile(
     re.IGNORECASE,
 )
 
+# A finance brief can legitimately cut to a supermarket shelf or a fuel pump
+# for an inflation beat. But when the shot itself names a finance subject
+# ("stock exchange", "treasury yields", "currency banknotes"), the returned
+# photograph must prove that subject in its own title or tags. Generic tags
+# such as "data" or "business" were letting vegetarian e-mails and memorial
+# halls through as market imagery.
+_FINANCE_VISUAL_ANCHORS = frozenset({
+    "bank", "banking", "banknote", "banknotes", "bond", "bonds", "broker",
+    "brokerage", "budget", "cash", "coin", "coins", "currency", "currencies",
+    "debt", "dollar", "euro", "exchange", "finance", "financial", "fund",
+    "funding", "funds", "inflation", "interest", "investment", "investor",
+    "invoice", "ledger", "loan", "loans", "market", "markets", "money",
+    "payment", "payments", "pound", "price", "prices", "receipt", "receipts",
+    "salary", "stock", "stocks", "tax", "taxes", "trader", "traders",
+    "trading", "transaction", "transactions", "treasury", "wage", "wages",
+    "yen", "yield", "yields",
+})
+
 
 def set_active_topic_kind(kind: str) -> None:
     global _ACTIVE_TOPIC_KIND
@@ -152,6 +170,7 @@ def _topic_rejects_visual(haystack: str) -> bool:
 # ---------------------------------------------------------------------------
 _MEDIA_LEDGER: MediaUsageLedger | None = None
 _SESSION_MEDIA_FINGERPRINTS: set[str] = set()
+_ROTATION_MEMORY: ProductionRotationMemory | None = None
 
 
 def _media_memory_enabled() -> bool:
@@ -165,6 +184,13 @@ def _media_memory() -> MediaUsageLedger:
     if _MEDIA_LEDGER is None:
         _MEDIA_LEDGER = MediaUsageLedger()
     return _MEDIA_LEDGER
+
+
+def _rotation_memory() -> ProductionRotationMemory:
+    global _ROTATION_MEMORY
+    if _ROTATION_MEMORY is None:
+        _ROTATION_MEMORY = ProductionRotationMemory()
+    return _ROTATION_MEMORY
 
 
 def _media_used_recently(fingerprint: str) -> bool:
@@ -1606,6 +1632,12 @@ def _openverse_score(
     terms = _visual_subject_terms(query)
     if not terms:
         return -1
+    if _ACTIVE_TOPIC_KIND in {"market_update", "finance", "financial"}:
+        finance_terms = [term for term in terms if term in _FINANCE_VISUAL_ANCHORS]
+        if finance_terms and not any(
+            _word_in(term, haystack) for term in finance_terms
+        ):
+            return -1
     title_hits = [term for term in terms if _word_in(term, title_text)]
     tag_only_hits = [
         term for term in terms
@@ -2525,6 +2557,19 @@ def main():
     topic_kind = classify_topic(subject_text)
     set_active_topic_kind(topic_kind)
     is_hinglish = intent.voice.startswith("hi-IN-")
+    rotation_memory = _rotation_memory()
+    identity = resolve_creative_identity(
+        JOB_ID,
+        avoid_editing_styles=rotation_memory.recent_values(
+            "editing_style", job_id=JOB_ID
+        ),
+        avoid_story_shapes=rotation_memory.recent_values(
+            "story_shape", job_id=JOB_ID
+        ),
+        avoid_motion_signatures=rotation_memory.recent_values(
+            "motion_signature", job_id=JOB_ID
+        ),
+    )
     creative_direction = build_creative_direction(
         subject_text,
         topic_kind=topic_kind,
@@ -2540,6 +2585,8 @@ def main():
         }.get(topic_kind, "subject_led_editorial"),
         seed=JOB_ID,
         research_context=trending_context,
+        identity=identity,
+        previous_scene_types=rotation_memory.previous_scene_types(JOB_ID),
     )
 
     viral_plan = build_viral_plan(
@@ -2639,9 +2686,17 @@ def main():
         hook_type = viral_plan.hook_type
     scenes = diversify_scenes(storyboard.get("scenes", []))
     scenes = apply_hook_opening(scenes, hook)
-    scenes = assign_visual_language(scenes, topic_kind, JOB_ID, orientation)
     if not offline_mode:
         scenes = _refine_visual_queries(scenes, full_prompt)
+    scenes = apply_shot_variety(scenes, JOB_ID)
+    previous_treatments = rotation_memory.previous_treatments(JOB_ID, limit=1)
+    scenes = assign_visual_language(
+        scenes,
+        topic_kind,
+        JOB_ID,
+        orientation,
+        avoid_treatments=previous_treatments[0] if previous_treatments else None,
+    )
     SCENE_MEDIA_FILES.clear()
     SCENE_MEDIA_CREDITS.clear()
     if not scenes:
@@ -2720,14 +2775,21 @@ def main():
         scene["endSec"] = round(cursor, 2)
 
         query = str(scene.get("visualQuery", "")).strip()
+        media_mode = str(scene.get("mediaMode", "")).strip().casefold()
         clip_path = f"public/media/scene_{idx}.mp4"
         generated_video = (
             not offline_mode
             and idx in video_scene_indexes
-            and scene.get("mediaMode") not in {"still", "graphic"}
+            and media_mode not in {"still", "graphic"}
             and try_generate_ai_video_clip(query, idx, orientation, clip_path)
         )
-        if generated_video:
+        if media_mode == "graphic" and 0 < idx < len(scenes) - 1:
+            # The director explicitly asked for a designed graphic beat. Do not
+            # staple an unrelated CC0 photograph behind it just to raise the
+            # "media coverage" number. The opening and closing beats still need
+            # a real subject, so their graphic request is ignored.
+            media_file, media_kind = "", "none"
+        elif generated_video:
             media_file, media_kind = f"media/scene_{idx}.mp4", "video"
         else:
             media_file, media_kind = fetch_broll_or_ai_visual(query, idx, orientation)
@@ -2755,6 +2817,13 @@ def main():
 
     # Visual audit is diagnostic: a weak asset is reported instead of being disguised as success.
     timed_scenes = dedupe_scene_media(timed_scenes, "public")
+    rotation_memory.record(
+        JOB_ID,
+        editing_style=identity.editing_style,
+        story_shape=identity.story_shape,
+        motion_signature=identity.motion_signature,
+        scenes=timed_scenes,
+    )
     visual_report = audit_visual_plan(timed_scenes, "public")
     if visual_report.get("warnings"):
         for warning in visual_report["warnings"]:
@@ -2797,6 +2866,10 @@ def main():
         "mode": intent.mode,
         "viralMode": viral_plan.archetype,
         "topicKind": topic_kind,
+        "editingStyle": identity.editing_style,
+        "storyShape": identity.story_shape,
+        "motionSignature": identity.motion_signature,
+        "motionMotifs": list(identity.motifs),
         "inputMode": intent.input_mode,
         "jobId": JOB_ID,
         "storyboardProvider": storyboard.get("storyboardProvider", "topic-aware-fallback"),
@@ -2839,6 +2912,12 @@ def main():
         "mediaKinds": media_kind_counts,
         "visualTreatments": visual_report.get("visual_treatments", []),
         "visualQuerySources": query_sources,
+        "editingStyle": identity.editing_style,
+        "storyShape": identity.story_shape,
+        "motionSignature": identity.motion_signature,
+        "shotFamilies": [
+            str(scene.get("shotFamily", "")) for scene in timed_scenes
+        ],
         "freeLlmProviders": free_llm_providers(),
         "freeLlmKeys": free_llm_diagnostics(),
         "providerState": {
