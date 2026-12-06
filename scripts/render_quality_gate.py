@@ -43,6 +43,12 @@ def overlapping_boxes(rows: list[dict[str, Any]], threshold: float = 0.30) -> li
         # no letters or digits cannot be a real on-screen word collision.
         if not re.search(r"[A-Za-z0-9]", text):
             continue
+        # A lone digit cannot be a readable word collision, and Tesseract
+        # regularly emits one as a duplicate box inside a larger word (for
+        # example the "7" segmented out of a headline next to a decorative
+        # scene number). Real collisions are word against word.
+        if len(text) == 1 and text.isdigit():
+            continue
         if width > 0 and height > 0:
             words.append((text, left, top, left + width, top + height))
 
