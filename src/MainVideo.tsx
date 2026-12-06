@@ -235,6 +235,12 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const editingStyle = String(videoData.editingStyle || '');
   const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
   const scenes = videoData.scenes || [];
+  // Vertical reels are drawn end to end: no stock plate, no broadcast
+  // lower-third. Landscape cinema keeps the photographic director.
+  const graphicMode = !(videoData.isLandscape || videoData.format === 'landscape');
+  // One stable seed per film: every scene samples a different backdrop and
+  // graphic layout from it, so two reels on the same topic still differ.
+  const videoSeed = scenes.map((item) => item.headline || '').join('|').slice(0, 240);
   // Hard cuts. Crossfades padded every boundary and made the reel feel soft
   // and late; a clean cut is what a short-form edit actually uses.
   const defaultTransitionFrames = 0;
@@ -272,6 +278,12 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
           // cast is what makes a cartoon look like a mistake.
           const animated =
             scene.type === 'character_explain' || scene.type === 'cartoon_story';
+          // Cap the cast at two appearances per film: after that the beat
+          // becomes a graphic scene, so the same actor does not carry the reel.
+          const castOrdinal = scenes
+            .slice(0, index)
+            .filter((item) => item.type === 'character_explain' || item.type === 'cartoon_story').length;
+          const showCast = animated && castOrdinal < 2;
           const cleanMedia = textOnly || animated ? '' : (scene.mediaFile || '').replace(/^\/?public\//, '');
           const cue =
             scene.sfxCue === 'boom'
@@ -302,12 +314,12 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     beatTimestamps={videoData.beatTimestamps}
                   >
                   <CinemaBackdrop
-                    mediaFile={cleanMedia}
-                    mediaKind={textOnly || animated ? 'none' : scene.mediaKind}
+                    mediaFile={graphicMode ? '' : cleanMedia}
+                    mediaKind={graphicMode || textOnly || animated ? 'none' : scene.mediaKind}
                     cameraMotion={scene.cameraMotion}
                     sceneType={scene.type}
                     visualTreatment={scene.visualTreatment}
-                    mediaFiles={textOnly || animated ? [] : scene.mediaFiles}
+                    mediaFiles={graphicMode || textOnly || animated ? [] : scene.mediaFiles}
                     sceneIndex={index}
                     motionDurationInFrames={durationFrames}
                     beatSync={videoData.beatSync}
@@ -315,18 +327,21 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     accentColor={themeColor}
                     isCinemaMode={Boolean(videoData.isLandscape && videoData.mode === 'cinema')}
                   />
-                  <ThreeDScenes
-                    sceneType={scene.type}
-                    themeColor={themeColor}
-                    barValues={scene.barValues}
-                    sceneIndex={index}
-                  />
-                  {animated && (
+                  {!graphicMode && (
+                    <ThreeDScenes
+                      sceneType={scene.type}
+                      themeColor={themeColor}
+                      barValues={scene.barValues}
+                      sceneIndex={index}
+                    />
+                  )}
+                  {showCast && (
                     <CharacterScene
                       accentColor={themeColor}
                       isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
                       scene={scene}
                       sceneIndex={index}
+                      castSeed={(videoSeed.length + index * 2) % 5}
                     />
                   )}
                   <ShotMotion
@@ -335,13 +350,14 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     cameraMotion={scene.cameraMotion}
                     accent={textOnly}
                   >
-                    {String((scene as SceneItem & { mediaMode?: string }).mediaMode || '') === 'graphic' || animated ? (
+                    {graphicMode || animated ? (
                       <ViralScene
                         scene={scene}
                         themeColor={themeColor}
                         index={index}
                         count={scenes.length}
-                        character={animated}
+                        character={showCast}
+                        seed={videoSeed}
                       />
                     ) : (
                       <SceneDirector

@@ -24,6 +24,15 @@ const accentWordIndex = (words: string[]) =>
 
 const accentWords = new Set(['wealth', 'time', 'growth', 'interest', 'compound', 'money', 'save', 'saving', 'savings', 'deposit', 'deposits', 'consistency', 'years', 'multiplies', 'doubles']);
 
+const hashString = (value: string) => {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Math.abs(hash);
+};
+
 const Headline: React.FC<{
   text: string;
   themeColor: string;
@@ -123,7 +132,7 @@ const Bars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = 
       justifyContent: 'center',
       gap: 20,
       width: '100%',
-      height: 430,
+      height: 560,
       marginTop: 26,
     }}>
       {values.map((bar, index) => {
@@ -134,7 +143,7 @@ const Bars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = 
             <div style={{
               fontFamily: '"Montserrat", sans-serif',
               fontWeight: 900,
-              fontSize: 28,
+              fontSize: 32,
               color: index === values.length - 1 ? themeColor : '#E2E8F0',
               opacity: p,
             }}>{Math.round(bar.value)}</div>
@@ -168,7 +177,7 @@ const Steps: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> =
     ? items
     : ['Start small', 'Stay consistent', 'Let time work'];
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%', marginTop: 30 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22, width: '100%', marginTop: 34 }}>
       {labels.map((label, index) => {
         const p = enter(frame, 8 + index * 7, 18);
         return (
@@ -221,7 +230,7 @@ const Compare: React.FC<{ scene: SceneItem; themeColor: string; frame: number }>
         <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 18, letterSpacing: '0.14em', color: themeColor, marginBottom: 8 }}>{right.toUpperCase()}</div>
         <div style={{ fontFamily: '"Montserrat", sans-serif', fontSize: 30, fontWeight: 800, color: '#FFFFFF' }}>{rightBody}</div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 40, width: '86%', height: 210, marginTop: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 40, width: '86%', height: 280, marginTop: 14 }}>
         {[{ p: pA, h: 34, color: '#F87171' }, { p: pB, h: 100, color: themeColor }].map((bar, index) => (
           <div key={index} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
             <div style={{
@@ -271,13 +280,138 @@ const Orbit: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> =
   );
 };
 
-const Graphic: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = ({ scene, themeColor, frame }) => {
+const Backdrop: React.FC<{ themeColor: string; seed: number }> = ({ themeColor, seed }) => {
+  const originX = [28, 50, 72][seed % 3];
+  const originY = [24, 36, 52][Math.floor(seed / 3) % 3];
+  const ringLeft = seed % 2 === 0;
+  return (
+    <AbsoluteFill>
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse at ${originX}% ${originY}%, ${themeColor}2b 0%, transparent 62%)` }} />
+      <AbsoluteFill style={{
+        backgroundImage: 'radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px)',
+        backgroundSize: '36px 36px',
+        opacity: 0.35,
+        maskImage: 'radial-gradient(ellipse at 50% 42%, black 24%, transparent 76%)',
+        WebkitMaskImage: 'radial-gradient(ellipse at 50% 42%, black 24%, transparent 76%)',
+      }} />
+      <div style={{
+        position: 'absolute',
+        top: originY > 34 ? 'auto' : '8%',
+        bottom: originY > 34 ? '6%' : 'auto',
+        [ringLeft ? 'left' : 'right']: -230,
+        width: 560,
+        height: 560,
+        borderRadius: '50%',
+        border: `1px solid ${themeColor}33`,
+        boxShadow: `inset 0 0 120px ${themeColor}14`,
+      }} />
+      <div style={{
+        position: 'absolute',
+        top: '17%',
+        [ringLeft ? 'right' : 'left']: '9%',
+        width: 74,
+        height: 74,
+        border: `2px solid ${themeColor}2e`,
+        transform: 'rotate(45deg)',
+      }} />
+    </AbsoluteFill>
+  );
+};
+
+const Timeline: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = ({ scene, themeColor, frame }) => {
+  const items = (scene.bullets || []).filter(Boolean).slice(0, 3);
+  const labels = items.length >= 2 ? items : ['Start small', 'Stay consistent', 'Let time work'];
+  const draw = enter(frame, 6, 26);
+  return (
+    <div style={{ position: 'relative', width: '100%', marginTop: 34, paddingLeft: 72 }}>
+      <div style={{ position: 'absolute', left: 26, top: 8, bottom: 8, width: 4, borderRadius: 2, background: 'rgba(148,163,184,0.22)' }} />
+      <div style={{ position: 'absolute', left: 26, top: 8, width: 4, height: `${draw * 88}%`, borderRadius: 2, background: `linear-gradient(180deg, ${themeColor}, ${themeColor}55)` }} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 46 }}>
+        {labels.map((label, index) => {
+          const p = enter(frame, 10 + index * 8, 16);
+          return (
+            <div key={`${label}-${index}`} style={{ position: 'relative', opacity: p, transform: `translateX(${(1 - p) * 22}px)` }}>
+              <div style={{
+                position: 'absolute',
+                left: -54,
+                top: 2,
+                width: 22,
+                height: 22,
+                borderRadius: '50%',
+                background: index === labels.length - 1 ? themeColor : '#0B1120',
+                border: `2px solid ${themeColor}`,
+                boxShadow: index === labels.length - 1 ? `0 0 28px ${themeColor}88` : 'none',
+                transform: `scale(${p})`,
+              }} />
+              <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 17, letterSpacing: '0.16em', color: themeColor, marginBottom: 6 }}>
+                STAGE {String(index + 1).padStart(2, '0')}
+              </div>
+              <div style={{ fontFamily: '"Montserrat", sans-serif', fontSize: 32, fontWeight: 800, color: '#F8FAFC', lineHeight: 1.18 }}>
+                {label}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const IsoBars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = ({ scene, themeColor, frame }) => {
+  const supplied = (scene.barValues || []).filter((bar) => Number.isFinite(bar.value) && bar.value >= 0);
+  const values = supplied.length
+    ? supplied.slice(0, 4)
+    : [
+        { label: 'Now', value: 25 },
+        { label: 'Year 2', value: 48 },
+        { label: 'Year 5', value: 72 },
+        { label: 'Year 10', value: 100 },
+      ];
+  const max = Math.max(1, ...values.map((bar) => bar.value));
+  return (
+    <div style={{
+      display: 'flex',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      gap: 44,
+      width: '100%',
+      height: 570,
+      marginTop: 24,
+      paddingTop: 52,
+      perspective: 1100,
+    }}>
+      {values.map((bar, index) => {
+        const p = enter(frame, 10 + index * 6, 18);
+        const capHeight = 386;
+        const h = Math.max(26, (bar.value / max) * capHeight) * p;
+        return (
+          <div key={`${bar.label}-${index}`} style={{ width: 140, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
+            <div style={{ fontFamily: '"Montserrat", sans-serif', fontWeight: 900, fontSize: 34, color: index === values.length - 1 ? themeColor : '#E2E8F0', marginBottom: 12, opacity: p }}>
+              {Math.round(bar.value)}
+            </div>
+            <div style={{ position: 'relative', width: 104, height: h, transformStyle: 'preserve-3d' }}>
+              <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, ${index === values.length - 1 ? themeColor : '#CBD5E1'}, ${index === values.length - 1 ? themeColor : '#64748B'}55)`, borderRadius: '3px 3px 0 0', boxShadow: index === values.length - 1 ? `0 0 46px ${themeColor}55` : 'none' }} />
+              <div style={{ position: 'absolute', left: 0, right: 0, top: -20, height: 20, background: index === values.length - 1 ? themeColor : '#E2E8F0', opacity: 0.85, transform: 'skewX(-46deg)', transformOrigin: 'bottom left' }} />
+              <div style={{ position: 'absolute', top: 0, bottom: 0, right: -18, width: 18, background: index === values.length - 1 ? themeColor : '#94A3B8', opacity: 0.5, transform: 'skewY(-46deg)', transformOrigin: 'top left' }} />
+            </div>
+            <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 17, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#94A3B8', marginTop: 12, whiteSpace: 'nowrap' }}>
+              {bar.label}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+const Graphic: React.FC<{ scene: SceneItem; themeColor: string; frame: number; seed: number }> = ({ scene, themeColor, frame, seed }) => {
   const type = String(scene.type);
+  const flip = seed % 2 === 0;
   if (type === 'data_viz' || type === 'three_d_bars' || type === 'candlestick_chart') {
-    return <Bars scene={scene} themeColor={themeColor} frame={frame} />;
+    return flip ? <IsoBars scene={scene} themeColor={themeColor} frame={frame} /> : <Bars scene={scene} themeColor={themeColor} frame={frame} />;
   }
   if (type === 'process_diagram' || type === 'step_list') {
-    return <Steps scene={scene} themeColor={themeColor} frame={frame} />;
+    return flip ? <Timeline scene={scene} themeColor={themeColor} frame={frame} /> : <Steps scene={scene} themeColor={themeColor} frame={frame} />;
   }
   if (type === 'split_compare') {
     return <Compare scene={scene} themeColor={themeColor} frame={frame} />;
@@ -301,6 +435,9 @@ const Graphic: React.FC<{ scene: SceneItem; themeColor: string; frame: number }>
       </div>
     );
   }
+  const fallback = seed % 3;
+  if (fallback === 0) return <IsoBars scene={scene} themeColor={themeColor} frame={frame} />;
+  if (fallback === 1) return <Timeline scene={scene} themeColor={themeColor} frame={frame} />;
   return <Orbit scene={scene} themeColor={themeColor} frame={frame} />;
 };
 
@@ -310,7 +447,8 @@ export const ViralScene: React.FC<{
   index: number;
   count: number;
   character?: boolean;
-}> = ({ scene, themeColor, index, count, character = false }) => {
+  seed?: string;
+}> = ({ scene, themeColor, index, count, character = false, seed = '' }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const portrait = height > width;
@@ -322,15 +460,13 @@ export const ViralScene: React.FC<{
       : length > 70 ? 66 : length > 48 ? 76 : length > 30 ? 88 : 100
     : 62;
   const subline = String(scene.subline || '').trim();
+  const artSeed = hashString(`${seed}|${scene.type}|${headline}`);
   const progress = Math.min(1, (index + 1) / Math.max(1, count));
 
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: portrait ? '0 6%' : '0 10%' }}>
       {/* Static depth field: no transforms, so the type can never shake. */}
-      <AbsoluteFill style={{
-        background: `radial-gradient(ellipse at 50% 38%, ${themeColor}1f 0%, transparent 58%)`,
-        opacity: 0.9,
-      }} />
+      <Backdrop themeColor={themeColor} seed={artSeed} />
       <div style={{
         width: '100%',
         maxWidth: 900,
@@ -357,7 +493,7 @@ export const ViralScene: React.FC<{
           }}>{subline}</div>
         )}
 
-        {!character && <Graphic scene={scene} themeColor={themeColor} frame={frame} />}
+        {!character && <Graphic scene={scene} themeColor={themeColor} frame={frame} seed={artSeed} />}
       </div>
 
       {/* One thin progress rail, no corner clutter. */}

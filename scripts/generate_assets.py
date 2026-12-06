@@ -113,6 +113,17 @@ else:
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 VOICE_PROVIDER = "unknown"
+
+# Delivery direction per narrator: pace and pitch are what make a read feel
+# like a person rather than the same flat TTS preset on every upload.
+VOICE_PROSODY = {
+    "en-US-AndrewMultilingualNeural": ("+2%", "-2Hz"),
+    "en-US-AvaMultilingualNeural": ("+6%", "+1Hz"),
+    "en-US-EmmaMultilingualNeural": ("+4%", "+0Hz"),
+    "en-US-BrianMultilingualNeural": ("+1%", "-3Hz"),
+    "en-GB-SoniaNeural": ("+5%", "+2Hz"),
+    "en-GB-RyanNeural": ("+2%", "-1Hz"),
+}
 RAW_PROMPT = os.environ.get("PROMPT", "Create a cinematic short film on how AI is transforming global finance").strip()
 JOB_ID = os.environ.get("CINEMA_JOB_ID", "").strip() or str(time.time_ns())
 SCENE_MEDIA_FILES: dict[int, list[str]] = {}
@@ -2498,8 +2509,8 @@ async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
             communicate = edge_tts.Communicate(
                 cleaned_text,
                 candidate_voice,
-                rate="+0%",
-                pitch="-2Hz",
+                rate=VOICE_PROSODY.get(candidate_voice, ("+3%", "-1Hz"))[0],
+                pitch=VOICE_PROSODY.get(candidate_voice, ("+3%", "-1Hz"))[1],
                 boundary="WordBoundary",
             )
             with open(temporary_path, "wb") as audio_file:

@@ -16,6 +16,17 @@ const OUTLINE = '#0A1018';
 const SKIN = '#F3C6A0';
 const HAIR = '#1B2230';
 
+// A small casting sheet. The studio used to draw the same man in every reel;
+// varying skin and hair per video makes the cast read as different people
+// while the accent colour still carries the brand.
+const CASTS = [
+  { skin: '#F3C6A0', hair: '#1B2230' },
+  { skin: '#C98E63', hair: '#12100F' },
+  { skin: '#8A5A3B', hair: '#0B0B0D' },
+  { skin: '#F8D9BE', hair: '#6B4226' },
+  { skin: '#E0AC7E', hair: '#2A1B12' },
+];
+
 type Palette = {
   ink: string;
   limb: string;
@@ -27,7 +38,8 @@ type Palette = {
   accent: string;
 };
 
-const paletteFor = (style: CharacterStyle, accentColor: string): Palette => {
+const paletteFor = (style: CharacterStyle, accentColor: string, cast = 0): Palette => {
+  const actor = CASTS[Math.abs(cast) % CASTS.length];
   if (style === 'silhouette') {
     return {
       ink: accentColor,
@@ -58,8 +70,8 @@ const paletteFor = (style: CharacterStyle, accentColor: string): Palette => {
     limbEdge: OUTLINE,
     torso: accentColor,
     torsoEdge: OUTLINE,
-    skin: SKIN,
-    hair: HAIR,
+    skin: actor.skin,
+    hair: actor.hair,
     accent: accentColor,
   };
 };
@@ -241,6 +253,7 @@ export const Character: React.FC<{
   expression?: CharacterExpression;
   variant?: CharacterStyle;
   accentColor: string;
+  cast?: number;
   height: number;
   facing?: 1 | -1;
   cycleOffset?: number;
@@ -253,6 +266,7 @@ export const Character: React.FC<{
   expression,
   variant = 'toon',
   accentColor,
+  cast = 0,
   height,
   facing = 1,
   cycleOffset = 0,
@@ -279,7 +293,7 @@ export const Character: React.FC<{
     previousAction && actionBlend < 1
       ? blendSkeleton(skeletonFor(previousAction), currentSkeleton, actionBlend)
       : currentSkeleton;
-  const palette = paletteFor(variant, accentColor);
+  const palette = paletteFor(variant, accentColor, cast);
   // Facial features cannot be interpolated, so the expression switches at the
   // midpoint of the pose blend instead of popping on the same frame as the body.
   const resolved = resolveExpression(

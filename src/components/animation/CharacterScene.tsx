@@ -7,6 +7,7 @@ import { Character } from './Character';
 import type { CharacterAction, CharacterStyle } from './rig';
 
 const ACTIONS: CharacterAction[] = ['present', 'point', 'think', 'celebrate'];
+const CASTS_LENGTH = 5;
 
 const asAction = (value: string | undefined): CharacterAction | undefined => {
   if (!value) return undefined;
@@ -27,15 +28,15 @@ export const CharacterScene: React.FC<{
   sceneIndex?: number;
   accentColor: string;
   isLandscape?: boolean;
-}> = ({ scene, sceneIndex = 0, accentColor, isLandscape = false }) => {
+  castSeed?: number;
+}> = ({ scene, sceneIndex = 0, accentColor, isLandscape = false, castSeed = 0 }) => {
   const frame = useCurrentFrame();
   const { fps, height } = useVideoConfig();
   const t = frame / fps;
   const duration = Math.max(1, (scene.endSec ?? 0) - (scene.startSec ?? 0));
-  const variant: CharacterStyle =
-    scene.characterStyle === 'stickman' || scene.characterStyle === 'silhouette'
-      ? scene.characterStyle
-      : 'toon';
+  // Stick figures read as a placeholder on a phone. Keep the authored
+  // silhouette treatment, otherwise always draw the full cast.
+  const variant: CharacterStyle = scene.characterStyle === 'silhouette' ? 'silhouette' : 'toon';
   const motif = scene.motif ? resolveMotif(scene.motif) : resolveMotif(
     `${scene.visualQuery ?? ''} ${scene.headline ?? ''} ${scene.kicker ?? ''}`,
   );
@@ -123,13 +124,14 @@ export const CharacterScene: React.FC<{
         >
           <Character
             accentColor={accentColor}
+            cast={(castSeed + 1) % CASTS_LENGTH}
             action={t < 0.85 ? 'walk' : t > 1.5 && t < 2.4 ? 'think' : 'idle'}
             cycleOffset={0.4}
             expression={t > 2.4 ? 'happy' : 'neutral'}
             facing={secondFacing}
             height={secondHeight}
             speed={0.92}
-            variant={variant === 'stickman' ? 'stickman' : 'toon'}
+            variant={variant}
           />
         </div>
       )}
@@ -144,6 +146,7 @@ export const CharacterScene: React.FC<{
       >
         <Character
           accentColor={accentColor}
+          cast={castSeed}
           action={beats[beatIndex]}
           previousAction={previousAction}
           actionBlend={actionBlend}
