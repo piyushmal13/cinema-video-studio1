@@ -34,6 +34,9 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         and str(scene.get("mediaMode", "")) == "graphic"
     )
     live_action_scenes = len(scenes) - animated_scenes - graphic_scenes
+    # Animated and authored-graphic scenes are finished output, not missing
+    # footage. A fully illustrated reel therefore has complete coverage.
+    authored_scenes = animated_scenes + graphic_scenes
     for scene in scenes:
         if not isinstance(scene, dict) or scene.get("mediaKind") not in {"image", "video"}:
             continue
@@ -50,18 +53,25 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
             files.extend(scene_files)
     # Animated and 3D scenes are authored output, not missing footage, so
     # coverage is measured against the scenes that are meant to use media.
-    media_coverage = media_backed_scenes / live_action_scenes if live_action_scenes else 0.0
-    if scenes and media_coverage < 0.60:
-        warnings.append("Fewer than 60% of scenes have downloaded/generated media; some procedural fallbacks may appear.")
-    if scenes and media_coverage < 0.50:
+    media_coverage = (
+        media_backed_scenes / live_action_scenes if live_action_scenes else 1.0
+    )
+    if live_action_scenes and media_coverage < 0.60:
+        warnings.append("Fewer than 60% of live-action scenes have downloaded/generated media; some procedural fallbacks may appear.")
+    if live_action_scenes and media_coverage < 0.50:
         critical_warnings.append(
-            f"Media coverage is below 50% ({media_backed_scenes}/{len(scenes)} scenes); "
+            f"Media coverage is below 50% ({media_backed_scenes}/{live_action_scenes} live-action scenes); "
             "the edit would be dominated by procedural cards."
         )
+    opening_scene = scenes[0] if scenes else {}
     opening_media_backed = bool(
-        scenes and scenes[0].get("mediaKind") in {"image", "video"}
+        opening_scene.get("mediaKind") in {"image", "video"}
     )
-    if scenes and not opening_media_backed:
+    opening_authored = bool(
+        opening_scene.get("type") in animated_types
+        or str(opening_scene.get("mediaMode", "")) == "graphic"
+    )
+    if scenes and not opening_media_backed and not opening_authored:
         critical_warnings.append(
             "Opening scene has no real media; the hook must not be a static type card."
         )
@@ -101,6 +111,8 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         "media_backed_scenes": media_backed_scenes,
         "animated_scenes": animated_scenes,
         "graphic_scenes": graphic_scenes,
+        "authored_scenes": authored_scenes,
+        "opening_authored": opening_authored,
         "media_coverage": round(media_coverage, 3),
         "opening_media_backed": opening_media_backed,
         "visual_treatments": unique_treatments,

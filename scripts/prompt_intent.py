@@ -185,6 +185,108 @@ def parse_prompt_intent(prompt: str, format_hint: str = "vertical") -> PromptInt
     )
 
 
+ANIMATED_SCENE_TYPES = {"character_explain", "cartoon_story", "three_d_product"}
+
+STORYBOARD_SCENE_TYPES = {
+    "cinema_hero",
+    "three_d_globe",
+    "three_d_bars",
+    "candlestick_chart",
+    "split_compare",
+    "step_list",
+    "cinema_outro",
+    "kinetic_type",
+    "process_diagram",
+    "editorial_montage",
+    "data_viz",
+    *ANIMATED_SCENE_TYPES,
+}
+
+
+def _nearest_scene_type(raw_type: str) -> str:
+    """Map a model's free-form scene label onto a type the renderer owns."""
+    label = re.sub(r"[^a-z0-9]+", "_", raw_type.strip().casefold()).strip("_")
+    if label in STORYBOARD_SCENE_TYPES:
+        return label
+    if any(word in label for word in ("character", "cartoon", "actor", "animation")):
+        return "character_explain"
+    if any(word in label for word in ("3d", "product", "object")):
+        return "three_d_product"
+    if any(word in label for word in ("chart", "data", "graph", "stat")):
+        return "data_viz"
+    if any(word in label for word in ("compare", "versus", "comparison", "split")):
+        return "split_compare"
+    if any(word in label for word in ("step", "list", "timeline", "sequence")):
+        return "step_list"
+    if any(word in label for word in ("process", "diagram", "flow", "how")):
+        return "process_diagram"
+    if any(word in label for word in ("type", "kinetic", "quote", "text")):
+        return "kinetic_type"
+    if any(word in label for word in ("outro", "end", "closing", "cta")):
+        return "cinema_outro"
+    if any(word in label for word in ("globe", "map", "world")):
+        return "three_d_globe"
+    if any(word in label for word in ("bar", "column")):
+        return "three_d_bars"
+    return "editorial_montage"
+
+
+def _first_text(scene: dict, keys: tuple[str, ...]) -> str:
+    for key in keys:
+        value = scene.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _fit_visual_query(query: str, fallback: str) -> str:
+    """Keep a visual query filmable: four to seven concrete words."""
+    filler = ["detail", "in", "natural", "light"]
+    words = re.findall(r"[A-Za-z0-9'\-]+", query or "")
+    if not words:
+        words = re.findall(r"[A-Za-z0-9'\-]+", fallback or "")[:4]
+    if len(words) < 4:
+        words = (words + filler)[:4]
+    return " ".join(words[:7])
+
+
+def repair_storyboard_scene(scene: dict, index: int, narration: str) -> dict:
+    """Repair small model deviations instead of discarding a whole script.
+
+    Providers occasionally rename a scene type, drop a field, or write a long
+    visual query. Losing the entire storyboard over one such detail forced the
+    studio back to its generic fallback, which is how reels ended up with
+    context-free stock. Repair the field, keep the writing.
+    """
+    scene = dict(scene)
+    scene["type"] = _nearest_scene_type(str(scene.get("type", "")))
+
+    headline = _first_text(scene, ("headline", "title", "heading", "text"))
+    if not headline:
+        sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", narration) if part.strip()]
+        headline = sentences[min(index, len(sentences) - 1)] if sentences else "The story"
+    scene["headline"] = headline[:90]
+    scene["kicker"] = _first_text(scene, ("kicker", "label", "eyebrow"))[:40] or scene["type"].replace("_", " ").upper()
+
+    query = _first_text(scene, ("visualQuery", "visual_query", "query", "visual"))
+    scene["visualQuery"] = _fit_visual_query(query, headline)
+
+    motion = str(scene.get("cameraMotion", "")).strip().casefold()
+    valid_motions = {
+        "zoom_in", "zoom_out", "pan_left", "pan_right", "dolly_push",
+        "tilt_up", "tilt_down", "drift_diagonal", "handheld", "static",
+    }
+    if motion not in valid_motions:
+        scene["cameraMotion"] = (
+            "drift_diagonal"
+            if str(scene.get("mediaMode", "")).strip().casefold() == "graphic"
+            else "zoom_in"
+        )
+    cue = str(scene.get("sfxCue", "")).strip().casefold()
+    scene["sfxCue"] = cue if cue in {"boom", "whoosh", "riser", "pulse"} else "whoosh"
+    return scene
+
+
 def validate_storyboard(
     storyboard: dict,
     min_narration_words: int,
@@ -204,21 +306,12 @@ def validate_storyboard(
         )
     if not isinstance(scenes, list) or not scenes:
         raise ValueError("The AI response must contain at least one scene.")
-    scenes = [dict(scene) if isinstance(scene, dict) else scene for scene in scenes[:14]]
+    scenes = [
+        repair_storyboard_scene(scene, index, narration) if isinstance(scene, dict) else scene
+        for index, scene in enumerate(scenes[:14])
+    ]
 
-    valid_types = {
-        "cinema_hero",
-        "three_d_globe",
-        "three_d_bars",
-        "candlestick_chart",
-        "split_compare",
-        "step_list",
-        "cinema_outro",
-        "kinetic_type",
-        "process_diagram",
-        "editorial_montage",
-        "data_viz",
-    }
+    valid_types = STORYBOARD_SCENE_TYPES
     valid_motions = {
         "zoom_in", "zoom_out", "pan_left", "pan_right", "dolly_push",
         "tilt_up", "tilt_down", "drift_diagonal", "handheld", "static",
