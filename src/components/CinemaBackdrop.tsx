@@ -24,6 +24,9 @@ const sceneAccentColors: Record<SceneType, string> = {
   process_diagram: '#22C55E',
   editorial_montage: '#94A3B8',
   data_viz: '#60A5FA',
+  character_explain: '#F3B45B',
+  cartoon_story: '#C084FC',
+  three_d_product: '#F472B6',
 };
 
 const LIGHT_TREATMENTS = new Set<VisualTreatment>([

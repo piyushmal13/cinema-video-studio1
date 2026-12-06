@@ -22,6 +22,9 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         warnings.append(f"Repeated visual queries were found: {len(duplicate_queries)}")
     files: list[str] = []
     media_backed_scenes = 0
+    animated_types = {"character_explain", "cartoon_story", "three_d_product"}
+    animated_scenes = sum(1 for scene in scenes if scene.get("type") in animated_types)
+    live_action_scenes = len(scenes) - animated_scenes
     for scene in scenes:
         if not isinstance(scene, dict) or scene.get("mediaKind") not in {"image", "video"}:
             continue
@@ -36,7 +39,9 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         if scene_files:
             media_backed_scenes += 1
             files.extend(scene_files)
-    media_coverage = media_backed_scenes / len(scenes) if scenes else 0.0
+    # Animated and 3D scenes are authored output, not missing footage, so
+    # coverage is measured against the scenes that are meant to use media.
+    media_coverage = media_backed_scenes / live_action_scenes if live_action_scenes else 0.0
     if scenes and media_coverage < 0.60:
         warnings.append("Fewer than 60% of scenes have downloaded/generated media; some procedural fallbacks may appear.")
     if scenes and media_coverage < 0.50:
@@ -85,6 +90,7 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         "passed": not errors,
         "scene_count": len(scenes),
         "media_backed_scenes": media_backed_scenes,
+        "animated_scenes": animated_scenes,
         "media_coverage": round(media_coverage, 3),
         "opening_media_backed": opening_media_backed,
         "visual_treatments": unique_treatments,

@@ -38,7 +38,7 @@ if __package__:
         resolve_creative_identity,
         stable_visual_seed,
     )
-    from .visual_director import assign_visual_language
+    from .visual_director import apply_motion_direction, assign_visual_language
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -84,7 +84,7 @@ else:
         resolve_creative_identity,
         stable_visual_seed,
     )
-    from visual_director import assign_visual_language
+    from visual_director import apply_motion_direction, assign_visual_language
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -271,7 +271,8 @@ arresting subject in scene 1 and make the next scene answer the question the hoo
   data_stage, market_chart, orbit_stage, cinema_end_frame, immersive_photo, photo_essay,
   cinematic_side_caption, glass_widgets, studio_console, minimal_kinetic, floating_panels, feature_stack, dashboard_grid, demo_cta. Use floating_panels/feature_stack/dashboard_grid for product or technology demos with concrete named modules, demo_cta for the closing offer, glass_widgets for a data shot with a clear number, studio_console for a tool-interface shot, and minimal_kinetic at most once for a quiet one-word beat. The director may refine the composition to enforce film-wide variety; never use a text-only treatment for the opening.
 
-Available scene types: cinema_hero, three_d_globe, three_d_bars, candlestick_chart, split_compare, step_list, cinema_outro, kinetic_type, process_diagram, editorial_montage, data_viz.
+Available scene types: cinema_hero, three_d_globe, three_d_bars, candlestick_chart, split_compare, step_list, cinema_outro, kinetic_type, process_diagram, editorial_montage, data_viz, character_explain, cartoon_story, three_d_product.
+ANIMATION: this studio renders real character animation and 3D, not only footage. For explainer, technology, story, commercial and general subjects, make one or two scenes animated instead of footage-driven: type character_explain for a single narrator acting on an illustrated set, or cartoon_story for two characters playing out the point. Set visualTreatment to character_stage or walk_cycle, mediaMode to graphic, plus characterAction (present, point, think, celebrate), characterStyle (toon or stickman), characterCount (1 or 2) and motif (growth, money, idea, process, warning, data or orbit). A commercial may use one three_d_product scene with visualTreatment product_stage to present a rendered hero object. Animated scenes need no stock media.
 Use a different purposeful visual subject and shot family for every scene. Consecutive scenes must not repeat the same visual query, composition or treatment. Every scene needs a concrete, filmable subject that can be sourced as real photography or footage; default mediaMode to video or image. Use graphic or a text-led kinetic beat only when the words are genuinely stronger than any available image, at most once in a short film, and never for the opening or closing scene. Vary between full-bleed footage, editorial photography and restrained data visuals; do not default to two-column comparison cards or repeated boxed layouts. Never place all explanatory text at the bottom; use a deliberate upper/middle safe area and leave a separate lower caption band.
 cameraMotion: zoom_in, zoom_out, pan_left, pan_right, dolly_push, tilt_up, tilt_down,
 drift_diagonal, handheld, static.
@@ -2705,6 +2706,7 @@ def main():
     if not offline_mode:
         scenes = _refine_visual_queries(scenes, full_prompt)
     scenes = apply_shot_variety(scenes, JOB_ID)
+    scenes = apply_motion_direction(scenes, topic_kind, JOB_ID)
     previous_treatments = rotation_memory.previous_treatments(JOB_ID, limit=1)
     scenes = assign_visual_language(
         scenes,

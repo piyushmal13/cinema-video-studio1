@@ -56,6 +56,12 @@ const treatmentFor = (scene: SceneItem): VisualTreatment => {
       return 'vertical_timeline';
     case 'process_diagram':
       return 'process_blueprint';
+    case 'character_explain':
+      return 'character_stage';
+    case 'cartoon_story':
+      return 'walk_cycle';
+    case 'three_d_product':
+      return 'product_stage';
     case 'data_viz':
     case 'candlestick_chart':
     case 'three_d_bars':
@@ -513,6 +519,60 @@ export const SceneDirector: React.FC<Props> = ({
     return <DemoCTA scene={scene} themeColor={themeColor} />;
   }
 
+  // 0a. Character stage: the animated cast owns the lower two thirds of the
+  // frame, so the copy is a compact upper-third card instead of a full-frame
+  // headline that would cover the actors.
+  if (treatment === 'character_stage' || treatment === 'walk_cycle') {
+    return (
+      <div style={{
+        ...shell,
+        top: isLandscape ? '9%' : '6.8%',
+        padding: isLandscape ? '0 6%' : '0 6.5%',
+      }}>
+        <div style={{ maxWidth: isLandscape ? width * 0.46 : maxWidth * 0.98 }}>
+          <AnimatedKicker color={themeColor} align="left">{kicker}</AnimatedKicker>
+          <AnimatedHeadline
+            text={title}
+            size={Math.max(34, Math.round(fittedTitleSize * 0.9))}
+            align="left"
+            accentColor={themeColor}
+            fontFamily={textFont}
+            layout={sceneIndex % 2 ? 'marker' : 'outline'}
+          />
+          <AnimatedRule color={themeColor} width={70} align="left" />
+          <Subline size={smallSize} align="left" maxWidth={maxWidth * 0.92}>{subline}</Subline>
+        </div>
+        <ProgressLine color={themeColor} width={100} />
+      </div>
+    );
+  }
+
+  // 0b. Product stage: the rendered hero sits centre frame, so the copy is a
+  // lower third that clears both the object and the subtitle band.
+  if (treatment === 'product_stage') {
+    return (
+      <div style={{
+        ...shell,
+        bottom: isLandscape ? '13%' : '18%',
+        padding: isLandscape ? '0 8%' : '0 7%',
+      }}>
+        <div style={{ maxWidth: isLandscape ? width * 0.6 : maxWidth * 0.94 }}>
+          <AnimatedKicker color={themeColor} align="left">{kicker}</AnimatedKicker>
+          <AnimatedHeadline
+            text={title}
+            size={Math.max(32, Math.round(fittedTitleSize * 0.84))}
+            align="left"
+            accentColor={themeColor}
+            fontFamily={textFont}
+            layout="marker"
+          />
+          <Subline size={smallSize} align="left" maxWidth={maxWidth * 0.9}>{subline}</Subline>
+        </div>
+        <ProgressLine color={themeColor} width={100} />
+      </div>
+    );
+  }
+
   // 1. Kinetic typography: a designed type-only beat, not another headline card.
   if (treatment === 'kinetic_typography') {
     const layout = sceneIndex % 3 === 0 ? 'outline' : sceneIndex % 3 === 1 ? 'marker' : 'stacked';
@@ -647,7 +707,7 @@ export const SceneDirector: React.FC<Props> = ({
             align={align}
             accentColor={themeColor}
             fontFamily={textFont}
-            layout={sceneIndex % 2 ? 'marker' : 'stacked'}
+            layout={sceneIndex % 2 ? 'marker' : 'outline'}
           />
           <Subline size={smallSize} align={align}>{subline}</Subline>
           {items.length > 0 && (

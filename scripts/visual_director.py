@@ -28,7 +28,16 @@ VISUAL_TREATMENTS = frozenset({
     "feature_stack",
     "dashboard_grid",
     "demo_cta",
+    "character_stage",
+    "walk_cycle",
+    "product_stage",
 })
+
+# Scenes the renderer draws from scratch as real animation. They are authored
+# output, not stock footage with a caption, so they must never trigger a media
+# download and must not count against live-action media coverage.
+ANIMATED_SCENE_TYPES = frozenset({"character_explain", "cartoon_story", "three_d_product"})
+CHARACTER_SCENE_TYPES = frozenset({"character_explain", "cartoon_story"})
 
 CAMERA_MOTIONS = (
     "zoom_in", "zoom_out", "pan_left", "pan_right", "dolly_push",
@@ -71,6 +80,9 @@ _TYPE_TREATMENTS = {
     ),
     "kinetic_type": ("kinetic_typography", "minimal_kinetic", "editorial_cover"),
     "cinema_outro": ("demo_cta", "cinema_end_frame", "hero_full_bleed"),
+    "character_explain": ("character_stage", "walk_cycle", "kinetic_typography"),
+    "cartoon_story": ("walk_cycle", "character_stage", "cinematic_side_caption"),
+    "three_d_product": ("product_stage", "orbit_stage", "hero_full_bleed"),
 }
 
 _GENERIC_TREATMENTS = (
@@ -116,6 +128,97 @@ def _caption_style(treatment: str, topic_kind: str) -> str:
     if treatment in {"documentary_lower_third", "photo_essay", "immersive_photo"}:
         return "documentary"
     return "karaoke"
+
+
+def _motif_for(text: str) -> str:
+    value = text.casefold()
+    rules = (
+        ("growth", r"\b(?:gain|grow|growth|rise|profit|surge|increase|scale|record|up)\b"),
+        ("money", r"\b(?:money|price|cost|coin|dollar|rupee|salary|revenue|invest|capital)\b"),
+        ("idea", r"\b(?:idea|think|insight|learn|brain|light|discover|why|question|imagine)\b"),
+        ("process", r"\b(?:process|system|step|workflow|machine|automate|pipeline|how)\b"),
+        ("warning", r"\b(?:risk|danger|warn|mistake|loss|crash|avoid|problem|fail)\b"),
+        ("data", r"\b(?:data|metric|chart|number|stat|measure|report)\b"),
+    )
+    for motif, pattern in rules:
+        if re.search(pattern, value):
+            return motif
+    return "orbit"
+
+
+def apply_motion_direction(
+    scenes: list[dict[str, Any]],
+    topic_kind: str,
+    job_id: str,
+    animated_budget: int = 2,
+) -> list[dict[str, Any]]:
+    """Guarantee the finished film contains authored animation.
+
+    A language model reliably asks for footage and a headline card; it cannot
+    know this studio also owns a character rig and a 3D product stage. This
+    director pass converts a share of the middle scenes into genuinely animated
+    shots, so every relevant production contains real motion design instead of
+    a stack of stock clips with type over them. It is deterministic, so a re-run
+    of the same job reproduces the same edit.
+    """
+    if not scenes:
+        return scenes
+    if topic_kind not in {"explainer", "technology", "commercial", "story", "general"}:
+        return scenes
+    if any(str(scene.get("type")) in ANIMATED_SCENE_TYPES for scene in scenes):
+        for scene in scenes:
+            if str(scene.get("type")) in CHARACTER_SCENE_TYPES:
+                scene.setdefault("characterAction", "present")
+                scene.setdefault("characterStyle", "toon")
+                scene.setdefault("characterCount", 1)
+                scene.setdefault("motif", _motif_for(str(scene.get("headline", ""))))
+                scene["mediaMode"] = "graphic"
+        return scenes
+
+    convertible = {
+        "editorial_montage", "process_diagram", "split_compare",
+        "step_list", "cinema_hero", "data_viz",
+    }
+    candidates = [
+        index
+        for index, scene in enumerate(scenes)
+        if 0 < index < len(scenes) - 1 and str(scene.get("type")) in convertible
+    ]
+    if not candidates:
+        candidates = [index for index in range(1, max(1, len(scenes) - 1))]
+    if not candidates:
+        return scenes
+
+    budget = max(1, min(animated_budget, len(scenes) // 3 or 1))
+    chosen: list[int] = [candidates[len(candidates) // 2]]
+    while len(chosen) < budget:
+        remaining = [index for index in candidates if index not in chosen]
+        if not remaining:
+            break
+        # Spread the animated beats rather than stacking them together.
+        chosen.append(
+            max(remaining, key=lambda index: min(abs(index - picked) for picked in chosen))
+        )
+
+    for order, index in enumerate(sorted(chosen)):
+        scene = scenes[index]
+        seed = _hash_int(job_id, index, scene.get("headline", ""))
+        headline = str(scene.get("headline", ""))
+        kicker = str(scene.get("kicker", ""))
+        if topic_kind == "commercial" and order == 0 and len(scenes) >= 5:
+            scene["type"] = "three_d_product"
+            scene["visualTreatment"] = "product_stage"
+            scene["mediaMode"] = "graphic"
+            continue
+        is_story = order % 2 == 1 or topic_kind in {"story", "explainer"}
+        scene["type"] = "cartoon_story" if is_story else "character_explain"
+        scene["visualTreatment"] = "walk_cycle" if is_story else "character_stage"
+        scene["mediaMode"] = "graphic"
+        scene["characterAction"] = ("present", "point", "think", "celebrate")[seed % 4]
+        scene["characterStyle"] = "stickman" if seed % 3 == 0 else "toon"
+        scene["characterCount"] = 2 if is_story else 1
+        scene["motif"] = _motif_for(f"{headline} {kicker}")
+    return scenes
 
 
 def assign_visual_language(

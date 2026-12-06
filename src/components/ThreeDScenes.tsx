@@ -1,6 +1,7 @@
 import React from 'react';
 import { ThreeCanvas } from '@remotion/three';
-import { spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Edges } from '@react-three/drei';
 import type { SceneType } from '../types';
 
 const NetworkCore: React.FC<{ color: string; phase: number }> = ({ color, phase }) => {
@@ -147,12 +148,135 @@ export const ThreeDBarChartScene: React.FC<{
   );
 };
 
+const ProductHero: React.FC<{ color: string; phase: number }> = ({ color, phase }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const t = frame / fps + phase;
+  // A full turntable turns the product edge-on and shows its back for half the
+  // shot. A physical-shoot swing keeps the face toward camera the whole time.
+  const swing = Math.sin(t * 0.52) * 0.55;
+  const floatY = Math.sin(t * 1.15) * 0.07;
+
+  return (
+    <group position={[0, 0.1 + floatY, 0]} rotation={[0.06, swing, 0]}>
+      <mesh>
+        <boxGeometry args={[1.82, 2.78, 0.14]} />
+        <meshPhysicalMaterial
+          color="#1A2436"
+          metalness={0.92}
+          roughness={0.16}
+          clearcoat={1}
+          clearcoatRoughness={0.08}
+        />
+        {/* A lit edge separates the chassis from a dark plate. */}
+        <Edges color={color} threshold={15} />
+      </mesh>
+      <mesh position={[0, 0, 0.078]}>
+        <boxGeometry args={[1.66, 2.62, 0.02]} />
+        <meshBasicMaterial color="#0A1222" />
+      </mesh>
+      <mesh position={[0, 0.34, 0.14]} scale={0.3}>
+        <torusKnotGeometry args={[0.72, 0.2, 160, 28]} />
+        <meshStandardMaterial
+          color={color}
+          metalness={1}
+          roughness={0.16}
+          emissive={color}
+          emissiveIntensity={0.7}
+        />
+      </mesh>
+      <mesh position={[0, -0.92, 0.145]}>
+        <boxGeometry args={[0.9, 0.02, 0.01]} />
+        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.4} />
+      </mesh>
+      {[0, 1].map((index) => (
+        <mesh
+          key={index}
+          rotation={[Math.PI / 2 + (index ? 0.5 : 0.12), index ? 0.6 : 0, t * (index ? -0.4 : 0.32)]}
+        >
+          <torusGeometry args={[2.15 + index * 0.22, 0.012, 8, 128]} />
+          <meshBasicMaterial
+            color={index ? '#FFFFFF' : color}
+            transparent
+            opacity={index ? 0.35 : 0.75}
+          />
+        </mesh>
+      ))}
+      {[0, 1, 2].map((index) => {
+        const angle = t * 0.85 + (index * Math.PI * 2) / 3;
+        return (
+          <mesh
+            key={`dot-${index}`}
+            position={[Math.cos(angle) * 2.2, Math.sin(angle * 1.3) * 0.85, Math.sin(angle) * 0.9]}
+          >
+            <sphereGeometry args={[0.045, 16, 16]} />
+            <meshBasicMaterial color={index === 0 ? color : '#DCE9FF'} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+};
+
+/** A rendered product hero on its own studio stage, framed for a reel. */
+const ProductStage: React.FC<{ color: string; sceneIndex: number }> = ({ color, sceneIndex }) => {
+  const { width, height } = useVideoConfig();
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const t = frame / fps;
+  const canvasWidth = Math.round(Math.min(width * 0.94, 1040));
+  const canvasHeight = Math.round(Math.min(height * 0.46, canvasWidth * 0.9));
+
+  return (
+    <AbsoluteFill style={{
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingBottom: '11%',
+      pointerEvents: 'none',
+      background:
+        'radial-gradient(ellipse 68% 54% at 50% 40%, #1A2740 0%, #0A1220 46%, #03060C 100%)',
+    }}>
+      <div
+        style={{
+          position: 'relative',
+          width: canvasWidth,
+          height: canvasHeight,
+          overflow: 'hidden',
+        }}
+      >
+        <ThreeCanvas
+          width={canvasWidth}
+          height={canvasHeight}
+          camera={{ fov: 34, position: [0, 0.2, 7.1] }}
+        >
+          <ambientLight intensity={0.5} />
+          <directionalLight position={[4, 6, 5]} intensity={3.6} color="#FFFFFF" />
+          <pointLight position={[-4.5, 2.4, 4]} intensity={6} color={color} />
+          <pointLight position={[3.4, -2.6, 3]} intensity={2.4} color="#7DD3FC" />
+          <spotLight position={[0, 7, 3]} angle={0.8} penumbra={1} intensity={12} color="#FFF3D6" />
+          <pointLight position={[0, 1.2, -4]} intensity={5} color={color} />
+
+          <group scale={1.04}>
+            <ProductHero color={color} phase={sceneIndex * 0.7} />
+          </group>
+
+          {/* No floor disc: its edge cut a hard band across the studio. */}
+        </ThreeCanvas>
+      </div>
+    </AbsoluteFill>
+  );
+};
+
 export const ThreeDScenes: React.FC<{
   sceneType: SceneType;
   themeColor: string;
   barValues?: { label: string; value: number }[];
   sceneIndex: number;
 }> = ({ sceneType, themeColor, barValues, sceneIndex }) => {
+  if (sceneType === 'three_d_product') {
+    return <ProductStage color={themeColor} sceneIndex={sceneIndex} />;
+  }
+
   if (sceneType === 'three_d_globe') {
     return <ThreeDOrbitalScene color={themeColor} sceneIndex={sceneIndex} />;
   }

@@ -9,7 +9,24 @@ export type SceneType =
   | 'kinetic_type'
   | 'process_diagram'
   | 'editorial_montage'
-  | 'data_viz';
+  | 'data_viz'
+  | 'character_explain'
+  | 'cartoon_story'
+  | 'three_d_product';
+
+export type CharacterAction =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'point'
+  | 'present'
+  | 'wave'
+  | 'think'
+  | 'celebrate'
+  | 'shrug'
+  | 'jump';
+
+export type CharacterStyle = 'stickman' | 'toon' | 'silhouette';
 
 export type CameraMotion =
   | 'zoom_in' | 'zoom_out' | 'pan_left' | 'pan_right' | 'dolly_push'
@@ -22,7 +39,8 @@ export type VisualTreatment =
   | 'market_chart' | 'orbit_stage' | 'cinema_end_frame'
   | 'immersive_photo' | 'photo_essay' | 'cinematic_side_caption'
   | 'glass_widgets' | 'studio_console' | 'minimal_kinetic'
-  | 'floating_panels' | 'feature_stack' | 'dashboard_grid' | 'demo_cta';
+  | 'floating_panels' | 'feature_stack' | 'dashboard_grid' | 'demo_cta'
+  | 'character_stage' | 'walk_cycle' | 'product_stage';
 
 export interface SceneItem {
   type: SceneType;
@@ -52,6 +70,12 @@ export interface SceneItem {
   accentColor?: string;
   sourceNote?: string;
   editNote?: string;
+  /** Animated character direction for character_explain / cartoon_story. */
+  characterAction?: CharacterAction;
+  characterStyle?: CharacterStyle;
+  characterCount?: number;
+  /** Illustrated prop family for the animated set. */
+  motif?: string;
 }
 
 export interface WordTiming {

@@ -1,84 +1,146 @@
 {
   "title": "Cinema AI Studio Preview",
   "brandTag": "",
-  "themeColor": "#A8B2C0",
+  "themeColor": "#F3B45B",
   "mode": "cinema",
-  "totalDurationSec": 12.0,
+  "totalDurationSec": 15.0,
   "scenes": [
     {
       "type": "cinema_hero",
       "startSec": 0.0,
-      "endSec": 3.5,
-      "kicker": "QUANTUM INTELLIGENCE",
-      "headline": "The Invisible Engine Moving Global Markets",
-      "subline": "Inside the algorithms executing billions in milliseconds",
+      "endSec": 2.0,
+      "kicker": "THE SPARK",
+      "headline": "Every business starts as a sketch",
+      "subline": "One idea, one person, one first step",
       "cameraMotion": "dolly_push",
-      "sfxCue": "boom"
+      "sfxCue": "boom",
+      "visualTreatment": "hero_full_bleed",
+      "mediaKind": "none",
+      "mediaFile": "",
+      "mediaFiles": []
     },
     {
-      "type": "three_d_globe",
-      "startSec": 3.5,
-      "endSec": 6.5,
-      "kicker": "LIQUIDITY TOPOLOGY",
-      "headline": "Every Stop Order Leaves A Digital Footprint",
+      "type": "character_explain",
+      "startSec": 2.0,
+      "endSec": 5.4,
+      "kicker": "THE IDEA",
+      "headline": "The idea is never the hard part",
+      "subline": "Shipping it is",
       "cameraMotion": "zoom_in",
-      "sfxCue": "whoosh"
+      "sfxCue": "whoosh",
+      "visualTreatment": "character_stage",
+      "characterAction": "think",
+      "characterStyle": "toon",
+      "characterCount": 1,
+      "motif": "idea",
+      "statValue": "1 idea. 1000 decisions.",
+      "bullets": ["Build the first version this week"],
+      "mediaKind": "none",
+      "mediaFile": "",
+      "mediaFiles": []
     },
     {
-      "type": "candlestick_chart",
-      "startSec": 6.5,
-      "endSec": 9.2,
-      "kicker": "INSTITUTIONAL EXECUTION",
-      "headline": "Sweep First. Reprice Second.",
+      "type": "three_d_product",
+      "startSec": 5.4,
+      "endSec": 7.8,
+      "kicker": "THE BUILD",
+      "headline": "Then you ship something real",
+      "subline": "Version one only has to exist",
       "cameraMotion": "pan_right",
-      "sfxCue": "pulse"
+      "sfxCue": "pulse",
+      "visualTreatment": "product_stage",
+      "mediaKind": "none",
+      "mediaFile": "",
+      "mediaFiles": []
+    },
+    {
+      "type": "cartoon_story",
+      "startSec": 7.8,
+      "endSec": 10.6,
+      "kicker": "THE FIRST CUSTOMER",
+      "headline": "A real customer changes everything",
+      "subline": "Feedback beats another month of planning",
+      "cameraMotion": "dolly_push",
+      "sfxCue": "whoosh",
+      "visualTreatment": "walk_cycle",
+      "characterAction": "present",
+      "characterStyle": "stickman",
+      "characterCount": 2,
+      "motif": "growth",
+      "mediaKind": "none",
+      "mediaFile": "",
+      "mediaFiles": []
+    },
+    {
+      "type": "data_viz",
+      "startSec": 10.6,
+      "endSec": 12.6,
+      "kicker": "THE COMPOUND",
+      "headline": "Small wins compound",
+      "subline": "Illustrative growth curve",
+      "cameraMotion": "pan_left",
+      "sfxCue": "pulse",
+      "visualTreatment": "data_stage",
+      "statValue": "+38%",
+      "barValues": [
+        { "label": "Week 1", "value": 12 },
+        { "label": "Week 2", "value": 19 },
+        { "label": "Week 3", "value": 27 },
+        { "label": "Week 4", "value": 38 }
+      ],
+      "mediaKind": "none",
+      "mediaFile": "",
+      "mediaFiles": []
     },
     {
       "type": "cinema_outro",
-      "startSec": 9.2,
-      "endSec": 12.0,
-      "kicker": "STUDIO PREVIEW",
-      "headline": "Trade With Institutional Precision",
-      "subline": "Automated intelligence built for modern markets",
+      "startSec": 12.6,
+      "endSec": 15.0,
+      "kicker": "START SMALL",
+      "headline": "Build the thing only you can build",
+      "subline": "Today, not after the plan",
       "cameraMotion": "zoom_out",
-      "sfxCue": "boom"
+      "sfxCue": "boom",
+      "visualTreatment": "cinema_end_frame",
+      "mediaKind": "none",
+      "mediaFile": "",
+      "mediaFiles": []
     }
   ],
   "words": [
-    {
-      "word": "Behind",
-      "start": 0.1,
-      "end": 0.5
-    },
-    {
-      "word": "every",
-      "start": 0.5,
-      "end": 0.9
-    },
-    {
-      "word": "market",
-      "start": 0.9,
-      "end": 1.4
-    },
-    {
-      "word": "move",
-      "start": 1.4,
-      "end": 1.9
-    },
-    {
-      "word": "lies",
-      "start": 1.9,
-      "end": 2.3
-    },
-    {
-      "word": "an",
-      "start": 2.3,
-      "end": 2.6
-    },
-    {
-      "word": "algorithm",
-      "start": 2.6,
-      "end": 3.4
-    }
+    { "word": "Every", "start": 0.3, "end": 0.62 },
+    { "word": "business", "start": 0.62, "end": 1.02 },
+    { "word": "starts", "start": 1.02, "end": 1.35 },
+    { "word": "as", "start": 1.35, "end": 1.5 },
+    { "word": "a", "start": 1.5, "end": 1.62 },
+    { "word": "sketch.", "start": 1.62, "end": 2.0 },
+    { "word": "An", "start": 2.35, "end": 2.55 },
+    { "word": "idea", "start": 2.55, "end": 2.9 },
+    { "word": "is", "start": 2.9, "end": 3.05 },
+    { "word": "cheap.", "start": 3.05, "end": 3.5 },
+    { "word": "Execution", "start": 3.7, "end": 4.2 },
+    { "word": "is", "start": 4.2, "end": 4.35 },
+    { "word": "everything.", "start": 4.35, "end": 5.1 },
+    { "word": "Then", "start": 5.7, "end": 5.95 },
+    { "word": "you", "start": 5.95, "end": 6.15 },
+    { "word": "ship", "start": 6.15, "end": 6.45 },
+    { "word": "the", "start": 6.45, "end": 6.6 },
+    { "word": "first", "start": 6.6, "end": 6.95 },
+    { "word": "version.", "start": 6.95, "end": 7.5 },
+    { "word": "A", "start": 8.1, "end": 8.25 },
+    { "word": "real", "start": 8.25, "end": 8.6 },
+    { "word": "customer", "start": 8.6, "end": 9.1 },
+    { "word": "changes", "start": 9.1, "end": 9.55 },
+    { "word": "everything.", "start": 9.55, "end": 10.2 },
+    { "word": "Small", "start": 10.8, "end": 11.1 },
+    { "word": "wins", "start": 11.1, "end": 11.45 },
+    { "word": "compound.", "start": 11.45, "end": 12.1 },
+    { "word": "Build", "start": 12.9, "end": 13.2 },
+    { "word": "the", "start": 13.2, "end": 13.35 },
+    { "word": "thing", "start": 13.35, "end": 13.65 },
+    { "word": "only", "start": 13.65, "end": 13.95 },
+    { "word": "you", "start": 13.95, "end": 14.15 },
+    { "word": "can", "start": 14.15, "end": 14.4 },
+    { "word": "build.", "start": 14.4, "end": 14.85 }
   ]
 }

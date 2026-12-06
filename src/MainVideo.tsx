@@ -31,6 +31,7 @@ import rawVideoData from '../public/video_data.json';
 import { CinemaBackdrop } from './components/CinemaBackdrop';
 import { ThreeDScenes } from './components/ThreeDScenes';
 import { SceneDirector } from './components/SceneDirector';
+import { CharacterScene } from './components/animation/CharacterScene';
 import { ShotMotion } from './components/ShotMotion';
 import { SceneChoreography } from './components/SceneChoreography';
 import { EditorialAtmosphere } from './components/EditorialAtmosphere';
@@ -265,7 +266,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
           const textOnly = scene.visualTreatment === 'kinetic_typography'
             || scene.visualTreatment === 'minimal_kinetic'
             || scene.type === 'kinetic_type';
-          const cleanMedia = textOnly ? '' : (scene.mediaFile || '').replace(/^\/?public\//, '');
+          // Animated scenes are drawn from scratch; a stock plate behind the
+          // cast is what makes a cartoon look like a mistake.
+          const animated =
+            scene.type === 'character_explain' || scene.type === 'cartoon_story';
+          const cleanMedia = textOnly || animated ? '' : (scene.mediaFile || '').replace(/^\/?public\//, '');
           const cue =
             scene.sfxCue === 'boom'
               ? 'boom'
@@ -296,11 +301,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   >
                   <CinemaBackdrop
                     mediaFile={cleanMedia}
-                    mediaKind={textOnly ? 'none' : scene.mediaKind}
+                    mediaKind={textOnly || animated ? 'none' : scene.mediaKind}
                     cameraMotion={scene.cameraMotion}
                     sceneType={scene.type}
                     visualTreatment={scene.visualTreatment}
-                    mediaFiles={textOnly ? [] : scene.mediaFiles}
+                    mediaFiles={textOnly || animated ? [] : scene.mediaFiles}
                     sceneIndex={index}
                     motionDurationInFrames={durationFrames}
                     beatSync={videoData.beatSync}
@@ -314,6 +319,14 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     barValues={scene.barValues}
                     sceneIndex={index}
                   />
+                  {animated && (
+                    <CharacterScene
+                      accentColor={themeColor}
+                      isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                      scene={scene}
+                      sceneIndex={index}
+                    />
+                  )}
                   <ShotMotion
                     sceneIndex={index}
                     durationInFrames={durationFrames}
