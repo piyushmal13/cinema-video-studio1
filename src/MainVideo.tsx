@@ -31,6 +31,7 @@ import rawVideoData from '../public/video_data.json';
 import { CinemaBackdrop } from './components/CinemaBackdrop';
 import { ThreeDScenes } from './components/ThreeDScenes';
 import { SceneDirector } from './components/SceneDirector';
+import { ViralScene } from './components/ViralScene';
 import { CharacterScene } from './components/animation/CharacterScene';
 import { ShotMotion } from './components/ShotMotion';
 import { SceneChoreography } from './components/SceneChoreography';
@@ -129,8 +130,8 @@ const SubtitleOverlay: React.FC<{
   const maxWords = isLandscape ? 4 : 3;
   const { start, end } = phraseRange(words, activeIndex, maxWords);
   const visibleWords = words.slice(start, end);
-  const baseSize = height * (isLandscape ? 0.024 : 0.0205);
-  const fontSize = Math.max(26, Math.min(karaoke ? 48 : ticker ? 29 : 41, baseSize));
+  const baseSize = height * (isLandscape ? 0.028 : 0.026);
+  const fontSize = Math.max(32, Math.min(karaoke ? 56 : ticker ? 32 : 50, baseSize));
 
   return (
     <div style={{
@@ -234,7 +235,9 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const editingStyle = String(videoData.editingStyle || '');
   const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
   const scenes = videoData.scenes || [];
-  const defaultTransitionFrames = scenes.length > 1 ? (videoData.mode === 'shorts' ? 6 : 8) : 0;
+  // Hard cuts. Crossfades padded every boundary and made the reel feel soft
+  // and late; a clean cut is what a short-form edit actually uses.
+  const defaultTransitionFrames = 0;
   const boundaryFrames = scenes.slice(0, -1).map((scene) =>
     scene.transitionStyle === 'cut' ? 0 : defaultTransitionFrames
   );
@@ -332,14 +335,24 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     cameraMotion={scene.cameraMotion}
                     accent={textOnly}
                   >
-                    <SceneDirector
-                      scene={scene}
-                      themeColor={themeColor}
-                      sceneIndex={index}
-                      sceneCount={scenes.length}
-                      isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
-                      headingFont={serifHeading ? 'serif' : 'sans'}
-                    />
+                    {String((scene as SceneItem & { mediaMode?: string }).mediaMode || '') === 'graphic' || animated ? (
+                      <ViralScene
+                        scene={scene}
+                        themeColor={themeColor}
+                        index={index}
+                        count={scenes.length}
+                        character={animated}
+                      />
+                    ) : (
+                      <SceneDirector
+                        scene={scene}
+                        themeColor={themeColor}
+                        sceneIndex={index}
+                        sceneCount={scenes.length}
+                        isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                        headingFont={serifHeading ? 'serif' : 'sans'}
+                      />
+                    )}
                   </ShotMotion>
                   {index === scenes.length - 1 && scene.sourceNote && (
                     <div style={{
@@ -363,7 +376,6 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     </Sequence>
                   )}
                   </SceneChoreography>
-                  <TransitionFlash />
                 </AbsoluteFill>
               </TransitionSeries.Sequence>
               {index < scenes.length - 1 && boundaryFrames[index] > 0 && (

@@ -18,24 +18,11 @@ export const ShotMotion: React.FC<{
   cameraMotion?: CameraMotion;
   accent?: boolean;
 }> = ({ children, sceneIndex, durationInFrames, cameraMotion = 'zoom_in', accent = false }) => {
-  const frame = useCurrentFrame();
-  const duration = Math.max(1, durationInFrames);
-  const progress = Math.max(0, Math.min(1, frame / duration));
-  const travel = cameraMotion === 'pan_left' || cameraMotion === 'pan_right' ? 1.9 : 1;
-  const baseScale = accent ? 1.006 : 1.003;
-  const endScale = accent ? 1.036 : 1.022;
-  const scale = cameraMotion === 'zoom_out'
-    ? interpolate(progress, [0, 1], [endScale, baseScale])
-    : interpolate(progress, [0, 1], [baseScale, endScale]);
-  // Only a slow, monotonic push. Per-frame noise here moved the type layer by
-  // several pixels every frame and made the entire film read as camera shake.
-  const drift = interpolate(progress, [0, 1], [0, travel * 1.2]);
-
+  // The type layer is pinned. Any per-frame translate/scale here was felt as
+  // the whole video shaking, and even a slow drift made small copy crawl.
   return (
     <AbsoluteFill
       style={{
-        transform: `translateX(${drift}px) scale(${scale})`,
-        transformOrigin: '50% 42%',
         pointerEvents: 'none',
         zIndex: 25,
       }}
