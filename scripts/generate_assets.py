@@ -111,6 +111,7 @@ else:
     )
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+VOICE_PROVIDER = "unknown"
 RAW_PROMPT = os.environ.get("PROMPT", "Create a cinematic short film on how AI is transforming global finance").strip()
 JOB_ID = os.environ.get("CINEMA_JOB_ID", "").strip() or str(time.time_ns())
 SCENE_MEDIA_FILES: dict[int, list[str]] = {}
@@ -510,7 +511,10 @@ def build_fallback_storyboard(
             "visualQuery": visual_query,
             "cameraMotion": motion,
             "sfxCue": cue,
-            "mediaMode": "graphic" if scene_type in {"candlestick_chart", "kinetic_type"} else "video",
+            # Even the degraded fallback is an illustrated explainer. Fetching
+            # literal stock photos for generic words produced protest footage and
+            # gramophones under a finance script, so the fallback is graphic-only.
+            "mediaMode": "graphic",
         })
     return {
         "title": f"{topic.title()} | Studio Production",
@@ -670,35 +674,50 @@ def generate_storyboard(
             except Exception as error:
                 print(f"Free LLM storyboard failed validation; trying Pollinations: {error}")
 
-    # 4) Keyless Pollinations fallback. Every request carries a fresh creative variation key.
+    # 4) Keyless Pollinations fallback. The POST /openai endpoint bills a shared
+    # key that is frequently over budget, while the documented GET text endpoint
+    # still answers anonymously. Staying on GET means a free production still
+    # gets a real, topic-specific storyboard instead of the generic template.
     pollinations_error = None
     free_model = os.environ.get("POLLINATIONS_TEXT_MODEL", "openai")
     retry_prompt = f"{user_prompt}\n\nRespond with valid JSON only."
     for attempt in range(2):
         try:
-            response = requests.post(
-                "https://text.pollinations.ai/openai",
-                headers={"Content-Type": "application/json"},
-                json={
-                    "model": free_model,
-                    "messages": [
-                        {"role": "system", "content": sys_prompt},
-                        {"role": "user", "content": retry_prompt},
-                    ],
-                    "temperature": 0.88,
-                    "max_tokens": 8192,
-                    "response_format": {"type": "json_object"},
-                },
-                timeout=75,
+            prompt_text = f"{sys_prompt}\n\n{retry_prompt}"
+            params = {
+                "model": free_model,
+                "json": "true",
+                "seed": stable_visual_seed(JOB_ID, attempt, retry_prompt),
+            }
+            # Keep the URL inside the usual gateway limit; the long director
+            # instructions can travel as the documented `system` parameter.
+            if len(prompt_text) > 6000:
+                path_prompt = retry_prompt
+                params["system"] = sys_prompt
+            else:
+                path_prompt = prompt_text
+            url = "https://text.pollinations.ai/" + urllib.parse.quote(path_prompt, safe="")
+            response = requests.get(
+                url,
+                params=params,
+                headers={"User-Agent": "cinema-studio/1.0"},
+                timeout=90,
             )
+            if response.status_code == 429 and attempt == 0:
+                pollinations_error = f"HTTP 429: {response.text[:180]}"
+                print("Pollinations free tier is busy; waiting 50s for one retry.")
+                time.sleep(50)
+                continue
             if response.status_code != 200:
                 pollinations_error = f"HTTP {response.status_code}: {response.text[:180]}"
                 print(f"Pollinations status {response.status_code}; moving to fallback.")
                 break
-            raw = response.json()["choices"][0]["message"]["content"]
+            raw = response.text
+            if not raw.lstrip().startswith(("{", "[")):
+                raise ValueError("Pollinations returned prose instead of JSON.")
             result = validate_storyboard(clean_json_response(raw), minimum_words)
-            result["storyboardProvider"] = f"pollinations:{free_model}"
-            print(f"Creative director used keyless Pollinations ({free_model}).")
+            result["storyboardProvider"] = f"pollinations-get:{free_model}"
+            print(f"Creative director used keyless Pollinations GET ({free_model}).")
             return result
         except Exception as error:
             pollinations_error = str(error)
@@ -2437,6 +2456,7 @@ def synthesize_offline_voice_and_timings(text: str, out_mp3: str) -> tuple[list[
 
 
 async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
+    global VOICE_PROVIDER
     cleaned_text = sanitize_narration(text)
     if voice.startswith(("hi-IN-", "en-IN-")):
         fallback_voices = [
@@ -2463,6 +2483,7 @@ async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
             language="hi" if voice.startswith("hi-IN-") else "en",
         )
         if kokoro_result is not None:
+            VOICE_PROVIDER = "kokoro-onnx"
             return kokoro_result
     except Exception as error:
         print(f"Optional Kokoro TTS route failed; continuing with Edge TTS: {error}")
@@ -2501,6 +2522,7 @@ async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
                 raise RuntimeError("Edge TTS returned no word-boundary timings.")
             os.replace(temporary_path, out_mp3)
             print(f"Generated voiceover with Edge TTS ({candidate_voice}).")
+            VOICE_PROVIDER = f"edge-tts:{candidate_voice}"
             return words, max(max_end + 0.8, 6.0)
         except Exception as error:
             error_detail = str(error).strip() or type(error).__name__
@@ -2524,6 +2546,7 @@ async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
         duration = await asyncio.to_thread(_audio_duration_seconds, temporary_path)
         os.replace(temporary_path, out_mp3)
         print(f"Generated voiceover with gTTS ({language}).")
+        VOICE_PROVIDER = f"gtts:{language}"
         return _estimated_word_timings(cleaned_text, duration), duration
     except Exception as error:
         if os.path.exists(temporary_path):
@@ -2533,6 +2556,39 @@ async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
             f"All Edge TTS voices and the gTTS fallback failed. "
             f"Edge errors: {failures}. gTTS error: {error}"
         ) from error
+
+def enforce_explainer_visuals(
+    scenes: list[dict[str, Any]], topic_kind: str
+) -> list[dict[str, Any]]:
+    """Make an explainer coherent instead of matching stock to literal words.
+
+    Abstract topics have no honest stock footage. A search for "workflow" or
+    "system" returns a random gramophone or a protest photo, which is worse than
+    no footage at all. Explainers are therefore built from authored graphics:
+    a typographic hook, animated character beats, measured data and process
+    diagrams, and a designed end frame.
+    """
+    if topic_kind not in {"explainer", "technology"} or not scenes:
+        return scenes
+    animated = {"character_explain", "cartoon_story", "three_d_product"}
+    graphic_cycle = ["data_viz", "process_diagram", "split_compare", "step_list"]
+    middle_index = 0
+    for index, scene in enumerate(scenes):
+        if not isinstance(scene, dict) or scene.get("type") in animated:
+            continue
+        if index == 0:
+            scene["type"] = "cinema_hero"
+        elif index == len(scenes) - 1:
+            scene["type"] = "cinema_outro"
+        else:
+            scene["type"] = graphic_cycle[middle_index % len(graphic_cycle)]
+            middle_index += 1
+        scene["mediaMode"] = "graphic"
+        scene["mediaFile"] = ""
+        scene["mediaKind"] = "none"
+        scene["mediaFiles"] = []
+    return scenes
+
 
 def main():
     offline_mode = os.environ.get("CINEMA_OFFLINE") == "1"
@@ -2707,6 +2763,7 @@ def main():
         scenes = _refine_visual_queries(scenes, full_prompt)
     scenes = apply_shot_variety(scenes, JOB_ID)
     scenes = apply_motion_direction(scenes, topic_kind, JOB_ID)
+    scenes = enforce_explainer_visuals(scenes, topic_kind)
     previous_treatments = rotation_memory.previous_treatments(JOB_ID, limit=1)
     scenes = assign_visual_language(
         scenes,
@@ -2801,11 +2858,10 @@ def main():
             and media_mode not in {"still", "graphic"}
             and try_generate_ai_video_clip(query, idx, orientation, clip_path)
         )
-        if media_mode == "graphic" and 0 < idx < len(scenes) - 1:
+        if media_mode == "graphic":
             # The director explicitly asked for a designed graphic beat. Do not
-            # staple an unrelated CC0 photograph behind it just to raise the
-            # "media coverage" number. The opening and closing beats still need
-            # a real subject, so their graphic request is ignored.
+            # staple an unrelated CC0 photograph behind it to raise a coverage
+            # number; an explainer's hero and end card are designed on purpose.
             media_file, media_kind = "", "none"
         elif generated_video:
             media_file, media_kind = f"media/scene_{idx}.mp4", "video"
@@ -2891,6 +2947,7 @@ def main():
         "inputMode": intent.input_mode,
         "jobId": JOB_ID,
         "storyboardProvider": storyboard.get("storyboardProvider", "topic-aware-fallback"),
+        "voiceProvider": VOICE_PROVIDER,
         "degradedMode": bool(storyboard.get("degradedMode", False)),
         "researchContext": trending_context,
         "visualQuality": visual_report,

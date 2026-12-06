@@ -1,6 +1,7 @@
 import React from 'react';
 import { useCurrentFrame, useVideoConfig } from 'remotion';
 import {
+  blendSkeleton,
   buildSkeleton,
   resolveExpression,
   type CharacterAction,
@@ -233,6 +234,10 @@ const Face: React.FC<{
  */
 export const Character: React.FC<{
   action?: CharacterAction;
+  /** The action being left behind while a new pose is blended in. */
+  previousAction?: CharacterAction;
+  /** 0..1 progress from previousAction to action. 1 means fully settled. */
+  actionBlend?: number;
   expression?: CharacterExpression;
   variant?: CharacterStyle;
   accentColor: string;
@@ -243,6 +248,8 @@ export const Character: React.FC<{
   opacity?: number;
 }> = ({
   action = 'idle',
+  previousAction,
+  actionBlend = 1,
   expression,
   variant = 'toon',
   accentColor,
@@ -255,17 +262,30 @@ export const Character: React.FC<{
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const time = frame / fps;
-  const locomotion = action === 'walk' || action === 'run';
-  const cycleRate = (action === 'run' ? 2.1 : 1.45) * speed;
-  const phase = locomotion ? time * cycleRate + cycleOffset : 0;
-  const skeleton = buildSkeleton({
-    action,
-    phase,
-    time: time + cycleOffset * 1.7,
-    expression: resolveExpression(action, expression),
-  });
+  const phaseFor = (candidate: CharacterAction) => {
+    const locomotion = candidate === 'walk' || candidate === 'run';
+    const cycleRate = (candidate === 'run' ? 2.1 : 1.45) * speed;
+    return locomotion ? time * cycleRate + cycleOffset : 0;
+  };
+  const skeletonFor = (candidate: CharacterAction) =>
+    buildSkeleton({
+      action: candidate,
+      phase: phaseFor(candidate),
+      time: time + cycleOffset * 1.7,
+      expression: resolveExpression(candidate, expression),
+    });
+  const currentSkeleton = skeletonFor(action);
+  const skeleton =
+    previousAction && actionBlend < 1
+      ? blendSkeleton(skeletonFor(previousAction), currentSkeleton, actionBlend)
+      : currentSkeleton;
   const palette = paletteFor(variant, accentColor);
-  const resolved = resolveExpression(action, expression);
+  // Facial features cannot be interpolated, so the expression switches at the
+  // midpoint of the pose blend instead of popping on the same frame as the body.
+  const resolved = resolveExpression(
+    actionBlend >= 0.5 || !previousAction ? action : previousAction,
+    expression,
+  );
 
   // Deterministic blink so the face is alive without random values.
   const blinkWindow = (time + cycleOffset * 2.3) % 3.6;
@@ -273,7 +293,12 @@ export const Character: React.FC<{
 
   const limbWidth = variant === 'stickman' ? 5.4 : variant === 'silhouette' ? 8.4 : 7.2;
   const armWidth = limbWidth * 0.88;
-  const aspect = 104 / 114;
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const toon = variant === 'toon';
+  const skinPaint = toon ? `url(#skin-${uid})` : palette.limb;
+  const nearLegPaint = toon ? `url(#legNear-${uid})` : palette.limb;
+  const farLegPaint = toon ? `url(#legFar-${uid})` : palette.limb;
+  const aspect = 104 / 118;
   const width = height * aspect;
 
   const shoulderMid = {
@@ -289,7 +314,7 @@ export const Character: React.FC<{
     <svg
       width={width}
       height={height}
-      viewBox="-52 -108 104 114"
+      viewBox="-52 -112 104 118"
       preserveAspectRatio="xMidYMax meet"
       style={{
         overflow: 'visible',
@@ -301,6 +326,25 @@ export const Character: React.FC<{
       }}
       aria-hidden
     >
+      <defs>
+        <linearGradient id={`skin-${uid}`} gradientUnits="userSpaceOnUse" x1={-28} y1={-96} x2={28} y2={-40}>
+          <stop offset="0%" stopColor="#FFD9BC" />
+          <stop offset="100%" stopColor="#E7AE86" />
+        </linearGradient>
+        <linearGradient id={`torso-${uid}`} gradientUnits="userSpaceOnUse" x1={-16} y1={-84} x2={16} y2={-48}>
+          <stop offset="0%" stopColor="#8CF6E8" />
+          <stop offset="55%" stopColor={accentColor} />
+          <stop offset="100%" stopColor="#2C9C93" />
+        </linearGradient>
+        <linearGradient id={`legNear-${uid}`} gradientUnits="userSpaceOnUse" x1={-14} y1={-50} x2={14} y2={0}>
+          <stop offset="0%" stopColor="#4A5F8A" />
+          <stop offset="100%" stopColor="#29344D" />
+        </linearGradient>
+        <linearGradient id={`legFar-${uid}`} gradientUnits="userSpaceOnUse" x1={-14} y1={-50} x2={14} y2={0}>
+          <stop offset="0%" stopColor="#34435F" />
+          <stop offset="100%" stopColor="#1C2639" />
+        </linearGradient>
+      </defs>
       <g transform={`scale(${facing} 1)`}>
         {/* contact shadow keeps the figure grounded on the set */}
         <ellipse
@@ -319,28 +363,28 @@ export const Character: React.FC<{
             from={skeleton.shoulders.l}
             to={skeleton.elbows.l}
             width={armWidth}
-            color={palette.limb}
+            color={skinPaint}
             edge={palette.limbEdge}
           />
           <Bone
             from={skeleton.elbows.l}
             to={skeleton.wrists.l}
             width={armWidth * 0.9}
-            color={palette.limb}
+            color={skinPaint}
             edge={palette.limbEdge}
           />
           <Bone
             from={skeleton.hips.l}
             to={skeleton.knees.l}
             width={limbWidth}
-            color={variant === 'toon' ? '#1D2740' : palette.limb}
+            color={farLegPaint}
             edge={palette.limbEdge}
           />
           <Bone
             from={skeleton.knees.l}
             to={skeleton.feet.l}
             width={limbWidth * 0.86}
-            color={variant === 'toon' ? '#1D2740' : palette.limb}
+            color={farLegPaint}
             edge={palette.limbEdge}
           />
           {variant === 'stickman' && (
@@ -361,7 +405,7 @@ export const Character: React.FC<{
                 L ${skeleton.hips.r.x + 1.6} ${skeleton.hips.r.y + 1}
                 Q ${hipMid.x} ${hipMid.y + 4.4} ${skeleton.hips.l.x - 1.6} ${skeleton.hips.l.y + 1}
                 Z`}
-            fill={palette.torso}
+            fill={`url(#torso-${uid})`}
             stroke={palette.torsoEdge}
             strokeWidth={3.2}
             strokeLinejoin="round"
@@ -437,14 +481,14 @@ export const Character: React.FC<{
           from={skeleton.hips.r}
           to={skeleton.knees.r}
           width={limbWidth}
-          color={variant === 'toon' ? '#3B4C70' : palette.limb}
+          color={nearLegPaint}
           edge={palette.limbEdge}
         />
         <Bone
           from={skeleton.knees.r}
           to={skeleton.feet.r}
           width={limbWidth * 0.86}
-          color={variant === 'toon' ? '#3B4C70' : palette.limb}
+          color={nearLegPaint}
           edge={palette.limbEdge}
         />
         {variant === 'toon' &&
@@ -463,14 +507,14 @@ export const Character: React.FC<{
           from={skeleton.shoulders.r}
           to={skeleton.elbows.r}
           width={armWidth}
-          color={palette.limb}
+          color={skinPaint}
           edge={palette.limbEdge}
         />
         <Bone
           from={skeleton.elbows.r}
           to={skeleton.wrists.r}
           width={armWidth * 0.9}
-          color={palette.limb}
+          color={skinPaint}
           edge={palette.limbEdge}
         />
 

@@ -214,10 +214,22 @@ def apply_motion_direction(
         scene["type"] = "cartoon_story" if is_story else "character_explain"
         scene["visualTreatment"] = "walk_cycle" if is_story else "character_stage"
         scene["mediaMode"] = "graphic"
-        scene["characterAction"] = ("present", "point", "think", "celebrate")[seed % 4]
+        motif = _motif_for(f"{headline} {kicker}")
+        # The gesture should act on what is actually on screen: point at a growth
+        # chart, think about an idea, present money. A random gesture read as a
+        # character waving at nothing.
+        scene["characterAction"] = {
+            "growth": "point",
+            "data": "point",
+            "money": "present",
+            "idea": "think",
+            "process": "present",
+            "warning": "point",
+            "orbit": "present",
+        }.get(motif, "present")
         scene["characterStyle"] = "stickman" if seed % 3 == 0 else "toon"
         scene["characterCount"] = 2 if is_story else 1
-        scene["motif"] = _motif_for(f"{headline} {kicker}")
+        scene["motif"] = motif
     return scenes
 
 

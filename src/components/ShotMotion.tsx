@@ -1,6 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
-import { noise2D } from '@remotion/noise';
+import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
 import type { CameraMotion } from '../types';
 
 /**
@@ -20,7 +19,6 @@ export const ShotMotion: React.FC<{
   accent?: boolean;
 }> = ({ children, sceneIndex, durationInFrames, cameraMotion = 'zoom_in', accent = false }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
   const duration = Math.max(1, durationInFrames);
   const progress = Math.max(0, Math.min(1, frame / duration));
   const travel = cameraMotion === 'pan_left' || cameraMotion === 'pan_right' ? 1.9 : 1;
@@ -29,14 +27,14 @@ export const ShotMotion: React.FC<{
   const scale = cameraMotion === 'zoom_out'
     ? interpolate(progress, [0, 1], [endScale, baseScale])
     : interpolate(progress, [0, 1], [baseScale, endScale]);
-  const x = noise2D(`shot-x-${sceneIndex}`, frame / (fps * 2.6), 0) * 3.4 * travel;
-  const y = noise2D(`shot-y-${sceneIndex}`, sceneIndex + 11, frame / (fps * 2.6)) * 3.4;
-  const rotate = noise2D(`shot-r-${sceneIndex}`, frame / (fps * 3.2), 5) * 0.12;
+  // Only a slow, monotonic push. Per-frame noise here moved the type layer by
+  // several pixels every frame and made the entire film read as camera shake.
+  const drift = interpolate(progress, [0, 1], [0, travel * 1.2]);
 
   return (
     <AbsoluteFill
       style={{
-        transform: `translate(${x}px, ${y}px) scale(${scale}) rotate(${rotate}deg)`,
+        transform: `translateX(${drift}px) scale(${scale})`,
         transformOrigin: '50% 42%',
         pointerEvents: 'none',
         zIndex: 25,

@@ -117,9 +117,10 @@ export const CinemaBackdrop: React.FC<{
       break;
   }
 
-  const handheld = cameraMotion === 'handheld';
-  const shakeX = handheld ? noise2D('handheld-x', frame / (fps * 0.45), sceneIndex) * 2.2 : 0;
-  const shakeY = handheld ? noise2D('handheld-y', sceneIndex, frame / (fps * 0.45)) * 2.2 : 0;
+  // A real handheld camera drifts, it does not vibrate every frame. The old
+  // high-frequency noise here was one of the two sources of the shaking reel.
+  const shakeX = 0;
+  const shakeY = 0;
   const fallbackDriftX = noise2D(`fallback-x-${sceneIndex}`, frame / (fps * 3.4), 0) * 9;
   const fallbackDriftY = noise2D(`fallback-y-${sceneIndex}`, sceneIndex + 7, frame / (fps * 3.4)) * 7;
   const fallbackOrbX = noise2D(`fallback-orb-x-${sceneIndex}`, frame / (fps * 4.2), 2) * 16;

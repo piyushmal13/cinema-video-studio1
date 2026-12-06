@@ -103,17 +103,18 @@ export const solveIk = (
 };
 
 /* Body proportions, tuned so the figure reads as an adult in any frame size. */
-const HIP_HEIGHT = -51;
+const HIP_HEIGHT = -48;
 const HIP_WIDTH = 7;
 const SHOULDER_WIDTH = 13.6;
 const SHOULDER_HEIGHT = -78;
 const TORSO_HEIGHT = 26;
 const HEAD_RADIUS = 9.8;
 const HEAD_LIFT = 12.4;
-// Legs are two units shorter than the hip height on purpose: the slack keeps a
-// natural knee bend instead of locking both legs into straight poles.
-const UPPER_LEG = 26;
-const LOWER_LEG = 26;
+// The legs must be longer than the hip height. When the hips sat below the
+// reachable leg length, IK clamped to full extension and threw the knees
+// sideways by ~20 units, which is what made every pose look broken.
+const UPPER_LEG = 24.5;
+const LOWER_LEG = 24.5;
 const UPPER_ARM = 18;
 const LOWER_ARM = 17;
 
@@ -165,7 +166,10 @@ export const buildSkeleton = ({
   const airborne = action === 'jump' ? jumpArc : 0;
 
   const pelvisY = HIP_HEIGHT + bob - airborne + (locomotion ? 0 : breathing * 0.6);
-  const pelvis: Vec = { x: 0, y: pelvisY };
+  // A standing body carries its weight from one foot to the other. Without this
+  // slow shift the figure reads as a cardboard cut-out even while breathing.
+  const weightShift = locomotion || action === 'jump' ? 0 : Math.sin(time * 0.72) * 0.9;
+  const pelvis: Vec = { x: weightShift, y: pelvisY };
 
   const leanDegrees =
     action === 'run'
@@ -217,17 +221,18 @@ export const buildSkeleton = ({
       r: { x: 8, y: -airborne * 0.55 - 2 },
     };
   } else {
-    const sway = Math.sin(time * 1.2) * 0.6;
-    feet = { l: { x: -8.4 + sway, y: 0 }, r: { x: 8.4 + sway, y: 0 } };
+    const sway = Math.sin(time * 1.2) * 0.45;
+    feet = { l: { x: -6 + sway, y: 0 }, r: { x: 6 + sway, y: 0 } };
   }
 
-  const kneeBend: 1 | -1 = -1;
-  const leftLeg = solveIk(hips.l, feet.l, UPPER_LEG, LOWER_LEG, kneeBend);
-  const rightLeg = solveIk(hips.r, feet.r, UPPER_LEG, LOWER_LEG, kneeBend);
+  // Each knee folds away from the centre line. Using the same side for both
+  // made the whole figure look like it was standing on a slope.
+  const leftLeg = solveIk(hips.l, feet.l, UPPER_LEG, LOWER_LEG, 1);
+  const rightLeg = solveIk(hips.r, feet.r, UPPER_LEG, LOWER_LEG, -1);
 
   // ---- Hands --------------------------------------------------------------
   const swing = Math.cos(cycle * TAU);
-  const armSwing = running ? 10 : 7;
+  const armSwing = running ? 6 : 5;
   const idleDrift = Math.sin(time * 1.5) * 0.9;
   let handL: Vec;
   let handR: Vec;
@@ -235,53 +240,64 @@ export const buildSkeleton = ({
     case 'walk':
     case 'run':
       handR = {
-        x: SHOULDER_WIDTH + swing * armSwing,
-        y: shoulderBaseY + (running ? 18 : 22) + Math.abs(swing) * 1.5,
+        x: SHOULDER_WIDTH + 2.4 + swing * armSwing,
+        y: shoulderBaseY + (running ? 24 : 32) + Math.abs(swing) * 1.5,
       };
       handL = {
-        x: -SHOULDER_WIDTH - swing * armSwing,
-        y: shoulderBaseY + (running ? 18 : 22) + Math.abs(swing) * 1.5,
+        x: -SHOULDER_WIDTH - 2.4 - swing * armSwing,
+        y: shoulderBaseY + (running ? 24 : 32) + Math.abs(swing) * 1.5,
       };
       break;
     case 'point':
-      handR = { x: 41, y: shoulderBaseY + 1 + Math.sin(time * 3) * 1.2 };
-      handL = { x: -17.5, y: shoulderBaseY + 24 };
+      // A straight-ish arm toward the subject. A short target made this read as
+      // a wave instead of a point.
+      handR = { x: 44, y: shoulderBaseY + 1 + Math.sin(time * 3) * 1.2 };
+      handL = { x: -18, y: shoulderBaseY + 32 };
       break;
     case 'present':
-      handR = { x: 37.5, y: shoulderBaseY + 20 };
-      handL = { x: -35, y: shoulderBaseY + 21 };
+      // One open hand offered toward the callout, the other relaxed at the side.
+      // A hand at waist height read as "hand on hip" instead of presenting.
+      handR = { x: 33, y: shoulderBaseY + 18 };
+      handL = { x: -18.5, y: shoulderBaseY + 32 };
       break;
     case 'wave':
-      handR = { x: 27 + Math.sin(time * 9) * 5.5, y: shoulderBaseY - 21 + Math.cos(time * 9) * 3 };
-      handL = { x: -17, y: shoulderBaseY + 25 };
+      handR = { x: 31 + Math.sin(time * 9) * 4.5, y: shoulderBaseY - 25 + Math.cos(time * 9) * 3 };
+      handL = { x: -18, y: shoulderBaseY + 32 };
       break;
     case 'think':
-      handR = { x: 7.5, y: shoulderBaseY - 0.5 };
-      handL = { x: -19, y: shoulderBaseY + 21 };
+      // Hand at the chin, not at the collarbone.
+      handR = { x: 6.5, y: shoulderBaseY - 8 };
+      handL = { x: -19, y: shoulderBaseY + 32 };
       break;
     case 'celebrate':
       handR = { x: 20, y: shoulderBaseY - 22 - Math.abs(Math.sin(time * 3.4)) * 4 };
       handL = { x: -23, y: shoulderBaseY - 21 - Math.abs(Math.sin(time * 3.4 + 1.4)) * 4 };
       break;
     case 'shrug':
-      handR = { x: 33, y: shoulderBaseY + 6 };
-      handL = { x: -31, y: shoulderBaseY + 8 };
+      handR = { x: 29, y: shoulderBaseY + 4 };
+      handL = { x: -27, y: shoulderBaseY + 6 };
       break;
     case 'jump':
       handR = { x: 21, y: shoulderBaseY - 20 };
       handL = { x: -24, y: shoulderBaseY - 19 };
       break;
     default:
-      // A relaxed arm hangs almost straight. Short targets made the elbows bow
-      // out and gave every idle character a hands-on-hips stance.
-      handR = { x: SHOULDER_WIDTH + 1.6 + idleDrift, y: shoulderBaseY + 31 + idleDrift * 0.4 };
-      handL = { x: -SHOULDER_WIDTH - 1.6 - idleDrift, y: shoulderBaseY + 31 - idleDrift * 0.4 };
+      // Hands hang a little outside the hips. Bringing them under the shoulders
+      // forced the elbows to bow out into a permanent hands-on-hips stance.
+      handR = { x: SHOULDER_WIDTH + 5.9 + idleDrift, y: shoulderBaseY + 33 + idleDrift * 0.4 };
+      handL = { x: -SHOULDER_WIDTH - 5.9 - idleDrift, y: shoulderBaseY + 33 - idleDrift * 0.4 };
   }
 
-  // Each arm bows away from the body. Folding both the same way buried the
-  // far arm inside the torso and left the hand floating on its own.
+  // Each elbow folds away from the body. Raised gestures need the opposite
+  // fold, otherwise the elbow stays at shoulder height and the arm reads as a
+  // T-pose with a dangling hand.
+  const rightBend: 1 | -1 =
+    action === 'present' || action === 'point' || action === 'wave' ||
+    action === 'celebrate' || action === 'shrug' || action === 'jump'
+      ? 1
+      : -1;
   const leftArm = solveIk(shoulders.l, handL, UPPER_ARM, LOWER_ARM, 1);
-  const rightArm = solveIk(shoulders.r, handR, UPPER_ARM, LOWER_ARM, -1);
+  const rightArm = solveIk(shoulders.r, handR, UPPER_ARM, LOWER_ARM, rightBend);
 
   return {
     pelvis,
@@ -297,6 +313,55 @@ export const buildSkeleton = ({
     feet: { l: leftLeg.end, r: rightLeg.end },
     lean: leanDegrees,
     airborne,
+  };
+};
+
+const blendVec = (a: Vec, b: Vec, t: number): Vec => ({
+  x: lerp(a.x, b.x, t),
+  y: lerp(a.y, b.y, t),
+});
+
+/**
+ * Cross-fade two skeletons.
+ *
+ * Hard-swapping the action at every beat made the character snap between a
+ * walk and a gesture in one frame, which reads as a broken puppet. Blending
+ * the joint positions over a few frames gives the pose a real transition.
+ */
+export const blendSkeleton = (from: Skeleton, to: Skeleton, t: number): Skeleton => {
+  const mix = easeInOut(t);
+  return {
+    pelvis: blendVec(from.pelvis, to.pelvis, mix),
+    neck: blendVec(from.neck, to.neck, mix),
+    head: blendVec(from.head, to.head, mix),
+    headRadius: lerp(from.headRadius, to.headRadius, mix),
+    headTilt: lerp(from.headTilt, to.headTilt, mix),
+    shoulders: {
+      l: blendVec(from.shoulders.l, to.shoulders.l, mix),
+      r: blendVec(from.shoulders.r, to.shoulders.r, mix),
+    },
+    elbows: {
+      l: blendVec(from.elbows.l, to.elbows.l, mix),
+      r: blendVec(from.elbows.r, to.elbows.r, mix),
+    },
+    wrists: {
+      l: blendVec(from.wrists.l, to.wrists.l, mix),
+      r: blendVec(from.wrists.r, to.wrists.r, mix),
+    },
+    hips: {
+      l: blendVec(from.hips.l, to.hips.l, mix),
+      r: blendVec(from.hips.r, to.hips.r, mix),
+    },
+    knees: {
+      l: blendVec(from.knees.l, to.knees.l, mix),
+      r: blendVec(from.knees.r, to.knees.r, mix),
+    },
+    feet: {
+      l: blendVec(from.feet.l, to.feet.l, mix),
+      r: blendVec(from.feet.r, to.feet.r, mix),
+    },
+    lean: lerp(from.lean, to.lean, mix),
+    airborne: lerp(from.airborne, to.airborne, mix),
   };
 };
 

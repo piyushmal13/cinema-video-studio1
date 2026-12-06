@@ -48,32 +48,41 @@ export const CharacterScene: React.FC<{
   const beats: CharacterAction[] = [
     'walk',
     scripted,
-    scripted === 'point' ? 'present' : 'point',
+    // The old middle beat used `present`, whose short arm target made the
+    // character look like it was standing with a hand on its hip. Pointing and
+    // thinking read clearly at reel speed.
+    scripted === 'point' ? 'think' : 'point',
     'celebrate',
   ];
   const beatLength = Math.max(1.3, duration / 3.1);
   const beatIndex = t < 0.85 ? 0 : Math.min(beats.length - 1, 1 + Math.floor((t - 0.85) / beatLength));
+  // Blend from the previous beat over ~0.4s. Without this the actor snapped
+  // between a walk and a gesture on a single frame.
+  const beatStart = beatIndex === 0 ? 0 : 0.85 + (beatIndex - 1) * beatLength;
+  const previousAction = beatIndex === 0 ? undefined : beats[beatIndex - 1];
+  const actionBlend = beatIndex === 0 ? 1 : clamp01((t - beatStart) / 0.42);
 
   // A two-up needs smaller actors and a real size difference, otherwise the
   // pair reads as one wide character with twice as many limbs.
   const twoUp = count > 1;
-  const mainHeight = height * (isLandscape ? 0.57 : twoUp ? 0.435 : 0.47);
-  const secondHeight = mainHeight * 0.64;
+  const mainHeight = height * (isLandscape ? 0.56 : twoUp ? 0.375 : 0.42);
+  const secondHeight = mainHeight * 0.7;
 
-  const mainStart = isLandscape ? 0.72 : twoUp ? 0.28 : 0.4;
-  const mainEnd = isLandscape ? 0.63 : twoUp ? 0.34 : 0.44;
+  const mainStart = isLandscape ? 0.72 : twoUp ? 0.32 : 0.42;
+  const mainEnd = isLandscape ? 0.63 : twoUp ? 0.36 : 0.46;
   const mainX = mainStart + (mainEnd - mainStart) * entrance;
 
   const secondStart = isLandscape ? 1.04 : 1.06;
-  const secondEnd = isLandscape ? 0.86 : twoUp ? 0.76 : 0.78;
+  const secondEnd = isLandscape ? 0.86 : twoUp ? 0.78 : 0.78;
   const secondX = secondStart + (secondEnd - secondStart) * entrance;
   const secondFacing: 1 | -1 = -1;
 
   const calloutText = (scene.statValue || scene.bullets?.[0] || '').trim();
   const calloutIn = expoOut(clamp01((t - 1.25) / 0.5));
 
-  // A slow push keeps the illustrated set from feeling locked off.
-  const cameraScale = 1.015 + (frame / Math.max(1, duration * fps)) * 0.028;
+  // A very slow push adds life without the per-frame wobble that made the
+  // finished reel shake.
+  const cameraScale = 1 + (frame / Math.max(1, duration * fps)) * 0.018;
 
   return (
     <div
@@ -136,6 +145,8 @@ export const CharacterScene: React.FC<{
         <Character
           accentColor={accentColor}
           action={beats[beatIndex]}
+          previousAction={previousAction}
+          actionBlend={actionBlend}
           facing={1}
           height={mainHeight}
           variant={variant}

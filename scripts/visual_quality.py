@@ -24,7 +24,16 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
     media_backed_scenes = 0
     animated_types = {"character_explain", "cartoon_story", "three_d_product"}
     animated_scenes = sum(1 for scene in scenes if scene.get("type") in animated_types)
-    live_action_scenes = len(scenes) - animated_scenes
+    # Designed motion-graphic shots are authored output too. Counting them as
+    # missing live-action footage rejected reels that were intentionally
+    # illustrated end to end.
+    graphic_scenes = sum(
+        1
+        for scene in scenes
+        if scene.get("type") not in animated_types
+        and str(scene.get("mediaMode", "")) == "graphic"
+    )
+    live_action_scenes = len(scenes) - animated_scenes - graphic_scenes
     for scene in scenes:
         if not isinstance(scene, dict) or scene.get("mediaKind") not in {"image", "video"}:
             continue
@@ -91,6 +100,7 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         "scene_count": len(scenes),
         "media_backed_scenes": media_backed_scenes,
         "animated_scenes": animated_scenes,
+        "graphic_scenes": graphic_scenes,
         "media_coverage": round(media_coverage, 3),
         "opening_media_backed": opening_media_backed,
         "visual_treatments": unique_treatments,

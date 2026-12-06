@@ -165,7 +165,7 @@ const PropGrowth: React.FC<{ accentColor: string; sceneIndex: number }> = ({
   const { fps } = useVideoConfig();
   const t = frame / fps;
   return (
-    <div style={{ position: 'absolute', right: '7%', bottom: '21%', width: 230, height: 220 }}>
+    <div style={{ position: 'absolute', right: '5%', bottom: '46%', width: 230, height: 220, transform: 'scale(0.58)', transformOrigin: 'bottom right', opacity: 0.6 }}>
       {[0, 1, 2, 3].map((index) => {
         const grow = Math.min(1, Math.max(0, (t - index * 0.22) / 0.7));
         const eased = 1 - Math.pow(1 - grow, 3);
@@ -221,7 +221,7 @@ const PropMoney: React.FC<{ accentColor: string }> = ({ accentColor }) => {
   const { fps } = useVideoConfig();
   const t = frame / fps;
   return (
-    <div style={{ position: 'absolute', right: '8%', bottom: '24%', width: 200, height: 260 }}>
+    <div style={{ position: 'absolute', right: '6%', bottom: '46%', width: 200, height: 260, transform: 'scale(0.58)', transformOrigin: 'bottom right', opacity: 0.62 }}>
       {[0, 1, 2].map((index) => {
         const bob = Math.sin(t * 1.7 + index * 1.9) * 9;
         return (
@@ -258,7 +258,7 @@ const PropIdea: React.FC<{ accentColor: string }> = ({ accentColor }) => {
   const t = frame / fps;
   const glow = 0.55 + Math.sin(t * 3.4) * 0.12 + 0.1;
   return (
-    <div style={{ position: 'absolute', left: '5%', top: '29%', width: 170, height: 210 }}>
+    <div style={{ position: 'absolute', left: '5%', top: '32%', width: 170, height: 210, transform: 'scale(0.78)', transformOrigin: 'top left', opacity: 0.72 }}>
       <div
         style={{
           position: 'absolute',
@@ -314,7 +314,7 @@ const PropProcess: React.FC<{ accentColor: string }> = ({ accentColor }) => {
   const { fps } = useVideoConfig();
   const t = frame / fps;
   return (
-    <div style={{ position: 'absolute', left: '6%', bottom: '21%', width: 260, height: 200 }}>
+    <div style={{ position: 'absolute', left: '5%', bottom: '46%', width: 260, height: 200, transform: 'scale(0.58)', transformOrigin: 'bottom left', opacity: 0.6 }}>
       {[0, 1].map((index) => {
         const size = index === 0 ? 108 : 72;
         return (
@@ -360,11 +360,13 @@ const PropWarning: React.FC<{ accentColor: string }> = ({ accentColor }) => {
     <div
       style={{
         position: 'absolute',
-        right: '9%',
-        bottom: '26%',
+        right: '8%',
+        bottom: '46%',
         width: 150,
         height: 140,
-        opacity: 0.9,
+        transform: 'scale(0.58)',
+        transformOrigin: 'bottom right',
+        opacity: 0.72,
         filter: `drop-shadow(0 0 ${22 * pulse}px ${accentColor}aa)`,
       }}
     >
@@ -388,7 +390,7 @@ const PropData: React.FC<{ accentColor: string }> = ({ accentColor }) => {
   const { fps } = useVideoConfig();
   const t = frame / fps;
   return (
-    <div style={{ position: 'absolute', right: '7%', bottom: '21%', width: 220, height: 190, display: 'flex', alignItems: 'flex-end', gap: 14 }}>
+    <div style={{ position: 'absolute', right: '5%', bottom: '46%', width: 220, height: 190, display: 'flex', alignItems: 'flex-end', gap: 14, transform: 'scale(0.58)', transformOrigin: 'bottom right', opacity: 0.6 }}>
       {[0, 1, 2, 3, 4].map((index) => {
         const grow = Math.min(1, Math.max(0, (t - index * 0.12) / 0.8));
         const eased = 1 - Math.pow(1 - grow, 3);
@@ -418,7 +420,7 @@ const PropOrbit: React.FC<{ accentColor: string }> = ({ accentColor }) => {
   const { fps } = useVideoConfig();
   const t = frame / fps;
   return (
-    <div style={{ position: 'absolute', right: '4%', bottom: '24%', width: 260, height: 260 }}>
+    <div style={{ position: 'absolute', right: '4%', bottom: '42%', width: 260, height: 260, transform: 'scale(0.6)', transformOrigin: 'bottom right', opacity: 0.6 }}>
       {[0, 1, 2].map((index) => (
         <div
           key={index}
