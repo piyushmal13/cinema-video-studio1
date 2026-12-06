@@ -73,10 +73,6 @@ export const SceneChoreography: React.FC<{
     beatPulse = Math.max(0, 1 - Math.abs(nearest - currentSec) / 0.11) * 0.014;
   }
 
-  const grade = secondShot
-    ? 'contrast(1.03) saturate(0.97) brightness(0.99)'
-    : `contrast(1.05) saturate(1.04) brightness(1.01)`;
-
   // The seed keeps neighbouring scenes from sharing an identical sub-shot split.
   const originX = 48 + ((sceneIndex * 7) % 9);
   const originY = 46 + ((sceneIndex * 5) % 7);
@@ -87,7 +83,6 @@ export const SceneChoreography: React.FC<{
         style={{
           transform: `translate(${panX}%, ${panY}%) scale(${scale + beatPulse})`,
           transformOrigin: `${originX}% ${originY}%`,
-          filter: grade,
           backfaceVisibility: 'hidden',
         }}
       >

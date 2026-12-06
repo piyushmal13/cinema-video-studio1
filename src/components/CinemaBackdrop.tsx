@@ -219,23 +219,22 @@ export const CinemaBackdrop: React.FC<{
 
       {(!mediaFile || mediaKind === 'none') && (
         <>
+          {/* No media: paint the move into the gradients themselves. Wrapping
+              full-frame blend layers in a transform made Chromium re-sample the
+              already-drawn type layer, which ghosted whole headlines into the
+              backdrop. */}
           <AbsoluteFill style={{
             background: fallbackBackground,
             backgroundSize: GRAPHIC_TREATMENTS.has(visualTreatment) ? '58px 58px,58px 58px,cover' : 'cover',
             backgroundPosition: `${52 + fallbackDriftX}% ${48 + fallbackDriftY}%`,
-            transform: mediaTransform,
           }} />
           <AbsoluteFill style={{
-            background: `radial-gradient(circle at ${50 + fallbackOrbX}% ${44 + fallbackOrbY}%, ${backdropAccent}30 0%, ${backdropAccent}12 24%, transparent 52%)`,
+            background: `radial-gradient(circle at ${50 + fallbackOrbX}% ${44 + fallbackOrbY}%, ${backdropAccent}42 0%, ${backdropAccent}18 24%, transparent 52%)`,
+            opacity: 0.9,
+          }} />
+          <AbsoluteFill style={{
+            background: `radial-gradient(circle at ${28 - fallbackOrbX * 0.6}% ${68 - fallbackOrbY * 0.4}%, ${backdropAccent}24 0%, transparent 38%)`,
             opacity: 0.8,
-            transform: mediaTransform,
-            mixBlendMode: 'screen',
-          }} />
-          <AbsoluteFill style={{
-            background: `radial-gradient(circle at ${28 - fallbackOrbX * 0.6}% ${68 - fallbackOrbY * 0.4}%, ${backdropAccent}1c 0%, transparent 38%)`,
-            opacity: 0.7,
-            transform: mediaTransform,
-            mixBlendMode: 'screen',
           }} />
         </>
       )}

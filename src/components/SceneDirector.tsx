@@ -371,7 +371,6 @@ const BulletList: React.FC<{
             lineHeight: 1.25,
             opacity: p,
             transform: `translateX(${(1 - p) * (align === 'right' ? 22 : -22)}px)`,
-            backdropFilter: 'blur(8px)',
           }}>
             <span style={{
               color,
@@ -790,7 +789,6 @@ export const SceneDirector: React.FC<Props> = ({
       clipPath: isLandscape ? 'polygon(0 0, 100% 0, 94% 100%, 0 100%)' : 'polygon(0 0, 100% 0, 97% 100%, 0 100%)',
       opacity: pA,
       transform: `translateX(${(1 - pA) * -38}px)`,
-      backdropFilter: 'blur(8px)',
     };
     const panelB: React.CSSProperties = {
       ...panelA,
@@ -1021,7 +1019,6 @@ export const SceneDirector: React.FC<Props> = ({
             ? 'linear-gradient(270deg, rgba(3,7,13,0.9) 0%, rgba(3,7,13,0.28) 100%)'
             : 'linear-gradient(90deg, rgba(3,7,13,0.9) 0%, rgba(3,7,13,0.28) 100%)',
           borderRadius: 6,
-          backdropFilter: 'blur(7px)',
         }}>
           <AnimatedKicker color={themeColor} align={right ? 'right' : 'left'}>{kicker}</AnimatedKicker>
           <AnimatedHeadline
@@ -1087,7 +1084,6 @@ export const SceneDirector: React.FC<Props> = ({
             ? 'linear-gradient(270deg, rgba(3,7,13,0.88) 0%, rgba(3,7,13,0.34) 78%, transparent 100%)'
             : 'linear-gradient(90deg, rgba(3,7,13,0.88) 0%, rgba(3,7,13,0.34) 78%, transparent 100%)',
           borderRadius: right ? '8px 0 0 8px' : '0 8px 8px 0',
-          backdropFilter: 'blur(5px)',
         }}>
           {opening && (
             <div style={{

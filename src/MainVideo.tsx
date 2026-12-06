@@ -159,7 +159,6 @@ const SubtitleOverlay: React.FC<{
             ? 'linear-gradient(90deg,rgba(3,7,13,0.82),rgba(3,7,13,0.34))'
             : 'transparent',
         borderRadius: ticker ? 6 : undefined,
-        backdropFilter: ticker || documentary ? 'blur(9px)' : undefined,
       }}>
         {visibleWords.map((item, index) => {
           const absoluteIndex = start + index;
