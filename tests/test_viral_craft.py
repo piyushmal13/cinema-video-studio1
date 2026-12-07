@@ -73,6 +73,30 @@ class ViralCraftTests(unittest.TestCase):
         self.assertTrue(0 < middle[0] < 7)
         self.assertEqual(plan["loopRhyme"], True)
 
+    def test_multiple_retention_resets_follow_the_interrupt_explain_prove_reset_rhythm(self):
+        plan = build_edit_plan(
+            _scenes(8), job_id="reset-job", total_duration=32, beats=[2, 6, 11, 16, 21, 27]
+        )
+        self.assertEqual(plan["version"], 2)
+        self.assertGreaterEqual(plan["resetCount"], 3)
+        all_events = []
+        for craft in plan["scenes"]:
+            all_events.extend(craft.get("resets", []))
+            if craft.get("interrupt"):
+                all_events.append(craft["interrupt"])
+        self.assertEqual(len(all_events), plan["resetCount"])
+        self.assertEqual(
+            len({round(float(item["atSec"]), 2) for item in all_events}),
+            len(all_events),
+        )
+        self.assertTrue(all(
+            item["style"] in {
+                "flash", "wipe", "shake", "hold", "scale_pop",
+                "object_pop", "particle_wipe", "whip_pan", "masked_reveal",
+            }
+            for item in all_events
+        ))
+
     def test_keyframe_interpolation_respects_named_easing(self):
         craft = {
             "keyframes": [

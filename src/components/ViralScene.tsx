@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { SceneItem } from '../types';
+import { Hybrid3DStage } from './Hybrid3DStage';
 
 /**
  * Full-frame vertical explainer composition.
@@ -479,6 +480,9 @@ export const ViralScene: React.FC<{
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: portrait ? '0 6%' : '0 10%' }}>
       {/* Static depth field: no transforms, so the type can never shake. */}
       <Backdrop themeColor={themeColor} seed={artSeed} />
+      {!character && craft?.role && ['hook', 'turn', 'proof'].includes(craft.role) && (
+        <Hybrid3DStage seed={`${seed}:${scene.type}:${index}`} accentColor={themeColor} intensity={0.42} />
+      )}
       <div style={{
         width: '100%',
         maxWidth: 900,

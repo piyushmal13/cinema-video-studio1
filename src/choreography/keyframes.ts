@@ -31,9 +31,13 @@ export interface TypographyCraft {
   wordHits: number[];
 }
 
+export type InterruptStyle =
+  | 'flash' | 'wipe' | 'shake' | 'hold' | 'scale_pop'
+  | 'object_pop' | 'particle_wipe' | 'whip_pan' | 'masked_reveal';
+
 export interface PatternInterrupt {
   atSec: number;
-  style: 'flash' | 'wipe' | 'shake' | 'hold' | 'scale_pop';
+  style: InterruptStyle;
   intensity: number;
   durationSec: number;
 }
@@ -44,6 +48,8 @@ export interface SceneCraft {
   entryScale: number;
   keyframes: CraftKeyframe[];
   interrupt: PatternInterrupt | null;
+  /** Secondary retention resets (hook window, middle, final turn). */
+  resets?: PatternInterrupt[];
   typography: TypographyCraft;
   loopRhyme: boolean;
   shotSize: string;

@@ -46,7 +46,13 @@ _ENTRY_SCALE = {
     "static": 1.015,
 }
 
-_INTERRUPT_STYLES = ("flash", "wipe", "shake", "hold", "scale_pop")
+# Styles derived from publicly documented short-form interruption techniques:
+# framing reset, object pop-in, particle/wipe transition, whip-pan, masked
+# reveal, and the deliberate half-second hold before a correction.
+_INTERRUPT_STYLES = (
+    "flash", "wipe", "shake", "hold", "scale_pop",
+    "object_pop", "particle_wipe", "whip_pan", "masked_reveal",
+)
 
 
 def _hash_int(*parts: object) -> int:
@@ -264,17 +270,51 @@ def build_edit_plan(
         )
         for index, scene in enumerate(scenes)
     ]
+    # Current short-form guidance describes an "interrupt -> explain -> prove ->
+    # reset" rhythm: a 20-45s reel needs a hook-window change and a middle
+    # reset, not one effect at the halfway point. Keep exactly one primary
+    # pattern interrupt for compatibility, and add secondary retention resets.
+    duration = total_duration or max(
+        (float(scene.get("endSec", 0.0)) for scene in scenes), default=0.0
+    )
+    fractions = (0.12, 0.42, 0.72) if duration <= 30 else (0.10, 0.34, 0.58, 0.82)
+    for reset_index, fraction in enumerate(fractions):
+        at_sec = duration * fraction
+        if beats:
+            at_sec = _nearest_beat(at_sec, beats) or at_sec
+        for index, craft in enumerate(plans):
+            start, end = _scene_window(scenes[index])
+            if not (start + 0.25 <= at_sec < end - 0.2):
+                continue
+            primary = craft.get("interrupt")
+            if primary and abs(float(primary["atSec"]) - at_sec) < 0.35:
+                break
+            resets = craft.setdefault("resets", [])
+            if any(abs(float(item["atSec"]) - at_sec) < 0.4 for item in resets):
+                break
+            style = _INTERRUPT_STYLES[
+                _hash_int(job_id, "reset", reset_index, index) % len(_INTERRUPT_STYLES)
+            ]
+            resets.append({
+                "atSec": _round(at_sec),
+                "style": style,
+                "intensity": _round(0.35 + (_hash_int(job_id, "reset-i", reset_index) % 4) * 0.12),
+                "durationSec": 0.18 if style != "hold" else 0.12,
+            })
+            break
+
     for scene, craft in zip(scenes, plans):
         scene["craft"] = craft
     interrupts = [
         index for index, craft in enumerate(plans) if craft.get("interrupt")
     ]
     return {
-        "version": 1,
+        "version": 2,
         "jobId": job_id,
-        "totalDurationSec": _round(total_duration),
+        "totalDurationSec": _round(duration),
         "scenes": plans,
         "patternInterruptScenes": interrupts,
+        "resetCount": sum(len(craft.get("resets", [])) for craft in plans) + len(interrupts),
         "loopRhyme": bool(plans),
     }
 
