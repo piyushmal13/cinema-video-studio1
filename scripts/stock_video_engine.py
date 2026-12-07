@@ -12,6 +12,7 @@ instead of defaulting to static still photos.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -47,6 +48,23 @@ def _stock_pool(provider: str, api_key: Optional[str] = None) -> KeyPool:
 def has_stock_video_keys() -> bool:
     """True when at least one Pexels or Pixabay key is configured."""
     return bool(keys_from_env("PEXELS_API_KEY") or keys_from_env("PIXABAY_API_KEY"))
+
+
+def _rotated(items: list, variation: str) -> list:
+    """Start from a job-scoped offset instead of always taking result number one."""
+    if not variation or len(items) <= 1:
+        return list(items)
+    offset = int(hashlib.sha256(variation.encode("utf-8")).hexdigest()[:8], 16) % len(items)
+    return list(items[offset:] + items[:offset])
+
+
+def _recently_used(ledger, fingerprint: str, job_id: str) -> bool:
+    return bool(ledger and fingerprint and ledger.seen_recently(fingerprint, job_id=job_id))
+
+
+def _remember(ledger, fingerprint: str, job_id: str, query: str, source: str) -> None:
+    if ledger and fingerprint:
+        ledger.remember(fingerprint, job_id=job_id, query=query, source=source)
 
 # Concrete physical visual mapping for abstract topics
 # Prevents generic "girl/portrait" or confusing abstract visuals
@@ -163,6 +181,9 @@ def fetch_pexels_video(
     output_path: str,
     orientation: str = "portrait",
     api_key: Optional[str] = None,
+    variation: str = "",
+    job_id: str = "",
+    ledger=None,
 ) -> bool:
     """Search and download real B-roll video from Pexels Video API."""
     pool = _stock_pool("PEXELS", api_key)
@@ -200,8 +221,14 @@ def fetch_pexels_video(
         if not videos:
             return False
 
-        # Pick best resolution file
-        for video in videos:
+        # Pick the best resolution file, rotating the candidate order per job so
+        # the same brief does not receive the same top-ranked clip every time.
+        for video in _rotated(videos, variation):
+            fingerprint = ""
+            if ledger is not None:
+                fingerprint = ledger.pexels_fingerprint(str(video.get("id", "")))
+                if _recently_used(ledger, fingerprint, job_id):
+                    continue
             files = video.get("video_files", [])
             if not files:
                 continue
@@ -230,6 +257,7 @@ def fetch_pexels_video(
                             if chunk:
                                 f.write(chunk)
                     if trim_and_scale_clip(tmp_path, output_path, orientation):
+                        _remember(ledger, fingerprint, job_id, concrete, "pexels")
                         print(f"[StockVideo] Downloaded and formatted Pexels video clip for '{concrete}'")
                         return True
             finally:
@@ -245,6 +273,9 @@ def fetch_pixabay_video(
     output_path: str,
     orientation: str = "portrait",
     api_key: Optional[str] = None,
+    variation: str = "",
+    job_id: str = "",
+    ledger=None,
 ) -> bool:
     """Search and download real B-roll video from Pixabay Video API."""
     pool = _stock_pool("PIXABAY", api_key)
@@ -284,7 +315,12 @@ def fetch_pixabay_video(
         if not hits:
             return False
 
-        for hit in hits:
+        for hit in _rotated(hits, variation):
+            fingerprint = ""
+            if ledger is not None:
+                fingerprint = ledger.pixabay_fingerprint(str(hit.get("id", "")))
+                if _recently_used(ledger, fingerprint, job_id):
+                    continue
             videos = hit.get("videos", {})
             # Prefer 'medium' or 'large'
             choice = videos.get("medium") or videos.get("large") or videos.get("small")
@@ -303,6 +339,7 @@ def fetch_pixabay_video(
                             if chunk:
                                 f.write(chunk)
                     if trim_and_scale_clip(tmp_path, output_path, orientation):
+                        _remember(ledger, fingerprint, job_id, concrete, "pixabay")
                         print(f"[StockVideo] Downloaded and formatted Pixabay video clip for '{concrete}'")
                         return True
             finally:
@@ -317,6 +354,9 @@ def fetch_archive_org_clip(
     query: str,
     output_path: str,
     orientation: str = "portrait",
+    variation: str = "",
+    job_id: str = "",
+    ledger=None,
 ) -> bool:
     """Search Internet Archive for public domain movie footage matching the concrete subject."""
     concrete = resolve_concrete_subject(query)
@@ -342,9 +382,12 @@ def fetch_archive_org_clip(
             return False
             
         docs = res.json().get("response", {}).get("docs", [])
-        for doc in docs:
+        for doc in _rotated(docs, variation):
             identifier = doc.get("identifier", "")
             if not identifier:
+                continue
+            fingerprint = ledger.archive_fingerprint(identifier) if ledger is not None else ""
+            if _recently_used(ledger, fingerprint, job_id):
                 continue
             meta_res = requests.get(
                 f"https://archive.org/metadata/{identifier}",
@@ -373,6 +416,7 @@ def fetch_archive_org_clip(
                                 if chunk:
                                     f.write(chunk)
                         if trim_and_scale_clip(tmp_path, output_path, orientation):
+                            _remember(ledger, fingerprint, job_id, concrete, "archive.org")
                             print(f"[StockVideo] Archive.org public clip retrieved for '{concrete}' ({identifier})")
                             return True
                 finally:
@@ -387,15 +431,23 @@ def fetch_best_real_video(
     query: str,
     output_path: str,
     orientation: str = "portrait",
+    variation: str = "",
+    job_id: str = "",
+    ledger=None,
 ) -> bool:
     """Waterfall search across Pexels, Pixabay, and Archive.org to retrieve a genuine video."""
+    options = {
+        "variation": variation,
+        "job_id": job_id,
+        "ledger": ledger,
+    }
     # 1. Pexels
-    if fetch_pexels_video(query, output_path, orientation):
+    if fetch_pexels_video(query, output_path, orientation, **options):
         return True
     # 2. Pixabay
-    if fetch_pixabay_video(query, output_path, orientation):
+    if fetch_pixabay_video(query, output_path, orientation, **options):
         return True
     # 3. Archive.org
-    if fetch_archive_org_clip(query, output_path, orientation):
+    if fetch_archive_org_clip(query, output_path, orientation, **options):
         return True
     return False

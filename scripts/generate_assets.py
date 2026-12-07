@@ -40,6 +40,7 @@ if __package__:
         stable_visual_seed,
     )
     from .visual_director import apply_motion_direction, assign_visual_language
+    from .fallback_storyboard import build_varied_storyboard
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -47,7 +48,7 @@ if __package__:
     from .open_stack import try_audiocraft_score, upscale_still
     from .timeline_export import export_otio
     from .visual_quality import audit_visual_plan
-    from .word_semantics import analyze_words
+    from .word_semantics import analyze_words, CONCRETE_HINTS
     from .kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from .reference_analyzer import prepare_reference_images, reference_prompt_context
     from .senior_editor import apply_edit_plan, load_profile as load_style_profile
@@ -86,6 +87,7 @@ else:
         stable_visual_seed,
     )
     from visual_director import apply_motion_direction, assign_visual_language
+    from fallback_storyboard import build_varied_storyboard
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -93,7 +95,7 @@ else:
     from open_stack import try_audiocraft_score, upscale_still
     from timeline_export import export_otio
     from visual_quality import audit_visual_plan
-    from word_semantics import analyze_words
+    from word_semantics import analyze_words, CONCRETE_HINTS
     from kokoro_tts import generate_from_environment as generate_kokoro_from_environment
     from reference_analyzer import prepare_reference_images, reference_prompt_context
     from senior_editor import apply_edit_plan, load_profile as load_style_profile
@@ -126,6 +128,27 @@ VOICE_PROSODY = {
 }
 RAW_PROMPT = os.environ.get("PROMPT", "Create a cinematic short film on how AI is transforming global finance").strip()
 JOB_ID = os.environ.get("CINEMA_JOB_ID", "").strip() or str(time.time_ns())
+
+
+def _reference_files_are_current(path: str) -> bool:
+    """Ignore reference files left behind by an unrelated earlier production.
+
+    GitHub Actions starts from a clean checkout, but a local or notebook worker
+    keeps old manifests on disk. Applying a stale edit cadence or reference
+    image is a direct cause of a new brief looking like the previous reel.
+    """
+    if os.environ.get("CINEMA_REFERENCE_ENABLED", "1").casefold() in {"0", "false", "no"}:
+        return False
+    try:
+        max_age = float(os.environ.get("CINEMA_REFERENCE_MAX_AGE_SECONDS", "21600"))
+    except ValueError:
+        max_age = 21600.0
+    try:
+        return os.path.isfile(path) and (time.time() - os.path.getmtime(path)) <= max_age
+    except OSError:
+        return False
+
+
 SCENE_MEDIA_FILES: dict[int, list[str]] = {}
 SCENE_MEDIA_CREDITS: dict[int, str] = {}
 _AI_IMAGE_COOLDOWN_UNTIL = 0.0
@@ -303,7 +326,7 @@ def clean_json_response(raw_text: str) -> dict:
     return json.loads(cleaned)
 
 
-def build_fallback_storyboard(
+def _legacy_build_fallback_storyboard(
     prompt: str,
     brand: str,
     color: str,
@@ -311,7 +334,7 @@ def build_fallback_storyboard(
     is_hinglish: bool,
     min_words: int = 60,
 ) -> dict:
-    """Topic-aware degraded storyboard; never repeats a fixed sample film."""
+    """Retained only for reproducing old production reports; not used by new jobs."""
     latest_request = re.search(
         r"Latest request:\s*(.*?)(?:\n\n|$)", prompt, re.IGNORECASE | re.DOTALL
     )
@@ -549,6 +572,31 @@ def build_fallback_storyboard(
 
 
 
+def build_fallback_storyboard(
+    prompt: str,
+    brand: str,
+    color: str,
+    mode: str,
+    is_hinglish: bool,
+    min_words: int = 60,
+) -> dict:
+    """Subject-led degraded storyboard, rotated by the current production key.
+
+    This is still an authored fallback, never a claim of researched reporting,
+    but it no longer reuses one fixed narrative and one fixed set of shots for
+    every request of the same topic class.
+    """
+    return build_varied_storyboard(
+        prompt,
+        brand,
+        color,
+        mode,
+        is_hinglish,
+        min_words=min_words,
+        job_id=JOB_ID,
+    )
+
+
 def generate_storyboard(
     prompt: str,
     sys_prompt: str,
@@ -686,59 +734,131 @@ def generate_storyboard(
             except Exception as error:
                 print(f"Free LLM storyboard failed validation; trying Pollinations: {error}")
 
-    # 4) Keyless Pollinations fallback. The POST /openai endpoint bills a shared
-    # key that is frequently over budget, while the documented GET text endpoint
-    # still answers anonymously. Staying on GET means a free production still
-    # gets a real, topic-specific storyboard instead of the generic template.
+    # 4) Keyless Pollinations. The OpenAI-compatible POST endpoint is tried
+    # first because `response_format: json_object` yields a complete, valid
+    # storyboard far more reliably than embedding a long prompt in a GET URL.
+    # That reliability is what keeps a keyless production on a real,
+    # topic-specific script instead of the generic degraded template. A 402
+    # means the shared free-tier budget is exhausted, so it is respected
+    # immediately; transport/server failures fall through to the GET endpoint.
     pollinations_error = None
     free_model = os.environ.get("POLLINATIONS_TEXT_MODEL", "openai")
-    retry_prompt = f"{user_prompt}\n\nRespond with valid JSON only."
-    for attempt in range(2):
+    json_instruction = (
+        "\n\nReturn one complete, valid JSON object only. "
+        "Do not wrap it in Markdown and do not omit the narration or scenes."
+    )
+    free_tier_exhausted = False
+    post_prompt = f"{user_prompt}{json_instruction}"
+    for post_attempt in range(2):
         try:
-            prompt_text = f"{sys_prompt}\n\n{retry_prompt}"
-            params = {
-                "model": free_model,
-                "json": "true",
-                "seed": stable_visual_seed(JOB_ID, attempt, retry_prompt),
-            }
-            # Keep the URL inside the usual gateway limit; the long director
-            # instructions can travel as the documented `system` parameter.
-            if len(prompt_text) > 6000:
-                path_prompt = retry_prompt
-                params["system"] = sys_prompt
-            else:
-                path_prompt = prompt_text
-            url = "https://text.pollinations.ai/" + urllib.parse.quote(path_prompt, safe="")
-            response = requests.get(
-                url,
-                params=params,
-                headers={"User-Agent": "cinema-studio/1.0"},
-                timeout=90,
+            post_response = requests.post(
+                "https://text.pollinations.ai/openai",
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "cinema-studio/1.0",
+                },
+                json={
+                    "model": free_model,
+                    "messages": [
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": post_prompt},
+                    ],
+                    "response_format": {"type": "json_object"},
+                    "max_tokens": 8192,
+                    "temperature": 0.9,
+                },
+                timeout=75,
             )
-            if response.status_code == 429 and attempt == 0:
-                pollinations_error = f"HTTP 429: {response.text[:180]}"
-                print("Pollinations free tier is busy; waiting 50s for one retry.")
-                time.sleep(50)
-                continue
-            if response.status_code != 200:
-                pollinations_error = f"HTTP {response.status_code}: {response.text[:180]}"
-                print(f"Pollinations status {response.status_code}; moving to fallback.")
-                break
-            raw = response.text
-            if not raw.lstrip().startswith(("{", "[")):
-                raise ValueError("Pollinations returned prose instead of JSON.")
-            result = validate_storyboard(clean_json_response(raw), minimum_words)
-            result["storyboardProvider"] = f"pollinations-get:{free_model}"
-            print(f"Creative director used keyless Pollinations GET ({free_model}).")
-            return result
+            if post_response.status_code == 200:
+                payload = post_response.json()
+                choices = payload.get("choices") or []
+                raw = (
+                    choices[0].get("message", {}).get("content", "")
+                    if choices else str(payload)
+                )
+                try:
+                    result = validate_storyboard(
+                        clean_json_response(str(raw)), minimum_words
+                    )
+                except ValueError as error:
+                    pollinations_error = str(error)
+                    if post_attempt == 0:
+                        post_prompt = (
+                            f"{user_prompt}{json_instruction}\n\n"
+                            f"The previous response was invalid: {error}. Return a fresh, "
+                            f"complete JSON object with at least {minimum_words} narration "
+                            "words and visually distinct, topic-specific scenes. "
+                            "Do not shorten the narration."
+                        )
+                        print("Pollinations storyboard failed validation; retrying once with an explicit minimum.")
+                        continue
+                    break
+                result["storyboardProvider"] = "pollinations:openai"
+                print("Creative director used keyless Pollinations (openai JSON mode).")
+                return result
+            pollinations_error = f"HTTP {post_response.status_code}: {post_response.text[:180]}"
+            if post_response.status_code == 402:
+                free_tier_exhausted = True
+                print(
+                    "Pollinations free tier is exhausted (HTTP 402); "
+                    "skipping the GET retry and using the explicit fallback."
+                )
+            else:
+                print(f"Pollinations POST status {post_response.status_code}; trying GET.")
+            break
         except Exception as error:
             pollinations_error = str(error)
-            print(f"Pollinations storyboard attempt {attempt + 1} failed: {error}")
-            retry_prompt = (
-                f"{user_prompt}\n\nThe last response failed validation. Return a fresh, "
-                f"complete JSON object with at least {minimum_words} narration words and "
-                "visually distinct, topic-specific scenes. Do not shorten the narration."
-            )
+            print(f"Pollinations POST unavailable; trying GET: {error}")
+            break
+
+    retry_prompt = f"{user_prompt}\n\nRespond with valid JSON only."
+    if not free_tier_exhausted:
+        for attempt in range(2):
+            try:
+                prompt_text = f"{sys_prompt}\n\n{retry_prompt}"
+                params = {
+                    "model": free_model,
+                    "json": "true",
+                    "seed": stable_visual_seed(JOB_ID, attempt, retry_prompt),
+                }
+                # Keep the URL inside the usual gateway limit; the long director
+                # instructions can travel as the documented `system` parameter.
+                if len(prompt_text) > 6000:
+                    path_prompt = retry_prompt
+                    params["system"] = sys_prompt
+                else:
+                    path_prompt = prompt_text
+                url = "https://text.pollinations.ai/" + urllib.parse.quote(path_prompt, safe="")
+                response = requests.get(
+                    url,
+                    params=params,
+                    headers={"User-Agent": "cinema-studio/1.0"},
+                    timeout=90,
+                )
+                if response.status_code == 429 and attempt == 0:
+                    pollinations_error = f"HTTP 429: {response.text[:180]}"
+                    print("Pollinations free tier is busy; waiting 50s for one retry.")
+                    time.sleep(50)
+                    continue
+                if response.status_code != 200:
+                    pollinations_error = f"HTTP {response.status_code}: {response.text[:180]}"
+                    print(f"Pollinations GET status {response.status_code}; moving to fallback.")
+                    break
+                raw = response.text
+                if not raw.lstrip().startswith(("{", "[")):
+                    raise ValueError("Pollinations returned prose instead of JSON.")
+                result = validate_storyboard(clean_json_response(raw), minimum_words)
+                result["storyboardProvider"] = f"pollinations-get:{free_model}"
+                print(f"Creative director used keyless Pollinations GET ({free_model}).")
+                return result
+            except Exception as error:
+                pollinations_error = str(error)
+                print(f"Pollinations GET attempt {attempt + 1} failed: {error}")
+                retry_prompt = (
+                    f"{user_prompt}\n\nThe last response failed validation. Return a fresh, "
+                    f"complete JSON object with at least {minimum_words} narration words and "
+                    "visually distinct, topic-specific scenes. Do not shorten the narration."
+                )
 
     detail = f" Provider diagnostic: {pollinations_error}" if pollinations_error else ""
     print(f"All AI storyboard providers unavailable; using explicit degraded fallback.{detail}")
@@ -1887,7 +2007,14 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
     clip_path = os.path.join("public", "media", f"scene_{idx}_stock.mp4")
     # If API keys are supplied for professional stock video, check them first
     if has_stock_video_keys():
-        if fetch_best_real_video(query, clip_path, orientation):
+        if fetch_best_real_video(
+            query,
+            clip_path,
+            orientation,
+            variation=f"{JOB_ID}:{idx}",
+            job_id=JOB_ID,
+            ledger=_media_memory(),
+        ):
             return f"media/scene_{idx}_stock.mp4", "video"
     if try_archive_org_video(query, idx, orientation, clip_path):
         return f"media/scene_{idx}_stock.mp4", "video"
@@ -2572,29 +2699,46 @@ async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
 def enforce_explainer_visuals(
     scenes: list[dict[str, Any]], topic_kind: str
 ) -> list[dict[str, Any]]:
-    """Make an explainer coherent instead of matching stock to literal words.
+    """Keep concrete explainer beats in live action; graphic only the abstract ones.
 
-    Abstract topics have no honest stock footage. A search for "workflow" or
-    "system" returns a random gramophone or a protest photo, which is worse than
-    no footage at all. Explainers are therefore built from authored graphics:
-    a typographic hook, animated character beats, measured data and process
-    diagrams, and a designed end frame.
+    Abstract topics have no honest stock footage: a search for "workflow" or
+    "system" can return a random gramophone. Those beats should be authored
+    graphics. But forcing *every* explainer scene to a designed card removed all
+    real cinematography and made each explainer look like the same slide deck.
+    Scenes whose visual query names a filmable subject now stay media-backed.
     """
     if topic_kind not in {"explainer", "technology"} or not scenes:
         return scenes
     animated = {"character_explain", "cartoon_story", "three_d_product"}
     graphic_cycle = ["data_viz", "process_diagram", "split_compare", "step_list"]
-    middle_index = 0
+    shot_hint = re.compile(
+        r"\b(?:wide|macro|closeup|close-up|overhead|aerial|silhouette|"
+        r"reflection|low-angle|detail|establishing|footage|photograph|"
+        r"texture|workbench|studio|location|exterior|interior|object)\b",
+        re.IGNORECASE,
+    )
+    graphic_index = 0
     for index, scene in enumerate(scenes):
         if not isinstance(scene, dict) or scene.get("type") in animated:
             continue
-        if index == 0:
+        query = str(scene.get("visualQuery", "")).strip()
+        filmable = bool(CONCRETE_HINTS.search(query) or shot_hint.search(query))
+        if index == 0 and scene.get("type") not in {"cinema_hero", "cinema_outro"}:
             scene["type"] = "cinema_hero"
-        elif index == len(scenes) - 1:
+        if index == len(scenes) - 1 and scene.get("type") not in {"cinema_hero", "cinema_outro"}:
             scene["type"] = "cinema_outro"
-        else:
-            scene["type"] = graphic_cycle[middle_index % len(graphic_cycle)]
-            middle_index += 1
+        if filmable and index not in (0, len(scenes) - 1):
+            # A filmable beat keeps its authored scene type and receives real
+            # footage or photography in the media loop.
+            if str(scene.get("mediaMode", "")).casefold() in {"", "graphic", "still"}:
+                scene["mediaMode"] = "video" if index % 2 else "image"
+            continue
+        if filmable:
+            if str(scene.get("mediaMode", "")).casefold() in {"", "graphic", "still"}:
+                scene["mediaMode"] = "video"
+            continue
+        scene["type"] = graphic_cycle[graphic_index % len(graphic_cycle)]
+        graphic_index += 1
         scene["mediaMode"] = "graphic"
         scene["mediaFile"] = ""
         scene["mediaKind"] = "none"
@@ -2623,6 +2767,7 @@ def main():
     intent = parse_prompt_intent(
         strip_viral_flags(route.prompt),
         route.format_hint,
+        variation_key=JOB_ID,
     )
     # Short-form films need trend awareness even when the operator forgets the
     # --trending flag. Keep the lookup bounded and optional so a blocked or slow
@@ -2679,6 +2824,7 @@ def main():
         intent.mode,
         intent.duration_sec,
         trending_context=trending_context,
+        variation_key=JOB_ID,
     )
     scene_count_instruction = f"exactly {viral_plan.scene_count}"
 
@@ -2715,7 +2861,10 @@ def main():
         )
 
     prompt_context = os.environ.get("PROMPT_CONTEXT", "").strip()
-    reference_context = reference_prompt_context("out/reference_style.json")
+    reference_context = (
+        reference_prompt_context("out/reference_style.json")
+        if _reference_files_are_current("out/reference_style.json") else ""
+    )
     if reference_context:
         prompt_context = "\n".join(part for part in (prompt_context, reference_context) if part)
     if trending_context and not route.research_context:
@@ -2829,7 +2978,10 @@ def main():
     # A supplied reference video now produces a measured edit plan. Apply it
     # before scene timing so weights and typography affect both the Remotion
     # timeline and the already-synthesised narration duration.
-    style_profile = load_style_profile("out/reference_style_profile.json")
+    style_profile = (
+        load_style_profile("out/reference_style_profile.json")
+        if _reference_files_are_current("out/reference_style_profile.json") else {}
+    )
     if style_profile.get("available"):
         scenes = apply_edit_plan(scenes, style_profile, total_duration)
 
@@ -2847,8 +2999,11 @@ def main():
         scenes,
         max_clips=max(0, min(8, int(os.environ.get("CINEMA_MAX_VIDEO_CLIPS", "5")))),
     )
-    reference_scene_assets = prepare_reference_images(
-        scenes, "out/reference_manifest.json", orientation, "public"
+    reference_scene_assets = (
+        prepare_reference_images(
+            scenes, "out/reference_manifest.json", orientation, "public"
+        )
+        if _reference_files_are_current("out/reference_manifest.json") else {}
     )
 
     for idx, scene in enumerate(scenes):

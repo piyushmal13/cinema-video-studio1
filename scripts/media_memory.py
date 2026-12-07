@@ -165,5 +165,13 @@ class MediaUsageLedger:
         return _fingerprint("openverse", identity)
 
     @staticmethod
+    def pexels_fingerprint(identifier: str) -> str:
+        return _fingerprint("pexels", identifier)
+
+    @staticmethod
+    def pixabay_fingerprint(identifier: str) -> str:
+        return _fingerprint("pixabay", identifier)
+
+    @staticmethod
     def archive_fingerprint(identifier: str) -> str:
         return _fingerprint("archive", identifier)

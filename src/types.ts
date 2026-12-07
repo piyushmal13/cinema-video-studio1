@@ -55,6 +55,9 @@ export interface SceneItem {
   rightLabel?: string;
   barValues?: { label: string; value: number }[];
   visualQuery?: string;
+  /** Production-scoped seed from the storyboard; keeps repeated headlines from
+   * producing identical generated artwork. */
+  visualSeed?: number;
   mediaFile?: string;
   mediaFiles?: string[];
   mediaKind?: 'video' | 'image' | 'none';
@@ -108,6 +111,7 @@ export interface VideoProps extends Record<string, unknown> {
   beatSync?: boolean;
   beatTimestamps?: number[];
   totalDurationSec: number;
+  jobId?: string;
   scenes: SceneItem[];
   words: WordTiming[];
   wordAnalysis?: WordAnalysis[];

@@ -240,7 +240,12 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const graphicMode = !(videoData.isLandscape || videoData.format === 'landscape');
   // One stable seed per film: every scene samples a different backdrop and
   // graphic layout from it, so two reels on the same topic still differ.
-  const videoSeed = scenes.map((item) => item.headline || '').join('|').slice(0, 240);
+  const videoSeed = [
+    videoData.jobId || '',
+    ...scenes.map((item) =>
+      `${item.visualSeed ?? ''}:${item.headline || ''}:${item.visualQuery || ''}`
+    ),
+  ].join('|').slice(0, 400);
   // Hard cuts. Crossfades padded every boundary and made the reel feel soft
   // and late; a clean cut is what a short-form edit actually uses.
   const defaultTransitionFrames = 0;

@@ -1,3 +1,4 @@
+import hashlib
 import math
 import os
 import re
@@ -56,14 +57,26 @@ VOICE_ROTATION = [
 ]
 
 
-def _voice_for(text: str) -> str:
-    """Pick a narrator deterministically so two films do not sound identical."""
+def _voice_for(text: str, variation_key: str = "") -> str:
+    """Pick a narrator deterministically so two films do not sound identical.
+
+    The variation key is the production job ID. Without it, sending the same
+    brief twice always selects the same narrator, which is one of the reasons
+    repeated reels felt like the same film with a different render.
+    """
     cleaned = " ".join(text.lower().split())[:400]
     score = sum((index + 1) * ord(char) for index, char in enumerate(cleaned))
+    if variation_key:
+        digest = hashlib.sha256(f"{variation_key}\0{cleaned}".encode("utf-8")).hexdigest()
+        score += int(digest[:8], 16)
     return VOICE_ROTATION[score % len(VOICE_ROTATION)]
 
 
-def parse_prompt_intent(prompt: str, format_hint: str = "vertical") -> PromptIntent:
+def parse_prompt_intent(
+    prompt: str,
+    format_hint: str = "vertical",
+    variation_key: str = "",
+) -> PromptIntent:
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("A non-empty Telegram prompt is required.")
     if format_hint not in {"vertical", "landscape"}:
@@ -108,7 +121,7 @@ def parse_prompt_intent(prompt: str, format_hint: str = "vertical") -> PromptInt
         voice = "hi-IN-MadhurNeural"
     else:
         language = "English"
-        voice = _voice_for(original)
+        voice = _voice_for(original, variation_key)
 
     if re.search(r"\b(?:female|woman|women)\s+(?:voice|voiceover|narrator|narration)\b|\b(?:voice|voiceover|narrator|narration)\s+(?:female|woman)\b|--female\b", lower):
         voice = "hi-IN-SwaraNeural" if language != "English" else "en-US-AvaMultilingualNeural"

@@ -168,6 +168,7 @@ def build_viral_plan(
     duration_sec: int,
     *,
     trending_context: str = "",
+    variation_key: str = "",
 ) -> ViralPlan:
     lower = prompt.casefold()
     if "--meme" in lower:
@@ -200,7 +201,12 @@ def build_viral_plan(
         if fast_cuts
         else max(7, min(12, round(duration_sec / 4.5)))
     )
-    digest = hashlib.sha256(f"{archetype}\0{prompt.strip().casefold()}".encode("utf-8")).hexdigest()
+    # The production key rotates the hook grammar as well as the identity and
+    # voice. Without it, sending the same brief twice always produced the same
+    # opening pattern, which reads as the same reel being re-uploaded.
+    digest = hashlib.sha256(
+        f"{archetype}\0{variation_key}\0{prompt.strip().casefold()}".encode("utf-8")
+    ).hexdigest()
     hook_type = _HOOK_TYPES[int(digest[:8], 16) % len(_HOOK_TYPES)]
     return ViralPlan(
         archetype=archetype,

@@ -44,6 +44,17 @@ The visual director and Remotion renderer are now separate systems. The storyboa
 
 The default GitHub runner still uses best-effort public media and the existing AI providers. A configured ComfyUI image workflow can create a larger coherent photo batch on a GPU host; the repository does not silently download large checkpoints or assume GPU hardware.
 
+## Reel variety and keyless reliability
+
+See [docs/REEL_VARIETY_AND_QUALITY.md](docs/REEL_VARIETY_AND_QUALITY.md) for the repetition audit and the controls added to keep consecutive reels distinct.
+
+- The keyless storyboard path now tries the Pollinations OpenAI-compatible JSON endpoint before the GET text endpoint. A 402 free-tier limit is respected immediately; other failures fall through to GET. This keeps a no-key production on a real, topic-specific script instead of the authored fallback.
+- The fallback itself is no longer one fixed six-scene template per topic class. It selects among five beat sequences, several shot variants and several narration variants using the production key, keeps concrete subjects filmable, and stays explicitly marked as degraded.
+- Hook grammar and the English narrator now rotate with the production key, not only with the prompt text. The same brief sent twice no longer opens the same way or sounds like the same voice.
+- Explainer and technology reels keep real footage where the visual query names a filmable subject. Only abstract beats become authored graphics.
+- Render seeds include the job ID and each scene's visual seed and query, so reused headlines cannot produce identical generated artwork.
+- Pexels, Pixabay and Archive.org selection is seeded per production and checked against the media-usage ledger, and stale reference files from an earlier local production are ignored by default.
+
 ## Market research and source discipline
 
 Current market requests use a separate route from general explainers. The public data pass requests indicative Yahoo Finance quotes for GC=F gold futures, the US Dollar Index, US 10-year Treasury yield, NIFTY 50 and NASDAQ Composite, then adds bounded Google News RSS / DuckDuckGo context. Quote timestamps and available sources are carried into the production context.

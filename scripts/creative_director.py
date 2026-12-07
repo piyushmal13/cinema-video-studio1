@@ -528,18 +528,42 @@ def diversify_scenes(scenes: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "aerial panoramic environment footage shot",
         "cinematic laboratory instrument detail shot",
     ]
+    headline_variants = (
+        "A closer look",
+        "What changes here",
+        "The other side",
+        "Follow the evidence",
+        "One more angle",
+        "The visible result",
+    )
     seen_queries: set[str] = set()
+    seen_headlines: set[str] = set()
     for index, scene in enumerate(scenes):
         query = re.sub(r"\s+", " ", str(scene.get("visualQuery", "")).strip())
         if not query:
             continue
         key = query.casefold()
-        if key in seen_queries:
+        duplicate = key in seen_queries
+        if duplicate:
             angle = angle_variants[index % len(angle_variants)]
             words = (query + " " + angle).split()
             query = " ".join(words[:7])
             if query.casefold() in seen_queries:
                 query = " ".join((angle + " " + str(index + 1) + " sequence").split()[:7])
+            # A duplicated scene is a copy of an earlier beat. Changing only the
+            # query leaves the same headline on screen, and the renderer seeds
+            # its artwork from headlines, so the duplicate still looks identical.
+            headline = str(scene.get("headline", "")).strip()
+            if headline.casefold() in seen_headlines:
+                candidate = headline_variants[index % len(headline_variants)]
+                suffix = 1
+                while candidate.casefold() in seen_headlines and suffix <= 6:
+                    suffix += 1
+                    candidate = headline_variants[(index + suffix) % len(headline_variants)]
+                scene["headline"] = candidate
+                scene["kicker"] = f"BEAT {index + 1}"
         scene["visualQuery"] = query
         seen_queries.add(query.casefold())
+        if str(scene.get("headline", "")).strip():
+            seen_headlines.add(str(scene["headline"]).casefold())
     return scenes
