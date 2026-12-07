@@ -43,6 +43,9 @@ if __package__:
     from .fallback_storyboard import build_varied_storyboard
     from .viral_craft import build_edit_plan
     from .senior_editor_pass import apply_editor_pass
+    from .master_director import (
+        apply_master_direction, build_master_direction, direction_instruction,
+    )
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -92,6 +95,9 @@ else:
     from fallback_storyboard import build_varied_storyboard
     from viral_craft import build_edit_plan
     from senior_editor_pass import apply_editor_pass
+    from master_director import (
+        apply_master_direction, build_master_direction, direction_instruction,
+    )
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -2867,6 +2873,16 @@ def main():
     )
     scene_count_instruction = f"exactly {viral_plan.scene_count}"
 
+    # One authoritative direction object for script, psychology, 2D/3D, camera,
+    # lens, lighting, mood, effects, keyframes, sound and marketing.
+    master_direction = build_master_direction(
+        subject_text,
+        identity,
+        viral_plan,
+        scene_count=viral_plan.scene_count,
+        allow_gemini=not offline_mode,
+    )
+
     brand_style_instruction = (
         "IFXTRADES EDITORIAL STANDARD: This is a premium financial-technology explainer, not a hype ad. "
         "Use near-black/obsidian and deep navy backgrounds (#05080F, #0B132B); white primary typography; "
@@ -2893,6 +2909,7 @@ def main():
         color=intent.color,
         mode=intent.mode,
     )
+    sys_prompt += "\n\n" + direction_instruction(master_direction)
     if route.documentary:
         sys_prompt += "\n\n" + documentary_direction(
             route.duration_sec,
@@ -2949,6 +2966,7 @@ def main():
     # specificity before any media is fetched. Gemini is used when configured;
     # the deterministic editor runs otherwise.
     storyboard = apply_editor_pass(storyboard, allow_gemini=not offline_mode)
+    storyboard = apply_master_direction(storyboard, master_direction)
 
     # A user-supplied script is the canonical voiceover. The model only directs its visuals.
     narration_source = (
@@ -3178,6 +3196,7 @@ def main():
         "editorNotes": storyboard.get("editorNotes", []),
         "editorScore": storyboard.get("editorScore"),
         "editorSource": storyboard.get("editorSource", "local-editor"),
+        "masterDirection": master_direction,
         "voiceProvider": VOICE_PROVIDER,
         "degradedMode": bool(storyboard.get("degradedMode", False)),
         "researchContext": trending_context,

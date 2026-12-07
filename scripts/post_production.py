@@ -46,6 +46,14 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
     kind = _safe_text(data.get("topicKind")) or "general"
     format_name = "9:16 vertical" if data.get("format") == "vertical" else "16:9 widescreen"
     hashtags = _hashtags(data)
+    marketing = data.get("masterDirection", {}).get("marketing", {}) if isinstance(data.get("masterDirection"), dict) else {}
+    directed_tags = [
+        _safe_text(tag).lstrip("#")
+        for tag in marketing.get("hashtags", [])
+        if isinstance(tag, str) and _safe_text(tag)
+    ]
+    if directed_tags:
+        hashtags = ["#" + tag for tag in dict.fromkeys(directed_tags)][:8]
 
     notes = []
     if kind == "market_update":
@@ -61,7 +69,11 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
     if provider:
         notes.append(f"Production engine: {provider}")
 
-    caption_parts = [title, description]
+    directed_caption = _safe_text(marketing.get("caption"))
+    directed_cta = _safe_text(marketing.get("cta"))
+    caption_parts = [directed_caption or title, description]
+    if directed_cta and directed_cta.casefold() not in " ".join(caption_parts).casefold():
+        caption_parts.append(directed_cta)
     if notes:
         caption_parts.append(notes[0])
     caption_parts.append(" ".join(hashtags))

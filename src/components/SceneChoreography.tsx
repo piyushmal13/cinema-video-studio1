@@ -20,6 +20,8 @@ export const SceneChoreography: React.FC<{
   beatTimestamps?: number[];
   craft?: SceneCraft;
   accentColor?: string;
+  mood?: string;
+  effects?: string[];
 }> = ({
   children,
   sceneIndex,
@@ -29,6 +31,8 @@ export const SceneChoreography: React.FC<{
   beatTimestamps = [],
   craft,
   accentColor = '#00D4FF',
+  mood = '',
+  effects = [],
 }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -47,6 +51,14 @@ export const SceneChoreography: React.FC<{
       return middle.length ? middle[Math.floor(middle.length / 2)] : Number.POSITIVE_INFINITY;
     })();
   const afterCut = atSec >= cutAtSec;
+
+  const moodText = mood.toLowerCase();
+  let grade = 'contrast(1.04) saturate(1.02)';
+  if (/premium|quiet|minimal/.test(moodText)) grade = 'contrast(1.02) saturate(0.9)';
+  else if (/high.energy|kinetic|energetic/.test(moodText)) grade = 'contrast(1.12) saturate(1.16)';
+  else if (/analytical|cool|data/.test(moodText)) grade = 'contrast(1.08) saturate(0.88) hue-rotate(-4deg)';
+  else if (/warm|documentary/.test(moodText)) grade = 'sepia(0.08) contrast(1.05)';
+  if (effects.some((item) => /grain|film/i.test(item))) grade += ' brightness(0.99)';
 
   const scale = (1 + (motion.scale - 1) * 0.55) * (afterCut ? 1.035 : 1);
   const translateX = motion.x * width * 0.28 + (afterCut ? width * 0.012 : 0);
@@ -151,7 +163,7 @@ export const SceneChoreography: React.FC<{
           transform: `scale(${scale}) translate(${translateX}px, ${translateY}px) rotate(${rawRotate * 0.6}deg)`,
           opacity: motion.opacity * holdDim,
           transformOrigin: '50% 50%',
-          filter: afterCut ? 'contrast(1.06) saturate(1.04)' : undefined,
+          filter: afterCut ? `${grade} contrast(1.06)` : grade,
         }}
       >
         {children}

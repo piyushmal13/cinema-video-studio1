@@ -75,6 +75,13 @@ export interface SceneItem {
   editNote?: string;
   /** Explicit keyframe choreography produced by scripts/viral_craft.py. */
   craft?: import('./choreography/keyframes').SceneCraft;
+  /** Master-director art direction (bounded strings, no facts). */
+  lens?: string;
+  lighting?: string;
+  mood?: string;
+  shot?: string;
+  effects?: string[];
+  artDirection?: string;
   /** Animated character direction for character_explain / cartoon_story. */
   characterAction?: CharacterAction;
   characterStyle?: CharacterStyle;
@@ -107,6 +114,12 @@ export interface VideoProps extends Record<string, unknown> {
   format?: 'vertical' | 'landscape';
   viralMode?: 'phonk' | 'meme' | 'cinema' | 'newsroom' | 'commercial' | 'explainer' | 'travel' | 'story' | 'technology' | 'editorial';
   editingStyle?: string;
+  masterDirection?: {
+    source?: string;
+    visualSystem?: { style?: string; medium?: string; palette?: string; typography?: string; mood?: string };
+    camera?: { lens?: string; movementGrammar?: string; framing?: string; depthOfField?: string };
+    marketing?: { caption?: string; hashtags?: string[]; cta?: string; coverIdea?: string };
+  };
   storyShape?: string;
   motionSignature?: string;
   motionMotifs?: string[];

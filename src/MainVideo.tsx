@@ -360,6 +360,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     beatTimestamps={videoData.beatTimestamps}
                     craft={scene.craft}
                     accentColor={themeColor}
+                    mood={scene.mood}
+                    effects={scene.effects}
                   >
                   <CinemaBackdrop
                     mediaFile={graphicMode ? '' : cleanMedia}

@@ -3,7 +3,7 @@
 ## How the stages now connect
 
 1. **Trigger** — Telegram → Cloudflare Worker → `repository_dispatch` → `render-video.yml`.
-2. **Direction** — intent, topic kind, research, creative identity, viral plan.
+2. **Direction** — intent, topic kind, research, creative identity, viral plan, then the **master director** (`scripts/master_director.py`). It produces one JSON brief covering concept and audience psychology, script/line discipline, 2D/3D visual system, camera and lens, lighting and mood, effects, keyframe editing policy, sound and marketing. With `GEMINI_API_KEY` it is model-generated; otherwise a deterministic director fills the same schema. Its compact form is appended to the storyboard system prompt, and its bounded per-scene fields (`lens`, `lighting`, `mood`, `effects`, `artDirection`) are merged after validation. Marketing copy feeds `post_production.py`.
 3. **Storyboard** — Ollama → Gemini → free OpenAI-compatible providers →
    Pollinations POST/GET → varied subject-led fallback.
 4. **Senior editor pass (new)** — `scripts/senior_editor_pass.py` critiques
