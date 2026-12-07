@@ -107,6 +107,16 @@ class ProductionIdentityTests(unittest.TestCase):
         self.assertNotEqual(result[0]["headline"], result[1]["headline"])
 
 
+class AudioCraftTests(unittest.TestCase):
+    def test_reveal_drops_are_framed_around_decision_points_only(self):
+        filters = generate_assets._reveal_drop_filters([1.0, 5.5])
+        self.assertEqual(len(filters), 2)
+        self.assertIn("between(t,0.840,1.100)", filters[0])
+        self.assertIn("between(t,5.340,5.600)", filters[1])
+        self.assertEqual(generate_assets._reveal_drop_filters([0.1]), [])
+        self.assertEqual(generate_assets._reveal_drop_filters(None), [])
+
+
 class MediaRotationTests(unittest.TestCase):
     def test_rotated_candidates_are_stable_and_job_specific(self):
         items = ["a", "b", "c", "d", "e"]

@@ -2372,12 +2372,36 @@ def trim_voiceover_silence(path: str, words: list[dict]) -> tuple[list[dict], fl
     return _retime_words(words, original_duration, new_duration), new_duration
 
 
+def _reveal_drop_filters(reveal_times: list[float] | None) -> list[str]:
+    """Frame-accurate micro-drops before a reveal.
+
+    A senior editor drops the bed just before the picture turns; an effect on
+    every cut becomes noise. Only authored decision points (the keyframe plan's
+    interrupts and resets) get this treatment.
+    """
+    filters: list[str] = []
+    for raw in (reveal_times or []):
+        try:
+            at_sec = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(at_sec) or at_sec < 0.2:
+            continue
+        start = max(0.0, at_sec - 0.16)
+        end = at_sec + 0.10
+        filters.append(
+            f"volume='if(between(t,{start:.3f},{end:.3f}),0.06,1)':eval=frame"
+        )
+    return filters
+
+
 def mix_final_audio(
     voiceover_path: str,
     score_path: str,
     output_path: str,
     scenes: list[dict],
     duration_sec: float,
+    reveal_times: list[float] | None = None,
 ) -> None:
     asset_dir = os.environ.get("CINEMA_AUDIO_ASSET_DIR", "assets/audio")
     ensure_audio_assets(asset_dir)
@@ -2404,11 +2428,14 @@ def mix_final_audio(
         )
         audio_labels.append(f"[{label}]")
 
-    filters.append(
+    mix_chain = (
         "".join(audio_labels)
         + f"amix=inputs={len(audio_labels)}:duration=first:normalize=0,"
-        "alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11[master]"
+        "alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11"
     )
+    for drop in _reveal_drop_filters(reveal_times):
+        mix_chain += "," + drop
+    filters.append(mix_chain + "[master]")
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     subprocess.run(
         [
@@ -3098,12 +3125,19 @@ def main():
             score_style=viral_plan.score_style,
         )
     boom_file, whoosh_file = synthesize_transition_sfx("public")
+    reveal_times = []
+    for craft in edit_plan["scenes"]:
+        if craft.get("interrupt"):
+            reveal_times.append(craft["interrupt"]["atSec"])
+        for reset in craft.get("resets", []):
+            reveal_times.append(reset["atSec"])
     mix_final_audio(
         "public/voiceover.mp3",
         "public/ambient_score.mp3",
         "public/master_audio.mp3",
         timed_scenes,
         total_duration,
+        reveal_times=reveal_times,
     )
 
     output = {

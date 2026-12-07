@@ -2,6 +2,7 @@ import React from 'react';
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { SceneItem } from '../types';
 import { Hybrid3DStage } from './Hybrid3DStage';
+import { ThreeDCharacterWorld } from './ThreeDCharacterWorld';
 
 /**
  * Full-frame vertical explainer composition.
@@ -472,6 +473,9 @@ export const ViralScene: React.FC<{
       ? length > 52 ? 58 : length > 34 ? 66 : 74
       : length > 70 ? 66 : length > 48 ? 76 : length > 30 ? 88 : 100
     : 62;
+  const portraitSize = portrait && craft?.role === 'hook' && !character
+    ? Math.round(size * 0.76)
+    : size;
   const subline = String(scene.subline || '').trim();
   const artSeed = hashString(`${seed}|${scene.type}|${headline}`);
   const progress = Math.min(1, (index + 1) / Math.max(1, count));
@@ -480,7 +484,14 @@ export const ViralScene: React.FC<{
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: portrait ? '0 6%' : '0 10%' }}>
       {/* Static depth field: no transforms, so the type can never shake. */}
       <Backdrop themeColor={themeColor} seed={artSeed} />
-      {!character && craft?.role && ['hook', 'turn', 'proof'].includes(craft.role) && (
+      {!character && craft?.role === 'hook' && (
+        <ThreeDCharacterWorld
+          seed={`${seed}:${scene.type}:${index}`}
+          accentColor={themeColor}
+          intensity={0.9}
+        />
+      )}
+      {!character && craft?.role && ['turn', 'proof'].includes(craft.role) && (
         <Hybrid3DStage seed={`${seed}:${scene.type}:${index}`} accentColor={themeColor} intensity={0.42} />
       )}
       <div style={{
@@ -499,7 +510,7 @@ export const ViralScene: React.FC<{
           text={headline}
           themeColor={themeColor}
           frame={frame}
-          size={size}
+          size={portraitSize}
           delays={wordDelays}
           accent={craft?.typography?.accentWord}
           stagger={craft?.typography?.mode === 'stagger_burst'}

@@ -91,6 +91,41 @@ def _keyframe(
     }
 
 
+_CAPTION_LINES = {
+    "hook": (
+        "Not what you expect.",
+        "Look closer.",
+        "Here is the real problem.",
+        "This changes in three seconds.",
+    ),
+    "setup": (
+        "That is the easy part.",
+        "But the context matters.",
+        "Watch what happens next.",
+    ),
+    "turn": (
+        "Now the view changes.",
+        "This is the part people miss.",
+        "Same subject. Different meaning.",
+    ),
+    "proof": (
+        "That is the evidence.",
+        "See the difference.",
+        "This is what actually holds up.",
+    ),
+    "payoff": (
+        "So here is the rule.",
+        "Remember this one thing.",
+        "That answers the opening question.",
+    ),
+}
+
+
+def _caption_line(role: str, seed: int) -> str:
+    options = _CAPTION_LINES.get(role, _CAPTION_LINES["setup"])
+    return options[seed % len(options)]
+
+
 def _scene_window(scene: dict[str, Any]) -> tuple[float, float]:
     try:
         start = float(scene.get("startSec", 0.0))
@@ -241,6 +276,14 @@ def build_scene_craft(
             "wordHits": word_hits,
         },
         "loopRhyme": role == "payoff",
+        "captionInterrupt": {
+            "atSec": _round(
+                (interrupt or {}).get("atSec")
+                or (start + duration * 0.55)
+            ),
+            "durationSec": 0.85,
+            "line": _caption_line(role, seed),
+        },
         "shotSize": str(scene.get("shotSize", "")),
         "cameraMotion": motion,
     }

@@ -52,6 +52,11 @@ export interface SceneCraft {
   resets?: PatternInterrupt[];
   typography: TypographyCraft;
   loopRhyme: boolean;
+  captionInterrupt?: {
+    atSec: number;
+    durationSec: number;
+    line: string;
+  };
   shotSize: string;
   cameraMotion: string;
 }

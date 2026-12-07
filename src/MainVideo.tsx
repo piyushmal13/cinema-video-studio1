@@ -203,6 +203,47 @@ const SubtitleOverlay: React.FC<{
   );
 };
 
+const CaptionInterrupt: React.FC<{
+  sceneStartSec: number;
+  themeColor: string;
+  craft?: import('./choreography/keyframes').SceneCraft;
+}> = ({ sceneStartSec, themeColor, craft }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const event = craft?.captionInterrupt;
+  if (!event) return null;
+  const atSec = sceneStartSec + frame / fps;
+  const elapsed = atSec - event.atSec;
+  if (elapsed < 0 || elapsed > event.durationSec) return null;
+  const progress = elapsed / event.durationSec;
+  const opacity = progress < 0.18
+    ? progress / 0.18
+    : progress > 0.75 ? (1 - progress) / 0.25 : 1;
+  return (
+    <div style={{
+      position: 'absolute',
+      left: '8%',
+      right: '8%',
+      top: '31%',
+      textAlign: 'center',
+      zIndex: 36,
+      pointerEvents: 'none',
+      opacity: Math.max(0, Math.min(1, opacity)),
+      transform: `scale(${0.94 + (1 - Math.abs(progress - 0.45)) * 0.06})`,
+      font: '800 clamp(22px, 4.4vw, 40px) "Montserrat", system-ui, sans-serif',
+      letterSpacing: '-0.02em',
+      color: '#FFFFFF',
+      textShadow: '0 4px 24px rgba(0,0,0,0.9)',
+    }}>
+      <span style={{
+        display: 'inline-block',
+        padding: '8px 16px',
+        borderBottom: `4px solid ${themeColor}`,
+      }}>{event.line}</span>
+    </div>
+  );
+};
+
 const TransitionFlash: React.FC = () => {
   const frame = useCurrentFrame();
   const opacity = interpolate(frame, [0, 1, 4], [0, 0.2, 0], {
@@ -380,6 +421,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       />
                     )}
                   </ShotMotion>
+                  <CaptionInterrupt
+                    sceneStartSec={scene.startSec}
+                    themeColor={themeColor}
+                    craft={scene.craft}
+                  />
                   {index === scenes.length - 1 && scene.sourceNote && (
                     <div style={{
                       position: 'absolute', left: '8%', right: '8%', bottom: '13%',

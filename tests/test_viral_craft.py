@@ -40,6 +40,8 @@ class ViralCraftTests(unittest.TestCase):
             self.assertEqual(scene["typography"]["mode"] in {
                 "word_by_word", "stagger_burst", "resolve"
             }, True)
+            self.assertTrue(scene["captionInterrupt"]["line"])
+            self.assertGreater(scene["captionInterrupt"]["durationSec"], 0)
 
     def test_hook_entry_is_already_moving_and_loop_rhymes(self):
         craft = build_scene_craft(
