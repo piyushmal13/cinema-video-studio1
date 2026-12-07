@@ -1,0 +1,248 @@
+"""End-to-end production orchestrator with verification and bounded repair.
+
+The studio has many independent providers and stages. A single failed model,
+media request or render must not lose the production. This runner:
+
+* executes each stage with an injectable command runner;
+* verifies the artefact a stage was supposed to produce;
+* retries a failed generation with a fresh production key (new creative
+  identity, hook and keyframe track) instead of replaying the same failure;
+* retries a failed render once with reduced concurrency;
+* stops after a bounded number of repairs and writes a full report.
+
+It does not replace GitHub Actions; the workflow can call it as one step, and
+local operators can run it directly.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Callable
+
+try:
+    from .visual_quality import audit_render  # noqa: F401
+except ImportError:
+    from visual_quality import audit_render  # noqa: F401
+
+
+Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
+
+DEFAULT_STAGES = (
+    "generate", "render", "quality_gate", "final_frame", "publish"
+)
+
+
+def _default_runner(command: list[str], env: dict[str, str]) -> tuple[int, str]:
+    result = subprocess.run(
+        command,
+        cwd=os.getcwd(),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=3600,
+        check=False,
+    )
+    return result.returncode, (result.stdout + "\n" + result.stderr)[-4000:]
+
+
+def verify_video_data(root: Path) -> tuple[bool, str]:
+    path = root / "public" / "video_data.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return False, f"video_data.json missing or invalid: {error}"
+    scenes = data.get("scenes")
+    if not isinstance(scenes, list) or not scenes:
+        return False, "storyboard has no scenes"
+    if not all(isinstance(scene, dict) and scene.get("headline") for scene in scenes):
+        return False, "a scene is missing its headline"
+    if not all(isinstance(scene, dict) and scene.get("craft") for scene in scenes):
+        return False, "a scene is missing its keyframe craft plan"
+    if not data.get("words") or not data.get("totalDurationSec"):
+        return False, "voice timings or duration are missing"
+    return True, f"{len(scenes)} scenes, craft present, duration {data['totalDurationSec']}s"
+
+
+def verify_mp4(root: Path) -> tuple[bool, str]:
+    path = root / "out" / "final.mp4"
+    if not path.is_file() or path.stat().st_size < 100_000:
+        return False, "out/final.mp4 missing or too small"
+    return True, f"{path.stat().st_size} bytes"
+
+
+def verify_report(name: str) -> Callable[[Path], tuple[bool, str]]:
+    def check(root: Path) -> tuple[bool, str]:
+        path = root / "out" / name
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            return False, f"{name} missing or invalid: {error}"
+        if payload.get("passed") is False:
+            return False, f"{name} did not pass"
+        return True, f"{name} passed"
+    return check
+
+
+class ProductionOrchestrator:
+    def __init__(
+        self,
+        root: Path,
+        *,
+        runner: Runner = _default_runner,
+        max_repairs: int = 2,
+        render_concurrency: str = "50%",
+        stages: tuple[str, ...] = DEFAULT_STAGES,
+    ) -> None:
+        self.root = Path(root)
+        self.runner = runner
+        self.max_repairs = max(0, max_repairs)
+        self.render_concurrency = render_concurrency
+        self.stages = stages
+        self.report: dict[str, Any] = {
+            "version": 1,
+            "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "root": str(self.root),
+            "stages": [],
+            "repairs": [],
+            "passed": False,
+        }
+
+    def _environment(self, job_id: str) -> dict[str, str]:
+        env = os.environ.copy()
+        env["CINEMA_JOB_ID"] = job_id
+        return env
+
+    def _commands(self, stage: str) -> list[list[str]]:
+        python = sys.executable
+        if stage == "generate":
+            return [[python, "scripts/generate_assets.py"]]
+        if stage == "render":
+            return [["npm", "run", "build"]]
+        if stage == "quality_gate":
+            return [[python, "scripts/render_quality_gate.py",
+                     "--video", "out/final.mp4",
+                     "--report", "out/render_quality_report.json", "--ocr"]]
+        if stage == "final_frame":
+            return [[python, "scripts/final_frame_verification.py",
+                     "--video", "out/final.mp4",
+                     "--report", "out/final_frame_report.json"]]
+        if stage == "publish":
+            return [[python, "scripts/post_production.py",
+                     "--video-data", "public/video_data.json",
+                     "--video", "out/final.mp4",
+                     "--report", "out/social_package.json"]]
+        raise ValueError(f"Unknown stage: {stage}")
+
+    def _verify(self, stage: str) -> tuple[bool, str]:
+        if stage == "generate":
+            return verify_video_data(self.root)
+        if stage == "render":
+            return verify_mp4(self.root)
+        if stage == "quality_gate":
+            return verify_report("render_quality_report.json")(self.root)
+        if stage == "final_frame":
+            return verify_report("final_frame_report.json")(self.root)
+        if stage == "publish":
+            return verify_report("social_package.json")(self.root)
+        return False, f"Unknown stage: {stage}"
+
+    def run(self) -> dict[str, Any]:
+        job_id = os.environ.get("CINEMA_JOB_ID") or uuid.uuid4().hex
+        repairs = 0
+        for stage in self.stages:
+            while True:
+                commands = self._commands(stage)
+                if stage == "render" and repairs:
+                    commands = [[
+                        "npx", "remotion", "render", "src/index.ts", "MainComp",
+                        "out/final.mp4", "--gl=swangle", "--crf=20",
+                        f"--concurrency={self.render_concurrency}",
+                    ]]
+                attempts = []
+                for command in commands:
+                    code, output = self.runner(command, self._environment(job_id))
+                    verified, detail = self._verify(stage)
+                    attempts.append({
+                        "command": command,
+                        "exitCode": code,
+                        "verified": verified,
+                        "detail": detail,
+                        "outputTail": output[-600:],
+                    })
+                    self.report["stages"].append({"stage": stage, **attempts[-1]})
+                    if code == 0 and verified:
+                        break
+                if attempts and attempts[-1]["exitCode"] == 0 and attempts[-1]["verified"]:
+                    break
+                if repairs >= self.max_repairs:
+                    self.report["errors"] = self.report.get("errors", []) + [
+                        f"Stage {stage} failed after {repairs} repairs"
+                    ]
+                    self.report["passed"] = False
+                    return self.report
+                repairs += 1
+                # A fresh key changes creative identity, hook and keyframes, so
+                # a retry is a genuinely different production attempt.
+                job_id = f"{job_id}-repair-{repairs}"
+                self.report["repairs"].append({
+                    "stage": stage,
+                    "jobId": job_id,
+                    "reason": attempts[-1]["detail"] if attempts else "unknown",
+                })
+                if stage in {"quality_gate", "final_frame"}:
+                    # A visual/QA failure means regenerate and re-render.
+                    self._retry_from("generate", job_id)
+        self.report["passed"] = True
+        self.report["finishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.report["finalJobId"] = job_id
+        return self.report
+
+    def _retry_from(self, stage: str, job_id: str) -> None:
+        index = list(self.stages).index(stage)
+        for replay in self.stages[index:]:
+            for command in self._commands(replay):
+                code, output = self.runner(command, self._environment(job_id))
+                verified, detail = self._verify(replay)
+                self.report["stages"].append({
+                    "stage": replay,
+                    "command": command,
+                    "exitCode": code,
+                    "verified": verified,
+                    "detail": detail,
+                    "outputTail": output[-600:],
+                    "repairPass": True,
+                })
+                if code == 0 and verified:
+                    break
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--report", default="out/production_orchestration_report.json")
+    parser.add_argument("--max-repairs", type=int, default=2)
+    parser.add_argument("--render-concurrency", default="50%")
+    args = parser.parse_args()
+    orchestrator = ProductionOrchestrator(
+        Path(args.root),
+        max_repairs=args.max_repairs,
+        render_concurrency=args.render_concurrency,
+    )
+    report = orchestrator.run()
+    path = Path(args.report)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps({k: report[k] for k in ("passed", "repairs", "errors") if k in report}, indent=2))
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
