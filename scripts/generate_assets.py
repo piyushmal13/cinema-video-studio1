@@ -2245,12 +2245,20 @@ def analyze_beat_timestamps(audio_path: str, duration_sec: float) -> list[float]
             mono=True,
             duration=min(max(duration_sec, 1), 60),
         )
-        beats = librosa.onset.onset_detect(
-            y=signal,
-            sr=sample_rate,
-            units="time",
-            backtrack=False,
+        # True musical beats, not raw onsets. Onset detection returned hundreds
+        # of events per reel, so a "beat-synced" punch could land on any tiny
+        # transient instead of on the pulse the viewer actually feels.
+        tempo, beat_frames = librosa.beat.beat_track(
+            y=signal, sr=sample_rate, units="time", trim=False
         )
+        beats = list(beat_frames)
+        if len(beats) < 4:
+            beats = librosa.onset.onset_detect(
+                y=signal,
+                sr=sample_rate,
+                units="time",
+                backtrack=False,
+            )
     except (ImportError, OSError, ValueError, RuntimeError) as error:
         raise RuntimeError(f"Could not analyze the generated music beats: {error}") from error
     return [

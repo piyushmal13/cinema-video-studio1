@@ -36,6 +36,8 @@ reference interpolation implementation; the renderer uses the same curves.
    `easeInOutCubic` (linear only for `handheld`).
 3. **Beat-synced punch.** One scale punch per shot lands on the nearest
    musical beat in the middle band of that shot, overriding the ambient drift.
+   Beat timestamps come from `librosa.beat.beat_track` (true musical pulse),
+   with onset detection kept only as a fallback for sparse tracks.
 4. **One pattern interrupt per reel.** A single scene in the middle third gets
    a sudden scale pop or tilt snap, then settles. This is the retention reset;
    more than one per reel reads as noise.
