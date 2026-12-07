@@ -181,6 +181,9 @@ jobs:
       - name: Enforce MP4 and text-overlap quality gate
         run: python scripts/render_quality_gate.py --video out/final.mp4 --report out/render_quality_report.json --ocr
 
+      - name: Verify the final delivered frame
+        run: python scripts/final_frame_verification.py --video out/final.mp4 --report out/final_frame_report.json
+
       - name: Telegram progress - quality control
         if: success()
         env:

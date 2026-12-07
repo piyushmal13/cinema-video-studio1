@@ -42,6 +42,7 @@ if __package__:
     from .visual_director import apply_motion_direction, assign_visual_language
     from .fallback_storyboard import build_varied_storyboard
     from .viral_craft import build_edit_plan
+    from .senior_editor_pass import apply_editor_pass
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -90,6 +91,7 @@ else:
     from visual_director import apply_motion_direction, assign_visual_language
     from fallback_storyboard import build_varied_storyboard
     from viral_craft import build_edit_plan
+    from senior_editor_pass import apply_editor_pass
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -2943,6 +2945,11 @@ def main():
             script_mode=intent.input_mode == "script",
         )
 
+    # Senior editor pass: a bounded critique of hooks, headlines and shot
+    # specificity before any media is fetched. Gemini is used when configured;
+    # the deterministic editor runs otherwise.
+    storyboard = apply_editor_pass(storyboard, allow_gemini=not offline_mode)
+
     # A user-supplied script is the canonical voiceover. The model only directs its visuals.
     narration_source = (
         intent.script_text if intent.input_mode == "script" else storyboard["narration"]
@@ -3168,6 +3175,9 @@ def main():
         "inputMode": intent.input_mode,
         "jobId": JOB_ID,
         "storyboardProvider": storyboard.get("storyboardProvider", "topic-aware-fallback"),
+        "editorNotes": storyboard.get("editorNotes", []),
+        "editorScore": storyboard.get("editorScore"),
+        "editorSource": storyboard.get("editorSource", "local-editor"),
         "voiceProvider": VOICE_PROVIDER,
         "degradedMode": bool(storyboard.get("degradedMode", False)),
         "researchContext": trending_context,
