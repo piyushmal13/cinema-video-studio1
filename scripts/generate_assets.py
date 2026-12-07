@@ -41,6 +41,7 @@ if __package__:
     )
     from .visual_director import apply_motion_direction, assign_visual_language
     from .fallback_storyboard import build_varied_storyboard
+    from .viral_craft import build_edit_plan
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -88,6 +89,7 @@ else:
     )
     from visual_director import apply_motion_direction, assign_visual_language
     from fallback_storyboard import build_varied_storyboard
+    from viral_craft import build_edit_plan
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -3056,6 +3058,16 @@ def main():
     if beat_snaps:
         print(f"Editor timing: snapped {beat_snaps} scene cuts to the music beat.")
 
+    # Explicit keyframe choreography. The renderer reads scene["craft"], so a
+    # cut, punch, camera drift and pattern interrupt are authored data rather
+    # than invisible component-local guesses.
+    edit_plan = build_edit_plan(
+        timed_scenes,
+        job_id=JOB_ID,
+        beats=beat_timestamps,
+        total_duration=total_duration,
+    )
+
     # Visual audit is diagnostic: a weak asset is reported instead of being disguised as success.
     timed_scenes = dedupe_scene_media(timed_scenes, "public")
     rotation_memory.record(
@@ -3120,6 +3132,7 @@ def main():
         "visualQuality": visual_report,
         "beatSync": viral_plan.beat_sync,
         "beatTimestamps": beat_timestamps,
+        "editPlan": edit_plan,
         "format": intent.format,
         "totalDurationSec": round(total_duration, 2),
         "scenes": timed_scenes,

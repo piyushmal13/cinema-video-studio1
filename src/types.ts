@@ -73,6 +73,8 @@ export interface SceneItem {
   accentColor?: string;
   sourceNote?: string;
   editNote?: string;
+  /** Explicit keyframe choreography produced by scripts/viral_craft.py. */
+  craft?: import('./choreography/keyframes').SceneCraft;
   /** Animated character direction for character_explain / cartoon_story. */
   characterAction?: CharacterAction;
   characterStyle?: CharacterStyle;
@@ -110,6 +112,14 @@ export interface VideoProps extends Record<string, unknown> {
   motionMotifs?: string[];
   beatSync?: boolean;
   beatTimestamps?: number[];
+  /** Deterministic keyframe/choreography plan from scripts/viral_craft.py. */
+  editPlan?: {
+    version: number;
+    jobId: string;
+    totalDurationSec: number;
+    patternInterruptScenes: number[];
+    loopRhyme: boolean;
+  };
   totalDurationSec: number;
   jobId?: string;
   scenes: SceneItem[];

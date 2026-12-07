@@ -317,6 +317,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     durationInFrames={durationFrames}
                     cameraMotion={scene.cameraMotion}
                     beatTimestamps={videoData.beatTimestamps}
+                    craft={scene.craft}
+                    accentColor={themeColor}
                   >
                   <CinemaBackdrop
                     mediaFile={graphicMode ? '' : cleanMedia}
@@ -351,9 +353,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   )}
                   <ShotMotion
                     sceneIndex={index}
+                    sceneStartSec={scene.startSec}
                     durationInFrames={durationFrames}
                     cameraMotion={scene.cameraMotion}
                     accent={textOnly}
+                    craft={scene.craft}
                   >
                     {graphicMode || animated ? (
                       <ViralScene
@@ -363,6 +367,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                         count={scenes.length}
                         character={showCast}
                         seed={videoSeed}
+                        craft={scene.craft}
                       />
                     ) : (
                       <SceneDirector

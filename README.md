@@ -46,8 +46,9 @@ The default GitHub runner still uses best-effort public media and the existing A
 
 ## Reel variety and keyless reliability
 
-See [docs/REEL_VARIETY_AND_QUALITY.md](docs/REEL_VARIETY_AND_QUALITY.md) for the repetition audit and the controls added to keep consecutive reels distinct.
+See [docs/REEL_VARIETY_AND_QUALITY.md](docs/REEL_VARIETY_AND_QUALITY.md) for the repetition audit and the controls added to keep consecutive reels distinct. [docs/VIRAL_REEL_ARCHETYPES.md](docs/VIRAL_REEL_ARCHETYPES.md) lists the ten high-retention format patterns the director can express.
 
+- Every production now writes an explicit keyframe edit plan (`scripts/viral_craft.py`): named easings, entry/drift/punch/exit keyframes, one beat-synced pattern interrupt, word-level type hits and a loop rhyme. The Remotion layer consumes that plan through `src/choreography/keyframes.ts`, `SceneChoreography`, `ShotMotion`, `ViralScene` and `SceneDirector`; see [docs/REEL_CRAFT_ENGINEERING.md](docs/REEL_CRAFT_ENGINEERING.md).
 - The keyless storyboard path now tries the Pollinations OpenAI-compatible JSON endpoint before the GET text endpoint. A 402 free-tier limit is respected immediately; other failures fall through to GET. This keeps a no-key production on a real, topic-specific script instead of the authored fallback.
 - The fallback itself is no longer one fixed six-scene template per topic class. It selects among five beat sequences, several shot variants and several narration variants using the production key, keeps concrete subjects filmable, and stays explicitly marked as degraded.
 - Hook grammar and the English narrator now rotate with the production key, not only with the prompt text. The same brief sent twice no longer opens the same way or sounds like the same voice.

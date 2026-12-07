@@ -39,10 +39,13 @@ const Headline: React.FC<{
   frame: number;
   size: number;
   delay?: number;
-}> = ({ text, themeColor, frame, size, delay = 2 }) => {
+  delays?: number[];
+  accent?: number;
+  stagger?: boolean;
+}> = ({ text, themeColor, frame, size, delay = 2, delays, accent, stagger = false }) => {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return null;
-  const longest = accentWordIndex(words);
+  const longest = accent === undefined ? accentWordIndex(words) : Math.min(accent, words.length - 1);
   return (
     <div style={{
       display: 'flex',
@@ -62,7 +65,8 @@ const Headline: React.FC<{
       color: '#FFFFFF',
     }}>
       {words.map((word, index) => {
-        const p = enter(frame, delay + index * 2.2, 14);
+        const hit = delays && index < delays.length ? delays[index] : delay + index * 2.2;
+        const p = enter(frame, hit, stagger ? 9 : 14);
         const marked = index === longest || accentWords.has(word.toLowerCase().replace(/[^a-z]/g, ''));
         return (
           <span key={`${word}-${index}`} style={{ position: 'relative', display: 'inline-block', opacity: p, transform: `translateY(${(1 - p) * size * 0.32}px)` }}>
@@ -404,9 +408,13 @@ const IsoBars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }>
   );
 };
 
-const Graphic: React.FC<{ scene: SceneItem; themeColor: string; frame: number; seed: number }> = ({ scene, themeColor, frame, seed }) => {
+const Graphic: React.FC<{ scene: SceneItem; themeColor: string; frame: number; seed: number; role?: string }> = ({ scene, themeColor, frame, seed, role }) => {
   const type = String(scene.type);
-  const flip = seed % 2 === 0;
+  // The editorial role, when supplied by the keyframe plan, gives the graphic
+  // family a visible progression instead of hash noise.
+  const flip = role
+    ? role === 'hook' || role === 'proof' || role === 'payoff'
+    : seed % 2 === 0;
   if (type === 'data_viz' || type === 'three_d_bars' || type === 'candlestick_chart') {
     return flip ? <IsoBars scene={scene} themeColor={themeColor} frame={frame} /> : <Bars scene={scene} themeColor={themeColor} frame={frame} />;
   }
@@ -435,7 +443,7 @@ const Graphic: React.FC<{ scene: SceneItem; themeColor: string; frame: number; s
       </div>
     );
   }
-  const fallback = seed % 3;
+  const fallback = role === 'hook' ? 2 : role === 'setup' ? 0 : role === 'turn' ? 1 : seed % 3;
   if (fallback === 0) return <IsoBars scene={scene} themeColor={themeColor} frame={frame} />;
   if (fallback === 1) return <Timeline scene={scene} themeColor={themeColor} frame={frame} />;
   return <Orbit scene={scene} themeColor={themeColor} frame={frame} />;
@@ -448,9 +456,13 @@ export const ViralScene: React.FC<{
   count: number;
   character?: boolean;
   seed?: string;
-}> = ({ scene, themeColor, index, count, character = false, seed = '' }) => {
+  craft?: import('../choreography/keyframes').SceneCraft;
+}> = ({ scene, themeColor, index, count, character = false, seed = '', craft }) => {
   const frame = useCurrentFrame();
-  const { width, height } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
+  const wordDelays = (craft?.typography?.wordHits ?? []).map((hit) =>
+    Math.max(0, Math.round((hit - scene.startSec) * fps))
+  );
   const portrait = height > width;
   const headline = String(scene.headline || '').trim();
   const length = headline.length;
@@ -479,7 +491,15 @@ export const ViralScene: React.FC<{
       }}>
         <Kicker text={String(scene.kicker || '')} themeColor={themeColor} frame={frame} />
 
-        <Headline text={headline} themeColor={themeColor} frame={frame} size={size} />
+        <Headline
+          text={headline}
+          themeColor={themeColor}
+          frame={frame}
+          size={size}
+          delays={wordDelays}
+          accent={craft?.typography?.accentWord}
+          stagger={craft?.typography?.mode === 'stagger_burst'}
+        />
         {subline && (
           <div style={{
             maxWidth: 820,
@@ -493,7 +513,7 @@ export const ViralScene: React.FC<{
           }}>{subline}</div>
         )}
 
-        {!character && <Graphic scene={scene} themeColor={themeColor} frame={frame} seed={artSeed} />}
+        {!character && <Graphic scene={scene} themeColor={themeColor} frame={frame} seed={artSeed} role={craft?.role} />}
       </div>
 
       {/* One thin progress rail, no corner clutter. */}

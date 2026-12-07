@@ -1,0 +1,99 @@
+import unittest
+
+from scripts.viral_craft import (
+    _ease,
+    build_edit_plan,
+    build_scene_craft,
+    keyframe_value,
+)
+
+
+def _scenes(count=6):
+    return [
+        {
+            "headline": f"Headline {index}",
+            "kicker": "BEAT",
+            "cameraMotion": "zoom_in",
+            "startSec": index * 4.0,
+            "endSec": (index + 1) * 4.0,
+            "shotSize": "wide",
+        }
+        for index in range(count)
+    ]
+
+
+class ViralCraftTests(unittest.TestCase):
+    def test_plan_is_deterministic_per_job_but_differs_between_jobs(self):
+        first = build_edit_plan(_scenes(), job_id="job-a", beats=[2.0, 5.0, 9.0], total_duration=24)
+        second = build_edit_plan(_scenes(), job_id="job-a", beats=[2.0, 5.0, 9.0], total_duration=24)
+        third = build_edit_plan(_scenes(), job_id="job-b", beats=[2.0, 5.0, 9.0], total_duration=24)
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, third)
+
+    def test_every_scene_gets_entry_drift_and_exit_keyframes(self):
+        plan = build_edit_plan(_scenes(), job_id="job-k")
+        for scene in plan["scenes"]:
+            labels = {item["label"] for item in scene["keyframes"]}
+            self.assertIn("entry", labels)
+            self.assertIn("camera_drift", labels)
+            self.assertIn("exit", labels)
+            self.assertEqual(scene["typography"]["mode"] in {
+                "word_by_word", "stagger_burst", "resolve"
+            }, True)
+
+    def test_hook_entry_is_already_moving_and_loop_rhymes(self):
+        craft = build_scene_craft(
+            _scenes()[0], 0, count=6, job_id="job-hook"
+        )
+        self.assertEqual(craft["role"], "hook")
+        entry = next(item for item in craft["keyframes"] if item["label"] == "entry")
+        self.assertGreater(entry["from"], 1.0)
+        self.assertEqual(craft["typography"]["mode"], "stagger_burst")
+        self.assertFalse(craft["loopRhyme"])
+        payoff = build_scene_craft(_scenes()[-1], 5, count=6, job_id="job-hook")
+        self.assertTrue(payoff["loopRhyme"])
+
+    def test_punch_lands_on_nearest_musical_beat(self):
+        scenes = [{
+            "headline": "A three word headline",
+            "cameraMotion": "static",
+            "startSec": 0.0,
+            "endSec": 8.0,
+        }]
+        craft = build_scene_craft(scenes[0], 1, count=4, job_id="punch-job", beats=[1.0, 4.0, 7.0])
+        labels = {item["label"] for item in craft["keyframes"]}
+        self.assertIn("punch_in", labels)
+        punch = next(item for item in craft["keyframes"] if item["label"] == "punch_in")
+        self.assertIn(round(punch["atSec"] + 0.10, 3), (1.0, 4.0, 7.0))
+
+    def test_one_pattern_interrupt_in_the_middle_of_the_reel(self):
+        plan = build_edit_plan(_scenes(8), job_id="interrupt-job")
+        middle = plan["patternInterruptScenes"]
+        self.assertEqual(len(middle), 1)
+        self.assertTrue(0 < middle[0] < 7)
+        self.assertEqual(plan["loopRhyme"], True)
+
+    def test_keyframe_interpolation_respects_named_easing(self):
+        craft = {
+            "keyframes": [
+                {"atSec": 0.0, "durationSec": 1.0, "property": "scale",
+                 "from": 1.1, "to": 1.0, "easing": "easeOutCubic", "label": "entry"},
+            ]
+        }
+        self.assertAlmostEqual(keyframe_value(craft, "scale", 0.0), 1.1)
+        self.assertAlmostEqual(keyframe_value(craft, "scale", 1.0), 1.0)
+        middle = keyframe_value(craft, "scale", 0.5)
+        self.assertGreater(middle, 1.0)
+        self.assertLess(middle, 1.05)
+        self.assertEqual(keyframe_value(craft, "x", 0.5, default=0.25), 0.25)
+
+    def test_easing_helpers_are_bounded(self):
+        for easing in ("easeOutCubic", "easeInCubic", "easeInOutCubic",
+                       "easeOutExpo", "easeOutBack", "snap", "linear"):
+            self.assertAlmostEqual(_ease(0.0, easing), 0.0, places=4)
+            self.assertAlmostEqual(_ease(1.0, easing), 1.0, places=4)
+            self.assertGreaterEqual(_ease(0.5, easing), -0.2)
+
+
+if __name__ == "__main__":
+    unittest.main()

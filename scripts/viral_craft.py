@@ -1,0 +1,340 @@
+"""Keyframe choreography for short-form reels.
+
+This module turns a timed storyboard into an explicit, renderer-agnostic edit
+plan: named easing curves, per-property keyframes, beat-synced punches, pattern
+interrupts and a loop rhyme between the last and first shot.
+
+It encodes established short-form craft rather than copying any particular
+creator's footage or layout:
+
+* the first frame is already moving (no static title hold);
+* a shot changes scale, position or information every 1.5-3 seconds;
+* cuts and punches land on musical beats when beat timestamps are available;
+* one deliberate pattern interrupt breaks the middle of the reel;
+* captions reveal word by word on the spoken rhythm;
+* the closing shot rhymes with the opening so the loop feels intentional.
+
+Every choice is seeded by the production key, so the same brief produces a
+reproducible edit but two different productions do not share a keyframe track.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+from typing import Any
+
+
+EASINGS = (
+    "easeOutCubic", "easeInOutCubic", "easeOutBack",
+    "easeOutExpo", "snap", "linear",
+)
+
+# Camera grammar -> entry motion. A push arrives from slightly larger, a pull
+# from slightly tighter. Static holds still get a sub-pixel settle so the first
+# frame is never a frozen card.
+_ENTRY_SCALE = {
+    "zoom_in": 1.10,
+    "zoom_out": 0.93,
+    "dolly_push": 1.07,
+    "pan_left": 1.04,
+    "pan_right": 1.04,
+    "tilt_up": 1.05,
+    "tilt_down": 1.05,
+    "drift_diagonal": 1.06,
+    "handheld": 1.03,
+    "static": 1.015,
+}
+
+_INTERRUPT_STYLES = ("flash", "wipe", "shake", "hold", "scale_pop")
+
+
+def _hash_int(*parts: object) -> int:
+    raw = "\0".join(str(part) for part in parts).encode("utf-8")
+    return int(hashlib.sha256(raw).hexdigest()[:8], 16)
+
+
+def _round(value: float, digits: int = 3) -> float:
+    return round(float(value), digits)
+
+
+def _nearest_beat(time_sec: float, beats: list[float]) -> float | None:
+    if not beats:
+        return None
+    return min(beats, key=lambda beat: abs(beat - time_sec))
+
+
+def _keyframe(
+    at_sec: float,
+    prop: str,
+    from_value: float,
+    to_value: float,
+    easing: str,
+    label: str,
+    duration: float = 0.3,
+) -> dict[str, Any]:
+    """A single tween: from ``atSec`` for ``durationSec`` using ``easing``."""
+    return {
+        "atSec": _round(at_sec),
+        "durationSec": _round(max(0.001, duration)),
+        "property": prop,
+        "from": _round(from_value),
+        "to": _round(to_value),
+        "easing": easing if easing in EASINGS else "easeOutCubic",
+        "label": label,
+    }
+
+
+def _scene_window(scene: dict[str, Any]) -> tuple[float, float]:
+    try:
+        start = float(scene.get("startSec", 0.0))
+        end = float(scene.get("endSec", start + 4.0))
+    except (TypeError, ValueError):
+        start, end = 0.0, 4.0
+    if end <= start:
+        end = start + 4.0
+    return start, end
+
+
+def _role_for(index: int, count: int) -> str:
+    if index == 0:
+        return "hook"
+    if index == count - 1:
+        return "payoff"
+    position = index / max(1, count - 1)
+    if position < 0.4:
+        return "setup"
+    if position < 0.72:
+        return "turn"
+    return "proof"
+
+
+def build_scene_craft(
+    scene: dict[str, Any],
+    index: int,
+    *,
+    count: int,
+    job_id: str,
+    beats: list[float] | None = None,
+    total_duration: float = 0.0,
+    allow_interrupt: bool = True,
+) -> dict[str, Any]:
+    """Return the keyframe track and editorial role for one scene."""
+    beats = list(beats or [])
+    start, end = _scene_window(scene)
+    duration = end - start
+    role = _role_for(index, count)
+    motion = str(scene.get("cameraMotion", "static"))
+    seed = _hash_int(job_id, index, scene.get("headline", ""))
+    easing = EASINGS[seed % len(EASINGS)]
+    entry_scale = _ENTRY_SCALE.get(motion, 1.04)
+
+    keyframes: list[dict[str, Any]] = []
+
+    # Entry: the frame is already in motion. The hook is faster and slightly
+    # more oversized so the first 2 seconds feel like a continuation.
+    entry_duration = 0.30 if role == "hook" else 0.42
+    keyframes.append(_keyframe(
+        start, "scale",
+        entry_scale if role != "hook" else entry_scale + 0.04,
+        1.0,
+        "easeOutBack" if role == "hook" else "easeOutCubic",
+        "entry",
+        duration=entry_duration,
+    ))
+    keyframes.append(_keyframe(
+        start, "opacity", 0.0, 1.0, "easeOutCubic", "reveal", duration=0.18
+    ))
+
+    # Sustained camera drift. Direction follows the chosen camera grammar.
+    drift_x = 0.0
+    drift_y = 0.0
+    if motion in {"pan_left", "drift_diagonal"}:
+        drift_x = -0.018
+    elif motion == "pan_right":
+        drift_x = 0.018
+    if motion in {"tilt_up", "drift_diagonal"}:
+        drift_y = -0.012
+    elif motion == "tilt_down":
+        drift_y = 0.012
+    drift_easing = "easeInOutCubic" if motion != "handheld" else "linear"
+    keyframes.append(_keyframe(
+        start, "x", 0.0, drift_x, drift_easing, "camera_drift", duration=duration
+    ))
+    keyframes.append(_keyframe(
+        start, "y", 0.0, drift_y, drift_easing, "camera_drift", duration=duration
+    ))
+
+    # Beat-synced punch. Use the closest musical beat inside the middle band;
+    # if there is no beat data, fall back to the scene's midpoint.
+    punch_target = start + duration * (0.45 + (seed % 20) / 100.0)
+    punch_at = _nearest_beat(punch_target, beats) or punch_target
+    if start + 0.3 < punch_at < end - 0.3:
+        punch_scale = 1.025 + (seed % 5) * 0.005
+        keyframes.append(_keyframe(
+            punch_at - 0.10, "scale", 1.0, punch_scale, "snap", "punch_in", duration=0.10
+        ))
+        keyframes.append(_keyframe(
+            punch_at, "scale", punch_scale, 1.0, "snap", "punch_out", duration=0.22
+        ))
+
+    # One deliberate pattern interrupt in the middle third of the reel.
+    interrupt = None
+    if allow_interrupt and 0 < index < count - 1:
+        style = _INTERRUPT_STYLES[seed % len(_INTERRUPT_STYLES)]
+        interrupt_at = _nearest_beat(start + duration * 0.62, beats) or (start + duration * 0.62)
+        if start + 0.4 < interrupt_at < end - 0.2:
+            interrupt = {
+                "atSec": _round(interrupt_at),
+                "style": style,
+                "intensity": _round(0.5 + (seed % 4) * 0.12),
+                "durationSec": 0.24 if style != "hold" else 0.16,
+            }
+            if style == "scale_pop":
+                keyframes.append(_keyframe(
+                    interrupt_at, "scale", 1.0, 1.07, "snap", "interrupt_pop", duration=0.06
+                ))
+                keyframes.append(_keyframe(
+                    interrupt_at + 0.06, "scale", 1.07, 1.0, "easeOutCubic", "interrupt_settle", duration=0.18
+                ))
+            elif style == "shake":
+                keyframes.append(_keyframe(
+                    interrupt_at, "rotate", 0.0, -1.2, "snap", "interrupt_tilt", duration=0.06
+                ))
+                keyframes.append(_keyframe(
+                    interrupt_at + 0.06, "rotate", -1.2, 0.0, "easeOutBack", "interrupt_settle", duration=0.18
+                ))
+
+    # Exit: a hard cut is the default; a subtle scale rise keeps the eye
+    # moving into the cut instead of freezing on the last frame.
+    keyframes.append(_keyframe(
+        end - 0.16, "scale", 1.0, 1.012, "easeInCubic", "exit", duration=0.16
+    ))
+
+    typography_mode = "word_by_word"
+    if role == "hook":
+        typography_mode = "stagger_burst"
+    elif role == "payoff":
+        typography_mode = "resolve"
+    word_hits: list[float] = []
+    headline_words = str(scene.get("headline", "")).split()
+    if headline_words:
+        reveal_span = min(duration * 0.55, 1.4)
+        for word_index in range(len(headline_words)):
+            word_hits.append(_round(start + 0.10 + word_index * (reveal_span / len(headline_words))))
+
+    return {
+        "role": role,
+        "easing": easing,
+        "entryScale": _round(entry_scale),
+        "keyframes": keyframes,
+        "interrupt": interrupt,
+        "typography": {
+            "mode": typography_mode,
+            "accentWord": seed % max(1, len(headline_words)),
+            "wordHits": word_hits,
+        },
+        "loopRhyme": role == "payoff",
+        "shotSize": str(scene.get("shotSize", "")),
+        "cameraMotion": motion,
+    }
+
+
+def build_edit_plan(
+    scenes: list[dict[str, Any]],
+    job_id: str = "",
+    beats: list[float] | None = None,
+    total_duration: float = 0.0,
+) -> dict[str, Any]:
+    """Attach a deterministic craft track to every scene in a storyboard."""
+    middle = list(range(1, max(1, len(scenes) - 1)))
+    interrupt_index = (
+        middle[_hash_int(job_id, "interrupt", len(scenes)) % len(middle)]
+        if middle else -1
+    )
+    plans = [
+        build_scene_craft(
+            scene,
+            index,
+            count=len(scenes),
+            job_id=job_id,
+            beats=beats,
+            total_duration=total_duration,
+            allow_interrupt=index == interrupt_index,
+        )
+        for index, scene in enumerate(scenes)
+    ]
+    for scene, craft in zip(scenes, plans):
+        scene["craft"] = craft
+    interrupts = [
+        index for index, craft in enumerate(plans) if craft.get("interrupt")
+    ]
+    return {
+        "version": 1,
+        "jobId": job_id,
+        "totalDurationSec": _round(total_duration),
+        "scenes": plans,
+        "patternInterruptScenes": interrupts,
+        "loopRhyme": bool(plans),
+    }
+
+
+def keyframe_value(
+    craft: dict[str, Any],
+    prop: str,
+    at_sec: float,
+    default: float = 0.0,
+) -> float:
+    """Interpolate a property at ``at_sec`` using the track's named easing.
+
+    Later tweens override earlier ones, which is what makes a punch or pattern
+    interrupt take precedence over the ambient camera drift.
+    """
+    candidates = [
+        item for item in craft.get("keyframes", [])
+        if item.get("property") == prop
+    ]
+    if not candidates:
+        return default
+    candidates.sort(key=lambda item: float(item.get("atSec", 0.0)))
+    value = float(candidates[0].get("from", default))
+    for item in candidates:
+        start = float(item.get("atSec", 0.0))
+        duration = max(0.001, float(item.get("durationSec", 0.3)))
+        from_value = float(item.get("from", value))
+        to_value = float(item.get("to", from_value))
+        if at_sec < start:
+            break
+        if at_sec >= start + duration:
+            value = to_value
+            continue
+        progress = (at_sec - start) / duration
+        eased = _ease(progress, str(item.get("easing", "easeOutCubic")))
+        return _round(from_value + (to_value - from_value) * eased, 5)
+    return _round(value, 5)
+
+
+def _ease(progress: float, easing: str) -> float:
+    t = min(1.0, max(0.0, progress))
+    if easing == "linear":
+        return t
+    if easing == "snap":
+        return 1.0 if t >= 0.5 else 0.0
+    if easing == "easeOutCubic":
+        return 1.0 - (1.0 - t) ** 3
+    if easing == "easeInCubic":
+        return t ** 3
+    if easing == "easeInOutCubic":
+        return 4 * t ** 3 if t < 0.5 else 1.0 - ((-2 * t + 2) ** 3) / 2
+    if easing == "easeOutExpo":
+        return 1.0 if t >= 1.0 else 1.0 - 2 ** (-10 * t)
+    if easing == "easeOutBack":
+        overshoot = 1.70158
+        return 1.0 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2
+    return 1.0 - (1.0 - t) ** 3
+
+
+__all__ = [
+    "EASINGS", "build_edit_plan", "build_scene_craft",
+    "keyframe_value", "_ease",
+]

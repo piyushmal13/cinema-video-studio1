@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import {
   AbsoluteFill,
   interpolate,
@@ -24,6 +24,18 @@ type Props = {
   isLandscape?: boolean;
   headingFont?: 'serif' | 'sans';
 };
+
+/** Authored word timings shared by every headline variant in this scene. */
+type HeadlineTiming = {
+  delays: number[];
+  accent?: number;
+  stagger?: boolean;
+};
+
+const HeadlineTimingContext = React.createContext<HeadlineTiming>({
+  delays: [],
+  stagger: false,
+});
 
 type Align = 'left' | 'center' | 'right';
 
@@ -184,12 +196,15 @@ const AnimatedHeadline: React.FC<{
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const timing = useContext(HeadlineTimingContext);
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
 
-  const accentIndex = words.reduce((best, word, index) => (
-    word.length > words[best].length ? index : best
-  ), 0);
+  const accentIndex = timing.accent !== undefined
+    ? Math.min(timing.accent, words.length - 1)
+    : words.reduce((best, word, index) => (
+      word.length > words[best].length ? index : best
+    ), 0);
   const serif = layout === 'serif';
   const stacked = layout === 'stacked' && words.length <= 5;
 
@@ -226,7 +241,14 @@ const AnimatedHeadline: React.FC<{
         const isAccent = index === accentIndex;
         const marker = isAccent && layout === 'marker';
         const outline = isAccent && layout === 'outline';
-        const p = reveal(frame, fps, delay + index * 2.4, 16, 145);
+        const hit = index < timing.delays.length ? timing.delays[index] : delay + index * 2.4;
+        const p = reveal(
+          frame,
+          fps,
+          hit,
+          timing.stagger ? 20 : 16,
+          timing.stagger ? 175 : 145,
+        );
         const markerScale = clamp01(p);
         return (
           <span
@@ -448,7 +470,7 @@ const ProgressLine: React.FC<{ color: string; width: number }> = ({ color, width
   );
 };
 
-export const SceneDirector: React.FC<Props> = ({
+const SceneDirectorInner: React.FC<Props> = ({
   scene,
   themeColor,
   sceneIndex,
@@ -1179,5 +1201,27 @@ export const SceneDirector: React.FC<Props> = ({
         </div>
       </div>
     </>
+  );
+};
+
+/**
+ * Provides the authored word timings to every headline layout. The inner
+ * director keeps its existing per-treatment springs, but a production with a
+ * keyframe plan now reveals words on the same hits in every treatment.
+ */
+export const SceneDirector: React.FC<Props> = (props) => {
+  const { fps } = useVideoConfig();
+  const craft = props.scene.craft;
+  const timing: HeadlineTiming = {
+    delays: (craft?.typography?.wordHits ?? []).map((hit) =>
+      Math.max(0, Math.round((hit - props.scene.startSec) * fps))
+    ),
+    accent: craft?.typography?.accentWord,
+    stagger: craft?.typography?.mode === 'stagger_burst',
+  };
+  return (
+    <HeadlineTimingContext.Provider value={timing}>
+      <SceneDirectorInner {...props} />
+    </HeadlineTimingContext.Provider>
   );
 };
