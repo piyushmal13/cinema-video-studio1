@@ -377,6 +377,8 @@ def narration_quality_issue(narration: str, title: str = "") -> str:
 def validate_storyboard(
     storyboard: dict,
     min_narration_words: int,
+    *,
+    editorial_quality_check: bool = True,
 ) -> dict:
     if not isinstance(storyboard, dict):
         raise ValueError("The AI response must be a JSON object.")
@@ -391,9 +393,12 @@ def validate_storyboard(
             f"Narration is too short: {word_count} words; "
             f"at least {min_narration_words} are required."
         )
-    quality_issue = narration_quality_issue(narration, str(storyboard.get("title", "")))
-    if quality_issue:
-        raise ValueError(quality_issue)
+    if editorial_quality_check:
+        quality_issue = narration_quality_issue(
+            narration, str(storyboard.get("title", ""))
+        )
+        if quality_issue:
+            raise ValueError(quality_issue)
     if not isinstance(scenes, list) or not scenes:
         raise ValueError("The AI response must contain at least one scene.")
     scenes = [
