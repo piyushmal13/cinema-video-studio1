@@ -373,6 +373,37 @@ def fetch_pixabay_video(
     return False
 
 
+def _archive_license(meta: dict[str, Any]) -> dict[str, str] | None:
+    """Return provenance only for explicitly reusable commercial licenses."""
+    record = meta.get("metadata", {}) if isinstance(meta, dict) else {}
+    if not isinstance(record, dict):
+        return None
+    license_url = str(record.get("licenseurl") or record.get("license_url") or "").strip()
+    rights = str(record.get("rights") or "").strip()
+    normalized_url = license_url.casefold().replace("http://", "https://")
+    normalized_rights = re.sub(r"[^a-z0-9]+", "", rights.casefold())
+    allowed = (
+        "creativecommons.org/publicdomain/zero/" in normalized_url
+        or "creativecommons.org/licenses/by/" in normalized_url
+        or "creativecommons.org/licenses/by-sa/" in normalized_url
+        or normalized_rights in {"publicdomain", "cc0", "creativecommonszero"}
+    )
+    if not allowed or "/by-nc" in normalized_url or "/by-nd" in normalized_url:
+        return None
+    label = (
+        "CC0" if "publicdomain/zero" in normalized_url or normalized_rights in {"cc0", "creativecommonszero"}
+        else "PUBLIC DOMAIN" if normalized_rights == "publicdomain"
+        else "CC BY-SA" if "/by-sa/" in normalized_url
+        else "CC BY"
+    )
+    return {
+        "license": label,
+        "license_url": license_url or "https://creativecommons.org/publicdomain/mark/1.0/",
+        "attribution": str(record.get("creator") or record.get("contributor") or "Internet Archive contributor"),
+        "title": str(record.get("title") or ""),
+    }
+
+
 def fetch_archive_org_clip(
     query: str,
     output_path: str,
@@ -431,6 +462,9 @@ def fetch_archive_org_clip(
             if meta_res.status_code != 200:
                 continue
             meta = meta_res.json()
+            rights = _archive_license(meta)
+            if not rights:
+                continue
             files = meta.get("files", [])
             mp4_candidates = [
                 f for f in files
@@ -450,8 +484,19 @@ def fetch_archive_org_clip(
                                 if chunk:
                                     f.write(chunk)
                         if trim_and_scale_clip(tmp_path, output_path, orientation):
+                            provenance = {
+                                "provider": "Internet Archive",
+                                "source_url": dl_url,
+                                "file_page": f"https://archive.org/details/{identifier}",
+                                **rights,
+                                "commercial_use_screened": True,
+                            }
+                            Path(output_path + ".license.json").write_text(
+                                json.dumps(provenance, ensure_ascii=False, indent=2),
+                                encoding="utf-8",
+                            )
                             _remember(ledger, fingerprint, job_id, concrete, "archive.org")
-                            print(f"[StockVideo] Archive.org public clip retrieved for '{concrete}' ({identifier})")
+                            print(f"[StockVideo] Licensed Archive.org footage retrieved for '{concrete}' ({rights['license']})")
                             return True
                 finally:
                     if os.path.exists(tmp_path):
