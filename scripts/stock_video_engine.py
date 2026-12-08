@@ -444,7 +444,7 @@ def fetch_wikimedia_commons_clip(
     and no-derivatives licenses are deliberately excluded for brand campaigns.
     """
     concrete = resolve_concrete_subject(query)
-    terms = [term for term in re.findall(r"[\\w-]+", concrete) if len(term) > 2][:5]
+    terms = [term for term in re.findall(r"[\w-]+", concrete) if len(term) > 2][:5]
     if not terms:
         return False
 
