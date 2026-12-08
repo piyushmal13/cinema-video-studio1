@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+try:
+    from .visual_quality import audit_visual_plan
+except ImportError:
+    from visual_quality import audit_visual_plan
+
+
+CRITICAL_MARKERS = (
+    "Scene media is missing:",
+    "Duplicate media files are reused",
+    "Repeated visual queries were found:",
+    "Visual grammar is too narrow:",
+    "Adjacent scenes repeat the same composition",
+)
+
+
+def inspect_media_admission(video_data_path: str | Path, public_dir: str | Path = "public") -> dict[str, Any]:
+    try:
+        data = json.loads(Path(video_data_path).read_text(encoding="utf-8"))
+        scenes = data.get("scenes", [])
+        if not isinstance(scenes, list) or not scenes:
+            raise ValueError("Storyboard has no scenes.")
+        plan = audit_visual_plan(scenes, public_dir)
+        critical = [
+            warning for warning in plan.get("warnings", [])
+            if any(marker in warning for marker in CRITICAL_MARKERS)
+        ]
+        critical.extend(plan.get("critical_warnings") or [])
+        critical = list(dict.fromkeys(critical))
+        return {
+            "passed": bool(plan.get("passed")) and not critical,
+            "scene_count": len(scenes),
+            "media_backed_scenes": plan.get("media_backed_scenes", 0),
+            "live_action_scenes": max(
+                0,
+                len(scenes) - int(plan.get("animated_scenes", 0)) - int(plan.get("graphic_scenes", 0)),
+            ),
+            "media_coverage": plan.get("media_coverage", 0.0),
+            "opening_media_backed": plan.get("opening_media_backed", False),
+            "warnings": plan.get("warnings", []),
+            "critical_warnings": critical,
+            "errors": plan.get("errors", []),
+        }
+    except (OSError, ValueError, TypeError) as error:
+        return {
+            "passed": False,
+            "scene_count": 0,
+            "media_backed_scenes": 0,
+            "live_action_scenes": 0,
+            "media_coverage": 0.0,
+            "opening_media_backed": False,
+            "warnings": [],
+            "critical_warnings": [],
+            "errors": [f"Could not inspect media admission: {error}"],
+        }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Reject cinematic renders before expensive rendering when scene media is incomplete.")
+    parser.add_argument("--video-data", default="public/video_data.json")
+    parser.add_argument("--public-dir", default="public")
+    parser.add_argument("--report", default="out/media_preflight_report.json")
+    args = parser.parse_args()
+    report = inspect_media_admission(args.video_data, args.public_dir)
+    target = Path(args.report)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    if not report["passed"]:
+        print("MEDIA PREFLIGHT BLOCKED: repair scene assets or explicitly author a motion-graphics production; do not silently render procedural cards as cinematic footage.")
+        return 1
+    print("MEDIA PREFLIGHT PASSED: scene assets are present and meet cinematic admission rules.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
