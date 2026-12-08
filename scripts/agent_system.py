@@ -117,12 +117,12 @@ def build_department_plan(
 def evidence_preflight(subject: str, research_context: str = "") -> dict[str, Any]:
     """Return a conservative evidence inventory; never certify truth from snippets."""
     context = str(research_context or "")
-    urls = sorted(set(re.findall(r"https?://[^\\s)\\]]+", context)))
-    numeric_claims = re.findall(r"(?<!\\w)\\d+(?:[,.]\\d+)?\\s?(?:%|bps?|USD|INR|EUR|GBP|million|billion|trillion)?", str(subject or ""), re.I)
+    urls = sorted(set(re.findall(r"https?://[^\s)\]]+", context)))
+    numeric_claims = re.findall(r"(?<!\w)\d+(?:[,.]\d+)?\s?(?:%|bps?|USD|INR|EUR|GBP|million|billion|trillion)?", str(subject or ""), re.I)
     return {
         "review_type": "evidence_preflight",
         "source_urls_seen": len(urls),
-        "source_domains": sorted({re.sub(r"^https?://(?:www\\.)?", "", url).split("/")[0] for url in urls})[:12],
+        "source_domains": sorted({re.sub(r"^https?://(?:www\.)?", "", url).split("/")[0] for url in urls})[:12],
         "specific_numeric_claims_in_brief": len(numeric_claims),
         "research_context_available": bool(context.strip()),
         "decision": "source_context_available_but_claims_require_primary_source_validation" if context.strip() else "no_external_evidence_available_do_not_present_unverified_specifics_as_facts",
