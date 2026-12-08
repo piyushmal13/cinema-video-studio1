@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.production_orchestrator import (ProductionOrchestrator, verify_agent_manifest, verify_video_data, verify_report, verify_social_package)
+from scripts.production_orchestrator import (ProductionOrchestrator, verify_agent_manifest, verify_video_data, verify_report, verify_social_package, verify_timing_contract)
 
 
 def _write(root: Path, relative: str, payload):
@@ -89,6 +89,34 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertTrue(report["passed"])
             self.assertEqual(report["repairs"], [])
             self.assertEqual(len(report["stages"]), 7)
+
+
+    def test_timing_contract_rejects_overlapping_word_captions(self):
+        ok, detail = verify_timing_contract({
+            "totalDurationSec": 10,
+            "scenes": [{"startSec": 0, "endSec": 10}],
+            "words": [
+                {"word": "one", "start": 0.2, "end": 0.8},
+                {"word": "two", "start": 0.7, "end": 1.1},
+            ],
+        })
+        self.assertFalse(ok)
+        self.assertIn("overlapping", detail)
+
+    def test_timing_contract_accepts_aligned_scene_and_word_tracks(self):
+        ok, detail = verify_timing_contract({
+            "totalDurationSec": 10,
+            "scenes": [
+                {"startSec": 0, "endSec": 4},
+                {"startSec": 4, "endSec": 10},
+            ],
+            "words": [
+                {"word": "one", "start": 0.2, "end": 0.8},
+                {"word": "two", "start": 0.9, "end": 1.4},
+            ],
+        })
+        self.assertTrue(ok)
+        self.assertIn("2 word-timed captions", detail)
 
     def test_generate_requires_completed_agent_manifest(self):
         with tempfile.TemporaryDirectory() as root:
