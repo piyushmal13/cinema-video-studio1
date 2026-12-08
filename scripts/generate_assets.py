@@ -46,6 +46,7 @@ if __package__:
     from .master_director import (
         apply_master_direction, build_master_direction, direction_instruction,
     )
+    from .agent_system import AgentCoordinator, build_department_plan, evidence_preflight
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -99,6 +100,7 @@ else:
     from master_director import (
         apply_master_direction, build_master_direction, direction_instruction,
     )
+    from agent_system import AgentCoordinator, build_department_plan, evidence_preflight
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -2796,12 +2798,30 @@ def enforce_explainer_visuals(
 def main():
     offline_mode = os.environ.get("CINEMA_OFFLINE") == "1"
     trending_context = ""
-
-    route = route_production_request(
-        RAW_PROMPT,
-        os.environ.get("FORMAT", "vertical"),
-        research_enabled=not offline_mode,
+    agent_coordinator = AgentCoordinator(
+        JOB_ID,
+        build_department_plan(RAW_PROMPT),
+        auto_flush=True,
     )
+
+    route = agent_coordinator.run(
+        "executive_producer",
+        lambda: route_production_request(
+            RAW_PROMPT,
+            os.environ.get("FORMAT", "vertical"),
+            research_enabled=not offline_mode,
+        ),
+    )
+    if route.research_context:
+        active_research = any(
+            item["key"] == "research_librarian" and item["status"] == "planned"
+            for item in agent_coordinator.plan["departments"]
+        )
+        if active_research:
+            agent_coordinator.run(
+                "research_librarian",
+                lambda: {"context_characters": len(route.research_context), "research_mode": "bounded_public_sources"},
+            )
     if route.research_context:
         trending_context = route.research_context
     if not offline_mode and re.search(r"(?<!\S)--trending(?!\S)", RAW_PROMPT, re.IGNORECASE):
@@ -2811,10 +2831,13 @@ def main():
         except requests.RequestException as error:
             print(f"Google Trends context unavailable; continuing without it: {error}")
 
-    intent = parse_prompt_intent(
-        strip_viral_flags(route.prompt),
-        route.format_hint,
-        variation_key=JOB_ID,
+    intent = agent_coordinator.run(
+        "executive_producer",
+        lambda: parse_prompt_intent(
+            strip_viral_flags(route.prompt),
+            route.format_hint,
+            variation_key=JOB_ID,
+        ),
     )
     # Short-form films need trend awareness even when the operator forgets the
     # --trending flag. Keep the lookup bounded and optional so a blocked or slow
@@ -2833,6 +2856,10 @@ def main():
     subject_text = intent.script_text if intent.input_mode == "script" else intent.prompt
     topic_kind = classify_topic(subject_text)
     set_active_topic_kind(topic_kind)
+    evidence_review = agent_coordinator.run(
+        "subject_fact_checker",
+        lambda: evidence_preflight(subject_text, trending_context),
+    )
     is_hinglish = intent.voice.startswith("hi-IN-")
     rotation_memory = _rotation_memory()
     identity = resolve_creative_identity(
@@ -2847,8 +2874,10 @@ def main():
             "motion_signature", job_id=JOB_ID
         ),
     )
-    creative_direction = build_creative_direction(
-        subject_text,
+    creative_direction = agent_coordinator.run(
+        "story_architect",
+        lambda: build_creative_direction(
+            subject_text,
         topic_kind=topic_kind,
         input_mode=intent.input_mode,
         production_style={
@@ -2864,25 +2893,32 @@ def main():
         research_context=trending_context,
         identity=identity,
         previous_scene_types=rotation_memory.previous_scene_types(JOB_ID),
+        ),
     )
 
-    viral_plan = build_viral_plan(
+    viral_plan = agent_coordinator.run(
+        "audience_psychologist",
+        lambda: build_viral_plan(
         route.prompt,
         intent.mode,
         intent.duration_sec,
         trending_context=trending_context,
         variation_key=JOB_ID,
+        ),
     )
     scene_count_instruction = f"exactly {viral_plan.scene_count}"
 
     # One authoritative direction object for script, psychology, 2D/3D, camera,
     # lens, lighting, mood, effects, keyframes, sound and marketing.
-    master_direction = build_master_direction(
-        subject_text,
+    master_direction = agent_coordinator.run(
+        "executive_producer",
+        lambda: build_master_direction(
+            subject_text,
         identity,
         viral_plan,
         scene_count=viral_plan.scene_count,
-        allow_gemini=not offline_mode,
+            allow_gemini=not offline_mode,
+        ),
     )
 
     brand_style_instruction = (
@@ -2943,16 +2979,21 @@ def main():
     )
 
     if offline_mode:
-        storyboard = build_fallback_storyboard(
-            full_prompt,
+        storyboard = agent_coordinator.run(
+            "scriptwriter",
+            lambda: build_fallback_storyboard(
+                full_prompt,
             intent.brand,
             intent.color,
             intent.mode,
             is_hinglish,
-            min_words=1 if intent.input_mode == "script" else intent.min_narration_words,
+                min_words=1 if intent.input_mode == "script" else intent.min_narration_words,
+            ),
         )
     else:
-        storyboard = generate_storyboard(
+        storyboard = agent_coordinator.run(
+            "scriptwriter",
+            lambda: generate_storyboard(
             full_prompt,
             sys_prompt,
             1 if intent.input_mode == "script" else intent.min_narration_words,
@@ -2962,12 +3003,16 @@ def main():
             is_hinglish=is_hinglish,
             variation_key=JOB_ID,
             script_mode=intent.input_mode == "script",
+            ),
         )
 
     # Senior editor pass: a bounded critique of hooks, headlines and shot
     # specificity before any media is fetched. Gemini is used when configured;
     # the deterministic editor runs otherwise.
-    storyboard = apply_editor_pass(storyboard, allow_gemini=not offline_mode)
+    storyboard = agent_coordinator.run(
+        "hook_engineer",
+        lambda: apply_editor_pass(storyboard, allow_gemini=not offline_mode),
+    )
     storyboard = apply_master_direction(storyboard, master_direction)
 
     # A user-supplied script is the canonical voiceover. The model only directs its visuals.
@@ -2982,7 +3027,10 @@ def main():
     hook_type = str(storyboard.get("hookType", "")).strip().casefold()
     if hook_type not in {"question", "contradiction", "stake", "reveal", "demo"}:
         hook_type = viral_plan.hook_type
-    scenes = diversify_scenes(storyboard.get("scenes", []))
+    scenes = agent_coordinator.run(
+        "storyboard_director",
+        lambda: diversify_scenes(storyboard.get("scenes", [])),
+    )
     scenes = apply_hook_opening(scenes, hook)
     if not offline_mode:
         scenes = _refine_visual_queries(scenes, full_prompt)
@@ -2990,12 +3038,15 @@ def main():
     scenes = apply_motion_direction(scenes, topic_kind, JOB_ID)
     scenes = enforce_explainer_visuals(scenes, topic_kind)
     previous_treatments = rotation_memory.previous_treatments(JOB_ID, limit=1)
-    scenes = assign_visual_language(
-        scenes,
+    scenes = agent_coordinator.run(
+        "visual_art_director",
+        lambda: assign_visual_language(
+            scenes,
         topic_kind,
         JOB_ID,
         orientation,
-        avoid_treatments=previous_treatments[0] if previous_treatments else None,
+            avoid_treatments=previous_treatments[0] if previous_treatments else None,
+        ),
     )
     SCENE_MEDIA_FILES.clear()
     SCENE_MEDIA_CREDITS.clear()
@@ -3003,12 +3054,16 @@ def main():
         raise RuntimeError("Creative director returned no usable scenes.")
 
     if offline_mode:
-        words, total_duration = synthesize_offline_voice_and_timings(
-            narration, "public/voiceover.mp3"
+        words, total_duration = agent_coordinator.run(
+            "audio_director",
+            lambda: synthesize_offline_voice_and_timings(narration, "public/voiceover.mp3"),
         )
     else:
-        words, total_duration = asyncio.run(
-            synthesize_voice_and_timings(narration, intent.voice, "public/voiceover.mp3")
+        words, total_duration = agent_coordinator.run(
+            "audio_director",
+            lambda: asyncio.run(
+                synthesize_voice_and_timings(narration, intent.voice, "public/voiceover.mp3")
+            ),
         )
         words, total_duration = trim_voiceover_silence(
             "public/voiceover.mp3", words
@@ -3097,7 +3152,10 @@ def main():
         elif generated_video:
             media_file, media_kind = f"media/scene_{idx}.mp4", "video"
         else:
-            media_file, media_kind = fetch_broll_or_ai_visual(query, idx, orientation)
+            media_file, media_kind = agent_coordinator.run(
+                "asset_researcher",
+                lambda: fetch_broll_or_ai_visual(query, idx, orientation),
+            )
 
         # A user-supplied reference image is an actual source asset, not just prompt context.
         # Place it in the most relevant storyboard shot after focal-point-aware fitting.
@@ -3123,11 +3181,14 @@ def main():
     # Explicit keyframe choreography. The renderer reads scene["craft"], so a
     # cut, punch, camera drift and pattern interrupt are authored data rather
     # than invisible component-local guesses.
-    edit_plan = build_edit_plan(
-        timed_scenes,
+    edit_plan = agent_coordinator.run(
+        "hook_engineer",
+        lambda: build_edit_plan(
+            timed_scenes,
         job_id=JOB_ID,
         beats=beat_timestamps,
-        total_duration=total_duration,
+            total_duration=total_duration,
+        ),
     )
 
     # Visual audit is diagnostic: a weak asset is reported instead of being disguised as success.
@@ -3139,7 +3200,10 @@ def main():
         motion_signature=identity.motion_signature,
         scenes=timed_scenes,
     )
-    visual_report = audit_visual_plan(timed_scenes, "public")
+    visual_report = agent_coordinator.run(
+        "film_critic",
+        lambda: audit_visual_plan(timed_scenes, "public"),
+    )
     if visual_report.get("warnings"):
         for warning in visual_report["warnings"]:
             print(f"VISUAL QA WARNING: {warning}")
@@ -3248,8 +3312,12 @@ def main():
         media_kind_counts[kind] = media_kind_counts.get(kind, 0) + 1
         source = str(scene.get("visualQuerySource", "storyboard"))
         query_sources[source] = query_sources.get(source, 0) + 1
+    agent_manifest = agent_coordinator.write()
     production_diagnostics = {
         "jobId": JOB_ID,
+        "evidencePreflight": evidence_review,
+        "agentManifest": "out/agent_manifest.json",
+        "agentSummary": agent_manifest["summary"],
         "sceneCount": len(timed_scenes),
         "mediaBackedScenes": int(visual_report.get("media_backed_scenes", 0)),
         "mediaCoverage": round(
@@ -3286,6 +3354,7 @@ def main():
             {
                 "diagnostics": production_diagnostics,
                 "visualQuality": visual_report,
+                "agentManifest": agent_manifest,
             },
             report_file,
             indent=2,
