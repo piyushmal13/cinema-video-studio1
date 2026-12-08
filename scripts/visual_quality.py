@@ -289,7 +289,7 @@ def audit_render(
     if audio_timing.get("available"):
         warnings.extend(audio_timing.get("warnings", []))
         if not audio_timing.get("passed", True):
-            errors.append("Audio and video stream durations differ by more than 2.5 seconds.")
+            errors.append("Audio and video stream durations differ by more than 2.0 seconds.")
     elif "audio" in stream_types:
         warnings.append("Audio/video stream timing could not be verified from container metadata.")
     if not {"video", "audio"}.issubset(stream_types):
