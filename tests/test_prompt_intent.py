@@ -245,5 +245,32 @@ class PromptIntentTests(unittest.TestCase):
         result = validate_storyboard(storyboard, 1)
         self.assertEqual(result["narration"], narration)
 
+    def test_user_supplied_script_is_not_rewritten_or_rejected_by_generated_script_gate(self):
+        narration = (
+            "Gold market, gold market: this is the script the user supplied. "
+            "The repeated phrase is intentional and must remain unchanged. "
+            "Gold market analysis needs source checks and careful context. "
+            "This exact wording belongs to the user, not the generated fallback."
+        )
+        scenes = [{
+            "type": "cinema_hero",
+            "headline": "Gold market",
+            "kicker": "OPEN",
+            "visualQuery": "gold bullion bars vault trading floor",
+            "cameraMotion": "zoom_in",
+            "sfxCue": "pulse",
+            "weight": 1.0,
+        }]
+        storyboard = {
+            "title": "Gold Market | User Script",
+            "narration": narration,
+            "scenes": scenes,
+        }
+
+        result = validate_storyboard(
+            storyboard, 1, editorial_quality_check=False
+        )
+        self.assertEqual(result["narration"], narration)
+
 if __name__ == "__main__":
     unittest.main()
