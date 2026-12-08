@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from scripts.media_preflight import inspect_media_admission
+from scripts.media_graphic_rescue import rescue_unbacked_scenes
 
 
 class MediaPreflightTests(unittest.TestCase):
@@ -26,6 +27,31 @@ class MediaPreflightTests(unittest.TestCase):
             self.assertEqual(report["media_coverage"], 0.333)
             self.assertFalse(report["opening_media_backed"])
             self.assertTrue(report["critical_warnings"])
+
+    def test_rescue_converts_only_missing_scenes_to_authored_graphics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "hero.mp4").write_bytes(b"real footage")
+            scenes = [
+                {"type": "cinema_hero", "headline": "Opening", "mediaMode": "video",
+                 "mediaKind": "video", "mediaFile": "hero.mp4"},
+                {"type": "editorial_montage", "headline": "Proof", "mediaMode": "video",
+                 "mediaKind": "none"},
+                {"type": "editorial_montage", "headline": "CTA", "mediaMode": "video",
+                 "mediaKind": "none"},
+            ]
+            data = root / "video_data.json"
+            data.write_text(json.dumps({"title": "Product commercial", "mode": "commercial",
+                                        "scenes": scenes}), encoding="utf-8")
+            rescue = rescue_unbacked_scenes(data, root)
+            report = inspect_media_admission(data, root)
+            saved = json.loads(data.read_text(encoding="utf-8"))
+            self.assertEqual(rescue["rescued_count"], 2)
+            self.assertTrue(report["passed"])
+            self.assertEqual(saved["scenes"][0]["mediaKind"], "video")
+            self.assertTrue(all(s["mediaMode"] == "graphic" for s in saved["scenes"][1:]))
+            self.assertEqual(saved["scenes"][1]["visualTreatment"], "dashboard_grid")
+            self.assertEqual(saved["scenes"][2]["visualTreatment"], "demo_cta")
 
     def test_accepts_complete_media_backed_plan(self):
         with tempfile.TemporaryDirectory() as directory:
