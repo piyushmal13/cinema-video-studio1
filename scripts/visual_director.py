@@ -150,88 +150,39 @@ def apply_motion_direction(
     scenes: list[dict[str, Any]],
     topic_kind: str,
     job_id: str,
-    animated_budget: int = 2,
+    animated_budget: int = 0,
 ) -> list[dict[str, Any]]:
-    """Guarantee the finished film contains authored animation.
+    """Keep ordinary reels footage-led; never inject generic cartoon actors.
 
-    A language model reliably asks for footage and a headline card; it cannot
-    know this studio also owns a character rig and a 3D product stage. This
-    director pass converts a share of the middle scenes into genuinely animated
-    shots, so every relevant production contains real motion design instead of
-    a stack of stock clips with type over them. It is deterministic, so a re-run
-    of the same job reproduces the same edit.
+    Character animation is opt-in at the scene level via
+    ``characterStoryRequested: true``. The default production path is real
+    footage, editorial photography, product/UI imagery and authored graphics.
     """
+    del job_id, animated_budget
     if not scenes:
         return scenes
-    if topic_kind not in {"explainer", "technology", "commercial", "story", "general"}:
-        return scenes
-    if any(str(scene.get("type")) in ANIMATED_SCENE_TYPES for scene in scenes):
-        for scene in scenes:
-            if str(scene.get("type")) in CHARACTER_SCENE_TYPES:
-                scene.setdefault("characterAction", "present")
-                scene.setdefault("characterStyle", "toon")
-                scene.setdefault("characterCount", 1)
-                scene.setdefault("motif", _motif_for(str(scene.get("headline", ""))))
-                scene["mediaMode"] = "graphic"
-        return scenes
 
-    convertible = {
-        "editorial_montage", "process_diagram", "split_compare",
-        "step_list", "cinema_hero", "data_viz",
-    }
-    candidates = [
-        index
-        for index, scene in enumerate(scenes)
-        if 0 < index < len(scenes) - 1 and str(scene.get("type")) in convertible
-    ]
-    if not candidates:
-        candidates = [index for index in range(1, max(1, len(scenes) - 1))]
-    if not candidates:
-        return scenes
-
-    budget = max(1, min(animated_budget, len(scenes) // 3 or 1))
-    chosen: list[int] = [candidates[len(candidates) // 2]]
-    while len(chosen) < budget:
-        remaining = [index for index in candidates if index not in chosen]
-        if not remaining:
-            break
-        # Spread the animated beats rather than stacking them together.
-        chosen.append(
-            max(remaining, key=lambda index: min(abs(index - picked) for picked in chosen))
-        )
-
-    for order, index in enumerate(sorted(chosen)):
-        scene = scenes[index]
-        seed = _hash_int(job_id, index, scene.get("headline", ""))
-        headline = str(scene.get("headline", ""))
-        kicker = str(scene.get("kicker", ""))
-        if topic_kind == "commercial" and order == 0 and len(scenes) >= 5:
-            scene["type"] = "three_d_product"
-            scene["visualTreatment"] = "product_stage"
-            scene["mediaMode"] = "graphic"
+    for scene in scenes:
+        if not isinstance(scene, dict):
             continue
-        is_story = order % 2 == 1 or topic_kind in {"story", "explainer"}
-        scene["type"] = "cartoon_story" if is_story else "character_explain"
-        scene["visualTreatment"] = "walk_cycle" if is_story else "character_stage"
-        scene["mediaMode"] = "graphic"
-        motif = _motif_for(f"{headline} {kicker}")
-        # The gesture should act on what is actually on screen: point at a growth
-        # chart, think about an idea, present money. A random gesture read as a
-        # character waving at nothing.
-        scene["characterAction"] = {
-            "growth": "point",
-            "data": "point",
-            "money": "present",
-            "idea": "think",
-            "process": "present",
-            "warning": "point",
-            "orbit": "present",
-        }.get(motif, "present")
-        scene["characterStyle"] = "stickman" if seed % 3 == 0 else "toon"
-        scene["characterCount"] = 2 if is_story else 1
-        scene["motif"] = motif
-    return scenes
+        scene_type = str(scene.get("type", ""))
+        if scene_type not in CHARACTER_SCENE_TYPES:
+            continue
+        if scene.get("characterStoryRequested") is True and topic_kind == "story":
+            continue
 
+        # Reclassify before media acquisition so the asset waterfall can
+        # retrieve a concrete shot instead of rendering a generic character.
+        scene["type"] = "editorial_montage"
+        if scene.get("visualTreatment") in {"character_stage", "walk_cycle"}:
+            scene["visualTreatment"] = "immersive_photo"
+        scene["mediaMode"] = "video"
+        for key in (
+            "characterAction", "characterStyle", "characterCount",
+            "motif", "characterStoryRequested",
+        ):
+            scene.pop(key, None)
+    return scenes
 
 def assign_visual_language(
     scenes: list[dict[str, Any]],
