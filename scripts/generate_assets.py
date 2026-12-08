@@ -52,7 +52,7 @@ if __package__:
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
-    from .speech_alignment import align_with_faster_whisper, align_with_whisperx
+    from .speech_alignment import align_with_faster_whisper, align_with_whisperx, select_word_alignment
     from .open_stack import try_audiocraft_score, upscale_still
     from .licensed_score import fetch_licensed_score
     from .timeline_export import export_otio
@@ -108,7 +108,7 @@ else:
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
-    from speech_alignment import align_with_faster_whisper, align_with_whisperx
+    from speech_alignment import align_with_faster_whisper, align_with_whisperx, select_word_alignment
     from open_stack import try_audiocraft_score, upscale_still
     from licensed_score import fetch_licensed_score
     from timeline_export import export_otio
@@ -3140,8 +3140,13 @@ def main():
                 narration,
                 language=language_code,
             )
-        if aligned_words:
-            words = aligned_words
+        words, alignment_report = select_word_alignment(words, aligned_words, narration)
+        print(
+            "Caption alignment: "
+            f"{alignment_report['selected']} "
+            f"({alignment_report['aligned_words']}/{alignment_report['expected_words']} words, "
+            f"{alignment_report['coverage']:.0%}; {alignment_report['reason']})."
+        )
 
     if intent.brand == "IFXTRADES" and trending_context:
         source_domains = sorted({
