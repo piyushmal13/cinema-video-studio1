@@ -87,8 +87,9 @@ def build_department_plan(
             active = bool(re.search(r"\b(reference|analyse this video|analyze this video)\b", prompt, re.I))
             reason = "reference analysis requested" if active else "no reference media supplied"
         elif department.key == "research_librarian":
-            active = mode == "market_update" or bool(re.search(r"\b(research|current|latest|today|competitor)\b", prompt, re.I))
-            reason = "research required by production mode" if active else "general creative brief; external research not requested"
+            intelligence_enabled = os.environ.get("CINEMA_INTELLIGENCE_ENABLED", "1").casefold() not in {"0", "false", "no"}
+            active = mode == "market_update" or intelligence_enabled or bool(re.search(r"\b(research|current|latest|today|competitor)\b", prompt, re.I))
+            reason = "bounded creative/subject research is part of the default production path" if active else "external research disabled for this job"
         elif department.key == "product_intelligence":
             active = mode == "product_campaign"
             reason = "product inspection required" if active else "not a product campaign"
@@ -211,6 +212,7 @@ class AgentCoordinator:
             "status": "skipped",
             "reason": str(reason)[:300],
         })
+        self._persist_if_enabled()
 
     def _persist_if_enabled(self) -> None:
         if self.auto_flush:
