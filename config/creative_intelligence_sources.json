@@ -1,0 +1,11 @@
+{
+  "feeds": [
+    {"name": "Google Trends - India", "url": "https://trends.google.com/trending/rss?geo=IN", "category": "search_trends"},
+    {"name": "Google Trends - United States", "url": "https://trends.google.com/trending/rss?geo=US", "category": "search_trends"},
+    {"name": "Google News - AI video advertising", "url": "https://news.google.com/rss/search?q=AI+video+advertising&hl=en-US&gl=US&ceid=US:en", "category": "ai_video"},
+    {"name": "Google News - CGI brand campaigns", "url": "https://news.google.com/rss/search?q=CGI+brand+campaigns&hl=en-US&gl=US&ceid=US:en", "category": "cgi_campaigns"},
+    {"name": "Google News - financial creator video", "url": "https://news.google.com/rss/search?q=financial+creator+video+marketing&hl=en-US&gl=US&ceid=US:en", "category": "financial_content"}
+  ],
+  "youtube_channels": [],
+  "note": "RSS metadata provides discovery leads, not verified social view counts or scene-by-scene video analysis. Configure official API-backed channels separately."
+}
