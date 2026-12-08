@@ -8,6 +8,7 @@ verified product performance.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import re
 import time
@@ -29,7 +30,15 @@ def _host(value: str) -> str:
 
 def _safe_page_url(value: str, expected_host: str) -> bool:
     parsed = urlparse(str(value or ""))
-    return parsed.scheme == "https" and bool(parsed.netloc) and _host(value) == expected_host
+    host = parsed.hostname or ""
+    if parsed.scheme != "https" or not parsed.netloc or _host(value) != expected_host:
+        return False
+    if parsed.username or parsed.password or parsed.port not in (None, 443):
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return host not in {"localhost"} and not host.endswith((".local", ".internal", ".localhost", ".test")) and "." in host
 
 
 class _PageParser(HTMLParser):
@@ -116,21 +125,33 @@ class ProductSiteAuditor:
         self.fetcher = fetcher or requests.get
         self.user_agent = user_agent
 
-    def _get(self, url: str):
-        response = self.fetcher(
-            url,
-            timeout=self.timeout,
-            headers={"User-Agent": self.user_agent},
-        )
-        response.raise_for_status()
-        return response
+    def _get(self, url: str, expected_host: str):
+        current_url = url
+        for _ in range(4):
+            response = self.fetcher(
+                current_url,
+                timeout=self.timeout,
+                headers={"User-Agent": self.user_agent},
+                allow_redirects=False,
+            )
+            status = int(getattr(response, "status_code", 200) or 200)
+            if status in {301, 302, 303, 307, 308}:
+                location = str(getattr(response, "headers", {}).get("location", "") or "")
+                redirect_url = urljoin(current_url, location)
+                if not location or not _safe_page_url(redirect_url, expected_host):
+                    raise ValueError("redirect target left the configured HTTPS host")
+                current_url = redirect_url
+                continue
+            response.raise_for_status()
+            return response
+        raise ValueError("too many same-host redirects")
 
     def _robots(self, start_url: str, expected_host: str) -> urllib.robotparser.RobotFileParser | None:
         parsed = urlparse(start_url)
         robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
         parser = urllib.robotparser.RobotFileParser()
         try:
-            response = self._get(robots_url)
+            response = self._get(robots_url, expected_host)
             if len(str(response.text or "")) > 100_000:
                 return None
             parser.set_url(robots_url)
@@ -150,7 +171,7 @@ class ProductSiteAuditor:
         if not _safe_page_url(url, expected_host):
             return None, "URL rejected: only same-host HTTPS pages are allowed"
         try:
-            response = self._get(url)
+            response = self._get(url, expected_host)
             final_url = str(getattr(response, "url", url) or url)
             if not _safe_page_url(final_url, expected_host):
                 return None, "redirect left the configured host"
