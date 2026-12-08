@@ -116,7 +116,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/telegram_status.py --stage planning --message "Creative director is building the story, scene plan and production brief."
 
-      - name: Direct Film, Fetch AI Cinema Visuals, Synthesize Voice & Score
+      - name: Run bounded end-to-end production orchestrator
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
@@ -144,6 +144,11 @@ jobs:
           CINEMA_MAX_VIDEO_CLIPS: '5'
           CINEMA_VIDEO_CLIP_TIMEOUT: '45'
           PREFER_GEMINI: '1'
+          CINEMA_PROGRESS_ENABLED: '1'
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
         run: |
           if [ -f out/reference_style.json ]; then
             export PROMPT_CONTEXT="$(python scripts/reference_context.py --report out/reference_style.json --existing "$PROMPT_CONTEXT")"
@@ -151,7 +156,7 @@ jobs:
           if [ -f out/reference_style_profile.json ]; then
             export PROMPT_CONTEXT="$(python scripts/reference_style_profile.py --context out/reference_style_profile.json --existing "$PROMPT_CONTEXT")"
           fi
-          python scripts/generate_assets.py
+          python scripts/production_orchestrator.py --format "$FORMAT" --report out/production_orchestration_report.json
 
       - name: Telegram progress - voice and sound design
         if: success()
@@ -264,6 +269,10 @@ jobs:
             out/model_admission.json
             out/production_ledger.jsonl
             out/production_report.json
+            out/production_orchestration_report.json
+            out/media_preflight_report.json
+            out/final_frame_report.json
+            out/delivery_manifest.json
             out/product_intelligence_report.json
             out/creative_intelligence_report.json
             out/agent_manifest.json
