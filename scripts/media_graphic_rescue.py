@@ -6,6 +6,7 @@ real-media scene and keeping factual charts free of invented values.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -38,10 +39,10 @@ _DOCUMENTARY_TREATMENTS = (
 )
 
 
-def _has_valid_media(scene: dict[str, Any], public_dir: Path) -> bool:
+def _valid_media_paths(scene: dict[str, Any], public_dir: Path) -> list[str]:
     kind = str(scene.get("mediaKind") or "").casefold()
     if kind not in {"image", "video"}:
-        return False
+        return []
     paths: list[str] = []
     primary = scene.get("mediaFile")
     if isinstance(primary, str) and primary.strip():
@@ -49,8 +50,21 @@ def _has_valid_media(scene: dict[str, Any], public_dir: Path) -> bool:
     sequence = scene.get("mediaFiles")
     if isinstance(sequence, list):
         paths.extend(item.strip() for item in sequence if isinstance(item, str) and item.strip())
-    return bool(paths) and any((public_dir / Path(*item.replace("\\", "/").split("/"))).is_file() for item in paths)
-
+    valid: list[str] = []
+    seen: set[str] = set()
+    for item in paths:
+        normalized = item.replace("\\", "/")
+        path = public_dir / Path(*normalized.split("/"))
+        try:
+            if not path.is_file():
+                continue
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError:
+            continue
+        if digest not in seen:
+            seen.add(digest)
+            valid.append(normalized)
+    return valid
 
 def _genre(data: dict[str, Any]) -> str:
     hints = " ".join(str(data.get(key) or "") for key in (
@@ -83,6 +97,7 @@ def rescue_unbacked_scenes(
     }[genre]
     rescued: list[dict[str, Any]] = []
     preserved = 0
+    seen_media_hashes: set[str] = set()
 
     for index, scene in enumerate(scenes):
         if not isinstance(scene, dict):
@@ -90,11 +105,21 @@ def rescue_unbacked_scenes(
         if scene.get("type") in _ANIMATED_TYPES or str(scene.get("mediaMode") or "").casefold() == "graphic":
             preserved += 1
             continue
-        if _has_valid_media(scene, public_root):
+        valid_paths = _valid_media_paths(scene, public_root)
+        unique_paths: list[str] = []
+        for relative in valid_paths:
+            path = public_root / Path(*relative.split("/"))
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if digest not in seen_media_hashes:
+                seen_media_hashes.add(digest)
+                unique_paths.append(relative)
+        if unique_paths:
+            scene["mediaFile"] = unique_paths[0]
+            scene["mediaFiles"] = unique_paths
             preserved += 1
             continue
 
-        # Remove stale/invalid media references before authoring the graphic scene.
+        # Remove stale, missing or duplicate media references before authoring the graphic scene.
         scene["mediaFile"] = ""
         scene["mediaFiles"] = []
         scene["mediaKind"] = "none"
