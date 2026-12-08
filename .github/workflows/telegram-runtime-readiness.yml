@@ -70,8 +70,10 @@ jobs:
           assert "Refusing to disable the active webhook" in runner
           assert "allow_webhook_removal" in runner
           assert "PROMPT_CONTEXT_KV" in wrangler
-          for required in ("GITHUB_PAT", "TELEGRAM_BOT_TOKEN", "PIPELINE_CALLBACK_SECRET", "TELEGRAM_WEBHOOK_SECRET"):
+          for required in ("TELEGRAM_BOT_TOKEN", "PIPELINE_CALLBACK_SECRET", "TELEGRAM_WEBHOOK_SECRET"):
               assert required in deploy, f"Worker deployment does not provision {required}"
+          assert "GITHUB_PAT is a Worker-only secret" in deploy
+          assert "secrets.GITHUB_PAT" not in deploy, "Do not duplicate the long-lived Worker PAT in Actions secrets"
           assert "telegram_delivery_report.json" in render
           assert "ffprobe -version" in render
           assert "github.event_name == 'repository_dispatch'" in render
