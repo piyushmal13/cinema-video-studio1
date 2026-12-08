@@ -994,6 +994,9 @@ def try_generate_ai_video_clip(
         cached_path, _ = cached
         os.makedirs(os.path.dirname(out_mp4) or ".", exist_ok=True)
         shutil.copyfile(cached_path, out_mp4)
+        cached_license = Path(str(cached_path) + ".license.json")
+        if cached_license.is_file():
+            shutil.copyfile(cached_license, Path(out_mp4 + ".license.json"))
         print(f"Using this production's cached motion clip for scene {idx}.")
         return _is_valid_mp4(out_mp4)
 
@@ -2159,6 +2162,9 @@ def fetch_broll_or_ai_visual(query: str, idx: int, orientation: str):
         destination = os.path.join("public", relative_path.replace("/", os.sep))
         os.makedirs(os.path.dirname(destination), exist_ok=True)
         shutil.copyfile(cached_path, destination)
+        cached_license = Path(str(cached_path) + ".license.json")
+        if cached_license.is_file():
+            shutil.copyfile(cached_license, Path(destination + ".license.json"))
         print(f"Reused cached {media_kind} media for scene {idx}.")
         return relative_path, media_kind
 
