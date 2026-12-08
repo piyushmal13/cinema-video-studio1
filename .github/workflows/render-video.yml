@@ -294,12 +294,12 @@ jobs:
 
   # This job uses no "uses:" actions so it still runs even when the main job
   # fails during "Set up job" (e.g. repository action-pinning policy changes).
-  notify-setup-failure:
+  notify-production-failure:
     runs-on: ubuntu-latest
     needs: produce-and-deliver
     if: always() && needs.produce-and-deliver.result == 'failure'
     steps:
-      - name: Report setup/production failure to Telegram
+      - name: Report production failure accurately to Telegram
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
@@ -315,12 +315,12 @@ jobs:
               -H "Authorization: Bearer $CALLBACK_SECRET" \
               -H "Content-Type: application/json" \
               -H "User-Agent: cinema-telegram-progress/1.0" \
-              --data "{\"request_id\":\"$JOB_ID\",\"stage\":\"failed\",\"message\":\"Production runner was rejected during setup. Check the Actions run.\",\"notify\":true}"
+              --data "{\"request_id\":\"$JOB_ID\",\"stage\":\"failed\",\"message\":\"GitHub Actions could not complete the production job. Check the failed job or step in the Actions run.\",\"notify\":true}"
           fi
           if [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ]; then
             curl --fail-with-body --silent --show-error --retry 2 \
               -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
               --data-urlencode "chat_id=$CHAT_ID" \
-              --data-urlencode "text=Your video could not be started (the runner was rejected during setup). Check the GitHub Actions run: $RUN_URL"
+              --data-urlencode "text=Your video production did not complete. The failure may be in runner setup or a production stage. Check the failed job or step: $RUN_URL"
           fi
           exit 0
