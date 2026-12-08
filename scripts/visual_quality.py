@@ -22,6 +22,7 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         warnings.append(f"Repeated visual queries were found: {len(duplicate_queries)}")
     files: list[str] = []
     media_backed_scenes = 0
+    video_backed_scenes = 0
     animated_types = {"character_explain", "cartoon_story", "three_d_product"}
     animated_scenes = sum(1 for scene in scenes if scene.get("type") in animated_types)
     # Designed motion-graphic shots are authored output too. Counting them as
@@ -50,18 +51,25 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         scene_files = list(dict.fromkeys(scene_files))
         if scene_files:
             media_backed_scenes += 1
+            if scene.get("mediaKind") == "video":
+                video_backed_scenes += 1
             files.extend(scene_files)
     # Animated and 3D scenes are authored output, not missing footage, so
     # coverage is measured against the scenes that are meant to use media.
     media_coverage = (
         media_backed_scenes / live_action_scenes if live_action_scenes else 1.0
     )
-    if live_action_scenes and media_coverage < 0.60:
-        warnings.append("Fewer than 60% of live-action scenes have downloaded/generated media; some procedural fallbacks may appear.")
-    if live_action_scenes and media_coverage < 0.50:
+    video_coverage = video_backed_scenes / live_action_scenes if live_action_scenes else 1.0
+    if live_action_scenes and media_coverage < 0.85:
+        warnings.append("Fewer than 85% of live-action scenes have unique downloaded/generated media.")
+    if live_action_scenes and media_coverage < 0.75:
         critical_warnings.append(
-            f"Media coverage is below 50% ({media_backed_scenes}/{live_action_scenes} live-action scenes); "
+            f"Media coverage is below 75% ({media_backed_scenes}/{live_action_scenes} live-action scenes); "
             "the edit would be dominated by procedural cards."
+        )
+    if live_action_scenes >= 3 and video_coverage < 0.25:
+        critical_warnings.append(
+            f"Real video footage coverage is below 25% ({video_backed_scenes}/{live_action_scenes} live-action scenes)."
         )
     opening_scene = scenes[0] if scenes else {}
     opening_media_backed = bool(
@@ -109,6 +117,8 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         "passed": not errors,
         "scene_count": len(scenes),
         "media_backed_scenes": media_backed_scenes,
+        "video_backed_scenes": video_backed_scenes,
+        "video_coverage": round(video_coverage, 3),
         "animated_scenes": animated_scenes,
         "graphic_scenes": graphic_scenes,
         "authored_scenes": authored_scenes,
