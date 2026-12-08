@@ -13,6 +13,9 @@ class EditorialBlueprintTests(unittest.TestCase):
         self.assertEqual(len(score["beats"]), 6)
         self.assertTrue(all(beat["motionCue"] and beat["graphicCue"] and beat["soundCue"] for beat in score["beats"]))
         self.assertEqual(score["audioMix"]["truePeakCeilingDbtp"], -1.5)
+        self.assertIn("learnedReferenceDna", score)
+        self.assertIn("breath-sized phrases", score["learnedReferenceDna"]["humanVoice"])
+        self.assertIn("graphicChoreography", score["learnedReferenceDna"])
 
     def test_market_update_uses_evidence_first_visuals(self):
         identity = type("Identity", (), {"topic_kind": "market_update"})()

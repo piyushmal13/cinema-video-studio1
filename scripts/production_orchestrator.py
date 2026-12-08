@@ -274,10 +274,14 @@ class ProductionOrchestrator:
         if stage == "generate":
             return [[python, "scripts/generate_assets.py"]]
         if stage == "media_preflight":
-            return [[python, "scripts/media_preflight.py",
-                     "--video-data", "public/video_data.json",
-                     "--public-dir", "public",
-                     "--report", "out/media_preflight_report.json"]]
+            base = [python, "scripts/media_preflight.py",
+                    "--video-data", "public/video_data.json",
+                    "--public-dir", "public",
+                    "--report", "out/media_preflight_report.json"]
+            # First demand real, licensed footage. If supply is genuinely unavailable,
+            # make a second, explicit pass that authors Remotion graphics for only the
+            # missing scenes; never silently label empty scenes as live action.
+            return [base, [*base, "--rescue-graphics"]]
         if stage == "render":
             return [[python, "scripts/render_selected_format.py", "--format", self.output_format]]
         if stage == "enhance":
