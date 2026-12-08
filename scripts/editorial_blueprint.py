@@ -97,15 +97,34 @@ def build_editorial_blueprint(
             "typographyPolicy": "reveal in phrase-sized units; emphasize one semantic word; preserve safe margins",
             "proofRequirement": "visual must substantiate the spoken line or intentionally create an emotional pause",
         })
+    reference_dna = {
+        "sourceStudy": "Tech2Broker product-film reference; transfer craft mechanics, never protected brand expression",
+        "visualRhythm": "alternate bold statement beats, layered proof, compact feature bursts and readable holds; avoid uniform scene lengths",
+        "graphicChoreography": [
+            "introduce interface or evidence panels in the same order the narration names them",
+            "stagger panel entrances with distinct scale and depth; settle into a legible composition",
+            "use a cursor, focus ring, mask or highlight only to guide attention to real evidence",
+            "build a multi-panel system view, then resolve it into one coherent hero frame",
+        ],
+        "kineticTypography": "reveal phrase-sized units on spoken emphasis; use one semantic hero word; never turn the full narration into a paragraph card",
+        "transitionGrammar": "use motivated directional pushes, match cuts, masked reveals and scale transitions; reserve a clean hard cut for a new idea",
+        "soundGrammar": "pair subtle UI ticks with interface actions, a restrained low impact with the main reveal, and a short riser with transformation; never hit every cut",
+        "humanVoice": "write for a person speaking to another person: varied sentence length, breath-sized phrases, contractions where natural, deliberate pauses and emphasis; do not read brochure copy",
+        "genreAdaptation": "use UI/panel choreography for software and product films; translate the same progressive-reveal principle into evidence, objects or human moments for other genres",
+    }
     return {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "genre": genre,
+        "learnedReferenceDna": reference_dna,
         "storyGrammar": profile["grammar"],
         "visualLanguage": profile["visual_language"],
         "editPrinciples": [
             "progressive disclosure: reveal only the information needed for the current beat",
             "change at least one meaningful visual variable per cut: subject, scale, angle, focus, graphic layer or pace",
             "use fast micro-cuts only when the idea supports them; insert readable proof holds",
+            "stagger layered panels and graphic elements in narration order, then resolve them into a clear composition",
+            "use motion to direct attention and reveal meaning, not as decorative movement",
+            "write and perform narration as human speech with breath, emphasis and natural pauses",
             "never add a graphic, transition, sound hit or camera move without a narrative reason",
             "do not reuse the reference brand, wording, logo, UI, footage, exact palette or shot sequence",
         ],
