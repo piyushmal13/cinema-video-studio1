@@ -69,12 +69,23 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: Install the complete production runtime
+      - name: Install Node and Remotion dependencies
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           npm ci
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          npm ls remotion @remotion/cli --depth=0
+
+      - name: Install Python media and voice dependencies
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Install operating-system media tools and fonts
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg tesseract-ocr fontconfig fonts-dejavu-core fonts-lato fonts-liberation2 fonts-noto-core fonts-noto-color-emoji
           fc-cache -f
