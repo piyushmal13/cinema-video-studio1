@@ -636,6 +636,7 @@ def fetch_wikimedia_commons_clip(
                     timeout=(5, 30),
                 )
                 if download.status_code != 200:
+                    print(f"[StockVideo] Commons download returned HTTP {download.status_code}.")
                     continue
                 total = 0
                 with open(tmp_path, "wb") as target:
@@ -647,8 +648,10 @@ def fetch_wikimedia_commons_clip(
                             break
                         target.write(chunk)
                 if total <= 0 or total > 100 * 1024 * 1024:
+                    print(f"[StockVideo] Commons download was empty or exceeded the size limit ({total} bytes).")
                     continue
                 if not trim_and_scale_clip(tmp_path, output_path, orientation):
+                    print("[StockVideo] Commons clip could not be trimmed into the requested format.")
                     continue
 
                 provenance = {
