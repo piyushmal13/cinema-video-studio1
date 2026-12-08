@@ -19,7 +19,7 @@ class VisualQualityTests(unittest.TestCase):
 
 
     def test_audio_level_inspection_reports_quiet_mix_and_silence(self):
-        scan = Mock(returncode=0, stderr=(
+        scan = Mock(returncode=0, stdout="", stderr=(
             "[Parsed_volumedetect] mean_volume: -49.0 dB\\n"
             "[Parsed_volumedetect] max_volume: -1.0 dB\\n"
             "[silencedetect] silence_start: 12.0\\n"
@@ -35,7 +35,7 @@ class VisualQualityTests(unittest.TestCase):
         self.assertTrue(any("silence interval" in warning for warning in report["warnings"]))
 
     def test_audio_level_inspection_fails_silent_audio(self):
-        scan = Mock(returncode=0, stderr=(
+        scan = Mock(returncode=0, stdout="", stderr=(
             "[Parsed_volumedetect] mean_volume: -inf dB\\n"
             "[Parsed_volumedetect] max_volume: -inf dB\\n"
         ))
