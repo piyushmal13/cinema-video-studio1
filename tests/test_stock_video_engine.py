@@ -82,11 +82,12 @@ class TestStockVideoEngine(unittest.TestCase):
         commons.assert_called_once()
         archive.assert_not_called()
 
+    @patch("scripts.stock_video_engine.score_media_candidate", return_value={"accepted": True, "score": 1.0, "matched_terms": ["gold"]})
     @patch("scripts.stock_video_engine._remember")
     @patch("scripts.stock_video_engine._recently_used", return_value=False)
     @patch("scripts.stock_video_engine.trim_and_scale_clip")
     @patch("scripts.stock_video_engine.requests.get")
-    def test_commons_download_preserves_license_and_attribution(self, mock_get, mock_trim, _recent, _remember):
+    def test_commons_download_preserves_license_and_attribution(self, mock_get, mock_trim, _recent, _remember, _score):
         page = {
             "title": "File:Gold bullion.webm",
             "imageinfo": [{
