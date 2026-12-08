@@ -448,6 +448,17 @@ NON-NEGOTIABLE CREATIVE RULES
   visual medium, or information layer. Never repeat a backdrop just to fill duration.
 - Prefer real, subject-matched footage and photography where documentary realism is requested.
   Use generated video for meaningful movement, not decorative motion alone.
+- Do not use stick figures, white-line people, generic cartoon actors, mascot characters, or
+  animated people as a shortcut for explaining finance, business, technology, or education.
+  Character animation is allowed only when the user explicitly asks for an animated character story.
+- Do not default every scene to black, charcoal, or a dark gradient. Build a scene-specific
+  palette from the physical location, subject and available footage; use daylight, natural
+  environments, warm practical lighting, real screens, architecture and varied tonal range.
+  Reserve near-black frames for deliberate contrast beats, never as the whole reel template.
+- A scene with an available real video asset must show that asset as the dominant visual; do
+  not cover it with a full-frame opaque gradient, generic 3D figure, or oversized card.
+- Do not substitute decorative vector shapes or abstract 3D objects for a filmable subject.
+  Use designed graphics only when they communicate a specific relationship or sourced data.
 - Use charts only when source data is supplied. Label illustrative diagrams as illustrative.
 - Avoid generic floating 3D globes, random candlesticks, meaningless bars and abstract shapes
   unless the story itself genuinely needs them.
