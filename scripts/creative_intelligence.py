@@ -265,16 +265,25 @@ def run_intelligence_sync(
     config_path: str | Path = DEFAULT_CONFIG,
     enabled: bool = True,
 ) -> dict[str, Any]:
-    library = CreativeIntelligenceLibrary(db_path)
-    if not enabled:
-        return {"enabled": False, "sync": {"feeds_checked": 0, "new_entries": 0, "sources": []}, "summary": library.summary(), "context": ""}
-    sync = library.sync_feeds(load_feed_config(config_path), timeout=3.0, max_entries_per_feed=15)
-    return {
-        "enabled": True,
-        "sync": sync,
-        "summary": library.summary(),
-        "context": library.build_context(prompt),
-    }
+    try:
+        library = CreativeIntelligenceLibrary(db_path)
+        if not enabled:
+            return {"enabled": False, "sync": {"feeds_checked": 0, "new_entries": 0, "sources": []}, "summary": library.summary(), "context": ""}
+        sync = library.sync_feeds(load_feed_config(config_path), timeout=3.0, max_entries_per_feed=15)
+        return {
+            "enabled": True,
+            "sync": sync,
+            "summary": library.summary(),
+            "context": library.build_context(prompt),
+        }
+    except (sqlite3.Error, OSError, ValueError) as error:
+        return {
+            "enabled": bool(enabled),
+            "sync": {"feeds_checked": 0, "new_entries": 0, "sources": []},
+            "summary": {"items": 0, "observations": 0, "sources": []},
+            "context": "",
+            "error": f"{type(error).__name__}: {str(error)[:200]}",
+        }
 
 
 def main() -> int:
