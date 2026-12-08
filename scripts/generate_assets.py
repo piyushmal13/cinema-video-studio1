@@ -3359,6 +3359,7 @@ def main():
         "totalDurationSec": round(total_duration, 2),
         "scenes": timed_scenes,
         "words": words,
+        "captionAlignment": alignment_report,
         "voiceoverFile": "voiceover.mp3",
         "ambientScoreFile": "ambient_score.mp3",
         "ambientScoreSource": score_source,
