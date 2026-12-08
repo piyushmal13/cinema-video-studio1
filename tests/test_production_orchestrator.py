@@ -38,7 +38,7 @@ def _good_runner(root: Path):
                 "execution": [{"department": key, "status": "completed"} for key in required],
                 "summary": {"failed": 0},
             })
-        elif command[:1] == ["npm"]:
+        elif "render_selected_format.py" in joined or command[:1] == ["npm"]:
             path = root / "out" / "final.mp4"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"0" * 200_000)
