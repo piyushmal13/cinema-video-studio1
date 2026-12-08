@@ -66,12 +66,25 @@ def inspect_media_admission(video_data_path: str | Path, public_dir: str | Path 
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Reject cinematic renders before expensive rendering when scene media is incomplete.")
+    parser = argparse.ArgumentParser(description="Verify real media admission or explicitly author motion-graphics fallback scenes.")
     parser.add_argument("--video-data", default="public/video_data.json")
     parser.add_argument("--public-dir", default="public")
     parser.add_argument("--report", default="out/media_preflight_report.json")
+    parser.add_argument("--rescue-graphics", action="store_true", help="Convert only unbacked scenes into authored Remotion graphic treatments.")
     args = parser.parse_args()
+    rescue = None
+    if args.rescue_graphics:
+        try:
+            if __package__:
+                from .media_graphic_rescue import rescue_unbacked_scenes
+            else:
+                from media_graphic_rescue import rescue_unbacked_scenes
+            rescue = rescue_unbacked_scenes(args.video_data, args.public_dir)
+        except (OSError, ValueError, TypeError) as error:
+            print(f"Motion-graphics rescue unavailable: {error}")
     report = inspect_media_admission(args.video_data, args.public_dir)
+    if rescue is not None:
+        report["graphic_rescue"] = rescue
     target = Path(args.report)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, indent=2), encoding="utf-8")
