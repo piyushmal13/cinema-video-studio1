@@ -84,6 +84,15 @@ def verify_timing_contract(data: dict[str, Any]) -> tuple[bool, str]:
         word for word in words
         if isinstance(word, dict) and ("start" in word or "end" in word)
     ]
+    narration = str(data.get("narration", "") or "")
+    expected_spoken_words = len(re.findall(r"[\\w]+(?:['’-][\\w]+)*", narration))
+    if expected_spoken_words and timed_words:
+        coverage = len(timed_words) / expected_spoken_words
+        if coverage < 0.75:
+            return False, (
+                f"word-timed captions cover only {coverage:.0%} of narration "
+                f"({len(timed_words)}/{expected_spoken_words} words)"
+            )
     previous_word_end = 0.0
     for index, word in enumerate(timed_words):
         try:
