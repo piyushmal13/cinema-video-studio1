@@ -1,8 +1,57 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
+
+
+
+def select_word_alignment(
+    fallback_words: list[dict[str, Any]],
+    aligned_words: list[dict[str, Any]] | None,
+    narration: str,
+    minimum_coverage: float = 0.65,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Use ASR alignment only when it covers enough of the spoken script.
+
+    Short/partial ASR output must never replace a complete TTS timing track,
+    otherwise captions silently disappear for most of the narration.
+    """
+    expected = len(re.findall(r"[\w]+(?:['’-][\w]+)*", str(narration or "")))
+    if not aligned_words:
+        return fallback_words, {
+            "selected": "tts_fallback",
+            "expected_words": expected,
+            "aligned_words": 0,
+            "coverage": 0.0,
+            "reason": "no usable ASR alignment",
+        }
+    valid = [
+        word for word in aligned_words
+        if isinstance(word, dict)
+        and str(word.get("word", "")).strip()
+        and isinstance(word.get("start"), (int, float))
+        and isinstance(word.get("end"), (int, float))
+        and float(word["start"]) >= 0
+        and float(word["end"]) > float(word["start"])
+    ]
+    coverage = len(valid) / max(1, expected)
+    if expected and coverage >= max(0.0, min(1.0, minimum_coverage)):
+        return valid, {
+            "selected": "asr_aligned",
+            "expected_words": expected,
+            "aligned_words": len(valid),
+            "coverage": round(coverage, 3),
+            "reason": "alignment coverage threshold met",
+        }
+    return fallback_words, {
+        "selected": "tts_fallback",
+        "expected_words": expected,
+        "aligned_words": len(valid),
+        "coverage": round(coverage, 3),
+        "reason": "partial ASR alignment rejected to preserve complete captions",
+    }
 
 
 def _words_from_segments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:

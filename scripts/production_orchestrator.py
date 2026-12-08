@@ -17,8 +17,10 @@ local operators can run it directly.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,14 +38,14 @@ except ImportError:
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
 
 DEFAULT_STAGES = (
-    "generate", "media_preflight", "render", "quality_gate", "final_frame", "publish"
+    "generate", "media_preflight", "render", "enhance", "quality_gate", "final_frame", "publish"
 )
 
 
 def _default_runner(command: list[str], env: dict[str, str]) -> tuple[int, str]:
     result = subprocess.run(
         command,
-        cwd=os.getcwd(),
+        cwd=env.get("CINEMA_ROOT", os.getcwd()),
         env=env,
         capture_output=True,
         text=True,
@@ -51,6 +53,60 @@ def _default_runner(command: list[str], env: dict[str, str]) -> tuple[int, str]:
         check=False,
     )
     return result.returncode, (result.stdout + "\n" + result.stderr)[-4000:]
+
+
+def verify_timing_contract(data: dict[str, Any]) -> tuple[bool, str]:
+    """Validate scene and word timing before captions/audio are rendered."""
+    try:
+        duration = float(data.get("totalDurationSec", 0) or 0)
+    except (TypeError, ValueError):
+        return False, "storyboard duration is not numeric"
+    if duration <= 0:
+        return False, "storyboard duration must be positive"
+    scenes = data.get("scenes", [])
+    timed_scenes = [
+        scene for scene in scenes
+        if isinstance(scene, dict) and ("startSec" in scene or "endSec" in scene)
+    ]
+    previous_end = 0.0
+    for index, scene in enumerate(timed_scenes):
+        try:
+            start = float(scene["startSec"])
+            end = float(scene["endSec"])
+        except (KeyError, TypeError, ValueError):
+            return False, f"scene {index + 1} has incomplete or invalid timing"
+        if start < 0 or end <= start or start + 0.05 < previous_end:
+            return False, f"scene {index + 1} has overlapping, reversed or negative timing"
+        if end > duration + 0.75:
+            return False, f"scene {index + 1} extends beyond the production duration"
+        previous_end = end
+    words = data.get("words", [])
+    timed_words = [
+        word for word in words
+        if isinstance(word, dict) and ("start" in word or "end" in word)
+    ]
+    narration = str(data.get("narration", "") or "")
+    expected_spoken_words = len(re.findall(r"[\w]+(?:['’-][\w]+)*", narration))
+    if expected_spoken_words:
+        coverage = len(timed_words) / expected_spoken_words
+        if coverage < 0.75:
+            return False, (
+                f"word-timed captions cover only {coverage:.0%} of narration "
+                f"({len(timed_words)}/{expected_spoken_words} words)"
+            )
+    previous_word_end = 0.0
+    for index, word in enumerate(timed_words):
+        try:
+            start = float(word["start"])
+            end = float(word["end"])
+        except (KeyError, TypeError, ValueError):
+            return False, f"caption word {index + 1} has incomplete or invalid timing"
+        if start < 0 or end <= start or start + 0.08 < previous_word_end:
+            return False, f"caption word {index + 1} has overlapping, reversed or negative timing"
+        if end > duration + 0.75:
+            return False, f"caption word {index + 1} extends beyond the production duration"
+        previous_word_end = end
+    return True, f"{len(timed_scenes)} timed scenes; {len(timed_words)} word-timed captions"
 
 
 def verify_video_data(root: Path) -> tuple[bool, str]:
@@ -68,7 +124,10 @@ def verify_video_data(root: Path) -> tuple[bool, str]:
         return False, "a scene is missing its keyframe craft plan"
     if not data.get("words") or not data.get("totalDurationSec"):
         return False, "voice timings or duration are missing"
-    return True, f"{len(scenes)} scenes, craft present, duration {data['totalDurationSec']}s"
+    timing_ok, timing_detail = verify_timing_contract(data)
+    if not timing_ok:
+        return False, timing_detail
+    return True, f"{len(scenes)} scenes, craft present, duration {data['totalDurationSec']}s; {timing_detail}"
 
 
 def verify_agent_manifest(root: Path) -> tuple[bool, str]:
@@ -139,7 +198,25 @@ def verify_social_package(root: Path) -> tuple[bool, str]:
         return False, f"Telegram caption missing: {error}"
     if not caption or caption != str(package["caption"]).strip():
         return False, "Telegram caption is empty or does not match the publishing package"
-    return True, "social package and Telegram caption verified"
+    manifest_path = root / "out" / "delivery_manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return False, f"delivery_manifest.json missing or invalid: {error}"
+    if manifest.get("delivery_ready") is not True:
+        return False, "delivery manifest does not confirm delivery readiness"
+    artifacts = manifest.get("artifacts", {})
+    for key, path in (("video", root / "out" / "final.mp4"),
+                      ("telegram_caption", caption_path),
+                      ("social_caption", root / "out" / "social_caption.md"),
+                      ("social_package", package_path)):
+        record = artifacts.get(key, {})
+        if record.get("verified") is not True or not path.is_file():
+            return False, f"delivery artifact is missing or unverified: {key}"
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != record.get("sha256"):
+            return False, f"delivery artifact hash mismatch: {key}"
+    return True, "social package, Telegram caption and artifact hashes verified"
 
 
 class ProductionOrchestrator:
@@ -151,12 +228,14 @@ class ProductionOrchestrator:
         max_repairs: int = 2,
         render_concurrency: str = "50%",
         stages: tuple[str, ...] = DEFAULT_STAGES,
+        output_format: str = "vertical",
     ) -> None:
-        self.root = Path(root)
+        self.root = Path(root).resolve()
         self.runner = runner
         self.max_repairs = max(0, max_repairs)
         self.render_concurrency = render_concurrency
         self.stages = stages
+        self.output_format = output_format if output_format in {"vertical", "landscape"} else "vertical"
         self.report: dict[str, Any] = {
             "version": 1,
             "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -166,8 +245,27 @@ class ProductionOrchestrator:
             "passed": False,
         }
 
+    def _clear_stage_outputs(self, stage: str) -> None:
+        """Delete stage-owned outputs before each attempt so stale files cannot pass QA."""
+        outputs = {
+            "generate": ("public/video_data.json", "out/agent_manifest.json"),
+            "media_preflight": ("out/media_preflight_report.json",),
+            "render": ("out/final.mp4", "out/final_16x9.mp4"),
+            "enhance": ("out/enhancement_report.json",),
+            "quality_gate": ("out/render_quality_report.json",),
+            "final_frame": ("out/final_frame_report.json",),
+            "publish": ("out/social_package.json", "out/telegram_caption.txt",
+                        "out/social_caption.md", "out/cover.jpg", "out/delivery_manifest.json"),
+        }
+        for relative in outputs.get(stage, ()):
+            try:
+                (self.root / relative).unlink(missing_ok=True)
+            except OSError as error:
+                raise RuntimeError(f"Could not clear stale {relative}: {error}") from error
+
     def _environment(self, job_id: str) -> dict[str, str]:
         env = os.environ.copy()
+        env["CINEMA_ROOT"] = str(self.root)
         env["CINEMA_JOB_ID"] = job_id
         return env
 
@@ -181,7 +279,10 @@ class ProductionOrchestrator:
                      "--public-dir", "public",
                      "--report", "out/media_preflight_report.json"]]
         if stage == "render":
-            return [["npm", "run", "build"]]
+            return [[python, "scripts/render_selected_format.py", "--format", self.output_format]]
+        if stage == "enhance":
+            return [[python, "scripts/enhance_master.py", "--video", "out/final.mp4",
+                     "--report", "out/enhancement_report.json", "--fps", "60"]]
         if stage == "quality_gate":
             return [[python, "scripts/render_quality_gate.py",
                      "--video", "out/final.mp4",
@@ -208,6 +309,12 @@ class ProductionOrchestrator:
             return verify_report("media_preflight_report.json")(self.root)
         if stage == "render":
             return verify_mp4(self.root)
+        if stage == "enhance":
+            try:
+                payload = json.loads((self.root / "out" / "enhancement_report.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError) as error:
+                return False, f"enhancement_report.json missing or invalid: {error}"
+            return True, f"optional finishing pass reported: {payload.get('reason', payload.get('status', 'completed'))}"
         if stage == "quality_gate":
             return verify_report("render_quality_report.json")(self.root)
         if stage == "final_frame":
@@ -221,13 +328,12 @@ class ProductionOrchestrator:
         repairs = 0
         for stage in self.stages:
             while True:
+                self._clear_stage_outputs(stage)
                 commands = self._commands(stage)
                 if stage == "render" and repairs:
-                    commands = [[
-                        "npx", "remotion", "render", "src/index.ts", "MainComp",
-                        "out/final.mp4", "--gl=swangle", "--crf=20",
-                        f"--concurrency={self.render_concurrency}",
-                    ]]
+                    commands = [[sys.executable, "scripts/render_selected_format.py",
+                                 "--format", self.output_format,
+                                 "--concurrency", self.render_concurrency]]
                 attempts = []
                 for command in commands:
                     code, output = self.runner(command, self._environment(job_id))
@@ -243,6 +349,7 @@ class ProductionOrchestrator:
                     if code == 0 and verified:
                         break
                 if attempts and attempts[-1]["exitCode"] == 0 and attempts[-1]["verified"]:
+                    self._notify(stage)
                     break
                 if repairs >= self.max_repairs:
                     self.report["errors"] = self.report.get("errors", []) + [
@@ -259,7 +366,7 @@ class ProductionOrchestrator:
                     "jobId": job_id,
                     "reason": attempts[-1]["detail"] if attempts else "unknown",
                 })
-                if stage in {"quality_gate", "final_frame"}:
+                if stage in {"media_preflight", "quality_gate", "final_frame"}:
                     # A visual/QA failure means regenerate and re-render.
                     recovered = self._retry_from("generate", job_id)
                     if not recovered:
@@ -268,17 +375,53 @@ class ProductionOrchestrator:
                         ]
                         self.report["passed"] = False
                         return self.report
+                    self.report["passed"] = True
+                    self.report["finishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                    self.report["finalJobId"] = job_id
+                    return self.report
         self.report["passed"] = True
         self.report["finishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.report["finalJobId"] = job_id
         return self.report
+
+    def _notify(self, stage: str) -> None:
+        """Best-effort user-visible stage telemetry; never fails the render."""
+        if os.environ.get("CINEMA_PROGRESS_ENABLED", "").casefold() not in {"1", "true", "yes"}:
+            return
+        messages = {
+            "generate": ("voice", "Narration, voice, music and scene assets are prepared."),
+            "media_preflight": ("assets", "Scene footage passed the media admission gate."),
+            "render": ("assembly", "The master video has rendered; running final quality checks."),
+            "enhance": ("assembly", "Optional finishing pass complete; running final quality checks."),
+            "quality_gate": ("quality", "Technical, visual and audio checks passed."),
+            "final_frame": ("quality", "The ending frame passed final inspection."),
+            "publish": ("delivery", "Captions, cover and publishing package are verified."),
+        }
+        stage_info = messages.get(stage)
+        if not stage_info:
+            return
+        status, message = stage_info
+        try:
+            subprocess.run(
+                [sys.executable, "scripts/telegram_status.py", "--stage", status, "--message", message],
+                cwd=self.root, env=os.environ.copy(), capture_output=True,
+                text=True, timeout=20, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     def _retry_from(self, stage: str, job_id: str) -> bool:
         """Replay downstream stages, stopping immediately on any failed contract."""
         index = list(self.stages).index(stage)
         for replay in self.stages[index:]:
             stage_passed = False
-            for command in self._commands(replay):
+            self._clear_stage_outputs(replay)
+            commands = self._commands(replay)
+            if replay == "render":
+                commands = [[sys.executable, "scripts/render_selected_format.py",
+                             "--format", self.output_format,
+                             "--concurrency", self.render_concurrency]]
+            for command in commands:
                 code, output = self.runner(command, self._environment(job_id))
                 verified, detail = self._verify(replay)
                 self.report["stages"].append({
@@ -292,6 +435,7 @@ class ProductionOrchestrator:
                 })
                 if code == 0 and verified:
                     stage_passed = True
+                    self._notify(replay)
                     break
             if not stage_passed:
                 return False
@@ -304,11 +448,13 @@ def main() -> int:
     parser.add_argument("--report", default="out/production_orchestration_report.json")
     parser.add_argument("--max-repairs", type=int, default=2)
     parser.add_argument("--render-concurrency", default="50%")
+    parser.add_argument("--format", choices=("vertical", "landscape"), default=os.environ.get("FORMAT", "vertical"))
     args = parser.parse_args()
     orchestrator = ProductionOrchestrator(
         Path(args.root),
         max_repairs=args.max_repairs,
         render_concurrency=args.render_concurrency,
+        output_format=args.format,
     )
     report = orchestrator.run()
     path = Path(args.report)

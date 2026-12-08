@@ -28,8 +28,10 @@ import requests
 
 if __package__:
     from .key_rotation import KeyPool, keys_from_env, split_keys
+    from .media_relevance import score_media_candidate
 else:
     from key_rotation import KeyPool, keys_from_env, split_keys
+    from media_relevance import score_media_candidate
 
 _USER_AGENT = "CinemaVideoStudio/3.0 (Production House Engine; +https://github.com/piyushmal13/cinema-video-studio1)"
 _STOCK_POOLS: dict[tuple[str, tuple[str, ...]], KeyPool] = {}
@@ -104,16 +106,26 @@ def resolve_concrete_subject(query: str) -> str:
     cleaned = re.sub(r"[^\w\s-]", " ", query.lower()).strip()
     words = cleaned.split()
     
-    # Check if any mapped abstract word exists
-    for word in words:
-        if word in _ABSTRACT_TO_CONCRETE_MAP:
-            return _ABSTRACT_TO_CONCRETE_MAP[word]
-            
-    # Check 2-word combinations
+    # Prefer specific market instruments before broad category words.
+    # Otherwise "gold market" is incorrectly rewritten as generic stock-exchange footage.
+    specific_subjects = (
+        (("xauusd",), "gold bullion bars reflections dramatic cinematic studio"),
+        (("gold",), "pure gold bullion bars stacked in secure vault lighting"),
+        (("bitcoin",), _ABSTRACT_TO_CONCRETE_MAP["bitcoin"]),
+        (("crypto", "cryptocurrency"), _ABSTRACT_TO_CONCRETE_MAP["cryptocurrency"]),
+    )
+    for needles, mapped in specific_subjects:
+        if any(needle in words for needle in needles):
+            return mapped
+
+    # Check multi-word mappings before broad single-word fallbacks.
     for i in range(len(words) - 1):
         bigram = f"{words[i]} {words[i+1]}"
         if bigram in _ABSTRACT_TO_CONCRETE_MAP:
             return _ABSTRACT_TO_CONCRETE_MAP[bigram]
+    for word in words:
+        if word in _ABSTRACT_TO_CONCRETE_MAP:
+            return _ABSTRACT_TO_CONCRETE_MAP[word]
 
     # Filter out stop words and portrait-inducing terms
     rejected_terms = {
@@ -317,7 +329,16 @@ def fetch_pixabay_video(
         if not hits:
             return False
 
-        for hit in _rotated(hits, variation):
+        ranked_hits = []
+        for hit in hits:
+            relevance = score_media_candidate(
+                query, title=hit.get("tags", ""), description=hit.get("pageURL", ""),
+                topic_kind=os.environ.get("CINEMA_TOPIC_KIND", ""),
+            )
+            if relevance["accepted"]:
+                ranked_hits.append((relevance["score"], hit))
+        ranked_hits.sort(key=lambda item: item[0], reverse=True)
+        for _, hit in _rotated([item[1] for item in ranked_hits], variation):
             fingerprint = ""
             if ledger is not None:
                 fingerprint = ledger.pixabay_fingerprint(str(hit.get("id", "")))
@@ -352,6 +373,38 @@ def fetch_pixabay_video(
     return False
 
 
+def _archive_license(meta: dict[str, Any]) -> dict[str, str] | None:
+    """Return provenance only for explicitly reusable commercial licenses."""
+    record = meta.get("metadata", {}) if isinstance(meta, dict) else {}
+    if not isinstance(record, dict):
+        return None
+    license_url = str(record.get("licenseurl") or record.get("license_url") or "").strip()
+    rights = str(record.get("rights") or "").strip()
+    normalized_url = license_url.casefold().replace("http://", "https://")
+    normalized_rights = re.sub(r"[^a-z0-9]+", "", rights.casefold())
+    allowed = (
+        "creativecommons.org/publicdomain/zero/" in normalized_url
+        or "creativecommons.org/licenses/by/" in normalized_url
+        or "creativecommons.org/licenses/by-sa/" in normalized_url
+        or "publicdomain" in normalized_rights
+        or normalized_rights in {"cc0", "creativecommonszero"}
+    )
+    if not allowed or "/by-nc" in normalized_url or "/by-nd" in normalized_url:
+        return None
+    label = (
+        "CC0" if "publicdomain/zero" in normalized_url or normalized_rights in {"cc0", "creativecommonszero"}
+        else "PUBLIC DOMAIN" if "publicdomain" in normalized_rights
+        else "CC BY-SA" if "/by-sa/" in normalized_url
+        else "CC BY"
+    )
+    return {
+        "license": label,
+        "license_url": license_url or "https://creativecommons.org/publicdomain/mark/1.0/",
+        "attribution": str(record.get("creator") or record.get("contributor") or "Internet Archive contributor"),
+        "title": str(record.get("title") or ""),
+    }
+
+
 def fetch_archive_org_clip(
     query: str,
     output_path: str,
@@ -372,7 +425,7 @@ def fetch_archive_org_clip(
             "https://archive.org/advancedsearch.php",
             params={
                 "q": f"mediatype:movies AND ({search_q})",
-                "fl[]": ["identifier"],
+                "fl[]": ["identifier", "title", "description", "subject"],
                 "rows": 4,
                 "page": 1,
                 "output": "json",
@@ -384,7 +437,18 @@ def fetch_archive_org_clip(
             return False
             
         docs = res.json().get("response", {}).get("docs", [])
-        for doc in _rotated(docs, variation):
+        ranked_docs = []
+        for doc in docs:
+            relevance = score_media_candidate(
+                query, title=doc.get("title", ""),
+                description=doc.get("description", ""),
+                tags=doc.get("subject", ""),
+                topic_kind=os.environ.get("CINEMA_TOPIC_KIND", ""),
+            )
+            if relevance["accepted"]:
+                ranked_docs.append((relevance["score"], doc))
+        ranked_docs.sort(key=lambda item: item[0], reverse=True)
+        for _, doc in _rotated([item[1] for item in ranked_docs], variation):
             identifier = doc.get("identifier", "")
             if not identifier:
                 continue
@@ -399,6 +463,9 @@ def fetch_archive_org_clip(
             if meta_res.status_code != 200:
                 continue
             meta = meta_res.json()
+            rights = _archive_license(meta)
+            if not rights:
+                continue
             files = meta.get("files", [])
             mp4_candidates = [
                 f for f in files
@@ -418,8 +485,19 @@ def fetch_archive_org_clip(
                                 if chunk:
                                     f.write(chunk)
                         if trim_and_scale_clip(tmp_path, output_path, orientation):
+                            provenance = {
+                                "provider": "Internet Archive",
+                                "source_url": dl_url,
+                                "file_page": f"https://archive.org/details/{identifier}",
+                                **rights,
+                                "commercial_use_screened": True,
+                            }
+                            Path(output_path + ".license.json").write_text(
+                                json.dumps(provenance, ensure_ascii=False, indent=2),
+                                encoding="utf-8",
+                            )
                             _remember(ledger, fingerprint, job_id, concrete, "archive.org")
-                            print(f"[StockVideo] Archive.org public clip retrieved for '{concrete}' ({identifier})")
+                            print(f"[StockVideo] Licensed Archive.org footage retrieved for '{concrete}' ({rights['license']})")
                             return True
                 finally:
                     if os.path.exists(tmp_path):
@@ -468,26 +546,63 @@ def fetch_wikimedia_commons_clip(
         )
         if response.status_code != 200:
             return False
-        pages = response.json().get("query", {}).get("pages", {})
-        candidates = list(pages.values()) if isinstance(pages, dict) else []
+        payload = response.json()
+        query_payload = payload.get("query", {}) if isinstance(payload, dict) else {}
+        pages = query_payload.get("pages", {}) if isinstance(query_payload, dict) else {}
+        candidates = [page for page in pages.values() if isinstance(page, dict)] if isinstance(pages, dict) else []
         candidates = _rotated(candidates, variation)
+        ranked_pages = []
         for page in candidates:
             info_rows = page.get("imageinfo") or []
-            if not info_rows:
+            if not isinstance(info_rows, list) or not info_rows or not isinstance(info_rows[0], dict):
+                continue
+            metadata = info_rows[0].get("extmetadata") or {}
+            if not isinstance(metadata, dict):
+                metadata = {}
+            def candidate_meta(key: str) -> str:
+                value = metadata.get(key, {})
+                if isinstance(value, dict):
+                    return re.sub(r"<[^>]+>", "", html.unescape(str(value.get("value", ""))))
+                return str(value or "")
+            relevance = score_media_candidate(
+                query, title=page.get("title", ""),
+                description=candidate_meta("ImageDescription"),
+                tags=candidate_meta("Categories"),
+                topic_kind=os.environ.get("CINEMA_TOPIC_KIND", ""),
+            )
+            # Commons search already constrains results with the concrete query.
+            # Retain a candidate with an exact subject-token match even when its
+            # long descriptive metadata lowers the blended precision score.
+            print(
+                f"[StockVideo] Commons relevance {relevance['score']:.3f} "
+                f"for {page.get('title', 'untitled')}: matched={relevance['matched_terms']}"
+            )
+            if relevance["accepted"] or relevance["matched_terms"]:
+                ranked_pages.append((relevance["score"], page))
+        ranked_pages.sort(key=lambda item: item[0], reverse=True)
+        if not ranked_pages:
+            print(f"[StockVideo] Commons found {len(candidates)} candidate(s) but none matched the subject '{query}'.")
+        for page in _rotated([item[1] for item in ranked_pages], variation):
+            info_rows = page.get("imageinfo") or []
+            if not isinstance(info_rows, list) or not info_rows or not isinstance(info_rows[0], dict):
                 continue
             info = info_rows[0]
             mime = str(info.get("mime", "")).lower()
             source_url = str(info.get("url", ""))
             if not mime.startswith("video/") or not source_url.startswith("https://upload.wikimedia.org/"):
+                print(f"[StockVideo] Commons skipped non-video or non-Commons source: {mime or 'unknown mime'}.")
                 continue
             try:
                 size = int(info.get("size", 0) or 0)
             except (TypeError, ValueError):
                 size = 0
             if size <= 0 or size > 100 * 1024 * 1024:
+                print(f"[StockVideo] Commons skipped asset outside size limits ({size} bytes).")
                 continue
 
             metadata = info.get("extmetadata") or {}
+            if not isinstance(metadata, dict):
+                continue
             def meta_value(key: str) -> str:
                 value = metadata.get(key, {})
                 if isinstance(value, dict):
@@ -503,6 +618,7 @@ def fetch_wikimedia_commons_clip(
                 or normalized.startswith("ccbysa")
             )
             if not allowed or "nc" in normalized or "nd" in normalized:
+                print(f"[StockVideo] Commons skipped unapproved licence: {license_name or 'missing licence'}.")
                 continue
 
             title = str(page.get("title", ""))
@@ -524,6 +640,7 @@ def fetch_wikimedia_commons_clip(
                     timeout=(5, 30),
                 )
                 if download.status_code != 200:
+                    print(f"[StockVideo] Commons download returned HTTP {download.status_code}.")
                     continue
                 total = 0
                 with open(tmp_path, "wb") as target:
@@ -535,8 +652,10 @@ def fetch_wikimedia_commons_clip(
                             break
                         target.write(chunk)
                 if total <= 0 or total > 100 * 1024 * 1024:
+                    print(f"[StockVideo] Commons download was empty or exceeded the size limit ({total} bytes).")
                     continue
                 if not trim_and_scale_clip(tmp_path, output_path, orientation):
+                    print("[StockVideo] Commons clip could not be trimmed into the requested format.")
                     continue
 
                 provenance = {
@@ -561,7 +680,7 @@ def fetch_wikimedia_commons_clip(
                 if os.path.exists(tmp_path):
                     os.remove(tmp_path)
     except Exception as error:
-        print(f"[StockVideo] Wikimedia Commons query error: {error}")
+        print(f"[StockVideo] Wikimedia Commons query error: {type(error).__name__}: {error}")
     return False
 
 

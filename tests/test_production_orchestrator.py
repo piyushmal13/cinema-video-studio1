@@ -1,9 +1,10 @@
+import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.production_orchestrator import (ProductionOrchestrator, verify_agent_manifest, verify_video_data, verify_report, verify_social_package)
+from scripts.production_orchestrator import (ProductionOrchestrator, verify_agent_manifest, verify_video_data, verify_report, verify_social_package, verify_timing_contract)
 
 
 def _write(root: Path, relative: str, payload):
@@ -37,12 +38,14 @@ def _good_runner(root: Path):
                 "execution": [{"department": key, "status": "completed"} for key in required],
                 "summary": {"failed": 0},
             })
-        elif command[:1] == ["npm"]:
+        elif "render_selected_format.py" in joined or command[:1] == ["npm"]:
             path = root / "out" / "final.mp4"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"0" * 200_000)
         elif "media_preflight.py" in joined:
             _write(root, "out/media_preflight_report.json", {"passed": True})
+        elif "enhance_master.py" in joined:
+            _write(root, "out/enhancement_report.json", {"available": False, "reason": "disabled"})
         elif "render_quality_gate" in joined:
             _write(root, "out/render_quality_report.json", {"passed": True})
         elif "final_frame_verification" in joined:
@@ -56,6 +59,24 @@ def _good_runner(root: Path):
                 "hashtags": ["#Test"],
             })
             (root / "out" / "telegram_caption.txt").write_text(caption, encoding="utf-8")
+            (root / "out" / "social_caption.md").write_text("# Test production", encoding="utf-8")
+            artifacts = {}
+            for key, relative in {
+                "video": "out/final.mp4",
+                "telegram_caption": "out/telegram_caption.txt",
+                "social_caption": "out/social_caption.md",
+                "social_package": "out/social_package.json",
+            }.items():
+                artifact = root / relative
+                artifacts[key] = {
+                    "path": relative,
+                    "size_bytes": artifact.stat().st_size,
+                    "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                    "verified": True,
+                }
+            _write(root, "out/delivery_manifest.json", {
+                "schema_version": 1, "delivery_ready": True, "artifacts": artifacts,
+            })
         return 0, ""
     return runner
 
@@ -67,7 +88,49 @@ class ProductionOrchestratorTests(unittest.TestCase):
             report = ProductionOrchestrator(path, runner=_good_runner(path)).run()
             self.assertTrue(report["passed"])
             self.assertEqual(report["repairs"], [])
-            self.assertEqual(len(report["stages"]), 6)
+            self.assertEqual(len(report["stages"]), 7)
+
+
+    def test_timing_contract_rejects_overlapping_word_captions(self):
+        ok, detail = verify_timing_contract({
+            "totalDurationSec": 10,
+            "scenes": [{"startSec": 0, "endSec": 10}],
+            "words": [
+                {"word": "one", "start": 0.2, "end": 0.8},
+                {"word": "two", "start": 0.7, "end": 1.1},
+            ],
+        })
+        self.assertFalse(ok)
+        self.assertIn("overlapping", detail)
+
+
+    def test_timing_contract_rejects_caption_track_that_covers_only_part_of_narration(self):
+        ok, detail = verify_timing_contract({
+            "totalDurationSec": 10,
+            "narration": "one two three four five six seven eight nine ten",
+            "scenes": [{"startSec": 0, "endSec": 10}],
+            "words": [
+                {"word": "one", "start": 0.1, "end": 0.3},
+                {"word": "two", "start": 0.4, "end": 0.6},
+            ],
+        })
+        self.assertFalse(ok)
+        self.assertIn("cover only 20%", detail)
+
+    def test_timing_contract_accepts_aligned_scene_and_word_tracks(self):
+        ok, detail = verify_timing_contract({
+            "totalDurationSec": 10,
+            "scenes": [
+                {"startSec": 0, "endSec": 4},
+                {"startSec": 4, "endSec": 10},
+            ],
+            "words": [
+                {"word": "one", "start": 0.2, "end": 0.8},
+                {"word": "two", "start": 0.9, "end": 1.4},
+            ],
+        })
+        self.assertTrue(ok)
+        self.assertIn("2 word-timed captions", detail)
 
     def test_generate_requires_completed_agent_manifest(self):
         with tempfile.TemporaryDirectory() as root:

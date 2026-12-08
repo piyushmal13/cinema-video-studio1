@@ -3,10 +3,87 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.visual_quality import audit_visual_plan, detect_cuts, measure_motion
+from scripts.visual_quality import audit_audio_timing, audit_visual_plan, detect_cuts, inspect_audio_levels, measure_motion
 
 
 class VisualQualityTests(unittest.TestCase):
+
+    def test_audio_timing_flags_large_narration_duration_mismatch(self):
+        report = audit_audio_timing([
+            {"codec_type": "video", "duration": "30.0"},
+            {"codec_type": "audio", "duration": "27.5", "sample_rate": "48000", "channels": 2},
+        ], 30.0)
+        self.assertTrue(report["available"])
+        self.assertFalse(report["passed"])
+        self.assertTrue(report["warnings"])
+
+
+    def test_audio_level_inspection_reports_quiet_mix_and_silence(self):
+        scan = Mock(returncode=0, stdout="", stderr=(
+            "[Parsed_volumedetect] mean_volume: -49.0 dB\\n"
+            "[Parsed_volumedetect] max_volume: -1.0 dB\\n"
+            "[silencedetect] silence_start: 12.0\\n"
+        ))
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan),
+        ):
+            report = inspect_audio_levels("film.mp4")
+        self.assertTrue(report["available"])
+        self.assertEqual(report["long_silence_intervals"], 1)
+        self.assertTrue(any("very low" in warning for warning in report["warnings"]))
+        self.assertTrue(any("silence interval" in warning for warning in report["warnings"]))
+
+    def test_audio_level_inspection_fails_silent_audio(self):
+        scan = Mock(returncode=0, stdout="", stderr=(
+            "[Parsed_volumedetect] mean_volume: -inf dB\\n"
+            "[Parsed_volumedetect] max_volume: -inf dB\\n"
+        ))
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan),
+        ):
+            report = inspect_audio_levels("silent.mp4")
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["mean_volume_db"], "-inf")
+
+    def test_audio_timing_accepts_aligned_streams(self):
+        report = audit_audio_timing([
+            {"codec_type": "video", "duration": "30.0"},
+            {"codec_type": "audio", "duration": "30.2"},
+        ], 30.0)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["audio_minus_video_sec"], 0.2)
+
+
+    def test_cinematic_plan_requires_a_minimum_share_of_real_video(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("a.jpg", "b.jpg", "c.jpg", "d.mp4"):
+                (root / name).write_bytes(name.encode())
+            scenes = [
+                {"mediaKind": "video", "mediaFile": "d.mp4"},
+                {"mediaKind": "image", "mediaFile": "a.jpg"},
+                {"mediaKind": "image", "mediaFile": "b.jpg"},
+                {"mediaKind": "image", "mediaFile": "c.jpg"},
+            ]
+            report = audit_visual_plan(scenes, root)
+            self.assertEqual(report["video_backed_scenes"], 1)
+            self.assertEqual(report["video_coverage"], 0.25)
+            self.assertFalse(report["critical_warnings"])
+
+    def test_cinematic_plan_blocks_zero_real_video(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("a.jpg", "b.jpg", "c.jpg"):
+                (root / name).write_bytes(name.encode())
+            scenes = [
+                {"mediaKind": "image", "mediaFile": name}
+                for name in ("a.jpg", "b.jpg", "c.jpg")
+            ]
+            report = audit_visual_plan(scenes, root)
+            self.assertTrue(any("Real video footage coverage" in item for item in report["critical_warnings"]))
+
     def test_detects_reused_media_across_scene_sequences(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -69,9 +146,9 @@ class VisualQualityTests(unittest.TestCase):
 
         report = audit_visual_plan(scenes, tempfile.gettempdir())
 
-        self.assertLess(report["media_coverage"], 0.5)
+        self.assertLess(report["media_coverage"], 0.75)
         self.assertTrue(
-            any("Media coverage is below 50%" in item for item in report["critical_warnings"])
+            any("Media coverage is below 75%" in item for item in report["critical_warnings"])
         )
 
     def test_cut_detection_parses_ffmpeg_scene_changes(self):

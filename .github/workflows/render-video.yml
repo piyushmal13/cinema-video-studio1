@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   models: read
 
 jobs:
@@ -115,7 +116,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/telegram_status.py --stage planning --message "Creative director is building the story, scene plan and production brief."
 
-      - name: Direct Film, Fetch AI Cinema Visuals, Synthesize Voice & Score
+      - name: Run bounded end-to-end production orchestrator
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
@@ -143,6 +144,11 @@ jobs:
           CINEMA_MAX_VIDEO_CLIPS: '5'
           CINEMA_VIDEO_CLIP_TIMEOUT: '45'
           PREFER_GEMINI: '1'
+          CINEMA_PROGRESS_ENABLED: '1'
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
         run: |
           if [ -f out/reference_style.json ]; then
             export PROMPT_CONTEXT="$(python scripts/reference_context.py --report out/reference_style.json --existing "$PROMPT_CONTEXT")"
@@ -150,88 +156,7 @@ jobs:
           if [ -f out/reference_style_profile.json ]; then
             export PROMPT_CONTEXT="$(python scripts/reference_style_profile.py --context out/reference_style_profile.json --existing "$PROMPT_CONTEXT")"
           fi
-          python scripts/generate_assets.py
-
-      - name: Admit scene media before rendering
-        run: python scripts/media_preflight.py --video-data public/video_data.json --public-dir public --report out/media_preflight_report.json
-
-      - name: Preserve media preflight diagnostics on rejection
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: cinema-media-preflight-${{ github.run_id }}
-          path: |
-            out/media_preflight_report.json
-            public/video_data.json
-            out/production_report.json
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Telegram progress - visual assets and narration
-        if: success()
-        env:
-          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
-          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
-          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_status.py --stage assets --message "Scene visuals and narration assets are ready; assembling the film."
-
-      - name: Render Cinema Master MP4
-        run: |
-          FORMAT=$(python -c 'import json; print(json.load(open("public/video_data.json", encoding="utf-8"))["format"])')
-          if [ "$FORMAT" = "landscape" ]; then
-            npm run build:landscape
-            mv out/final_16x9.mp4 out/final.mp4
-          else
-            npm run build
-          fi
-
-      - name: Optional 60 FPS / RIFE finishing pass
-        env:
-          CINEMA_POST_INTERPOLATE: ${{ vars.CINEMA_POST_INTERPOLATE }}
-          CINEMA_RIFE_CMD: ${{ vars.CINEMA_RIFE_CMD }}
-          CINEMA_RIFE_TIMEOUT: ${{ vars.CINEMA_RIFE_TIMEOUT }}
-        run: python scripts/enhance_master.py --video out/final.mp4 --report out/enhancement_report.json --fps 60
-
-      - name: Telegram progress - film assembly
-        if: success()
-        env:
-          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
-          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
-          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_status.py --stage assembly --message "The master video has been rendered. Running technical and visual quality checks."
-
-      - name: Enforce MP4 and text-overlap quality gate
-        run: python scripts/render_quality_gate.py --video out/final.mp4 --report out/render_quality_report.json --ocr
-
-      - name: Verify the final delivered frame
-        run: python scripts/final_frame_verification.py --video out/final.mp4 --report out/final_frame_report.json
-
-      - name: Telegram progress - quality control
-        if: success()
-        env:
-          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
-          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
-          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_status.py --stage quality --message "Quality checks passed. Preparing cover art and publishing package."
-
-      - name: Generate cover and social publishing package
-        run: python scripts/post_production.py --video out/final.mp4 --data public/video_data.json --output-dir out
-
-      - name: Telegram progress - post-production
-        if: success()
-        env:
-          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
-          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
-          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_status.py --stage delivery --message "Publishing caption and cover are ready. Sending the finished film to Telegram."
+          python scripts/production_orchestrator.py --format "$FORMAT" --report out/production_orchestration_report.json
 
       - name: Record measured production telemetry
         if: always()
@@ -245,11 +170,18 @@ jobs:
           path: |
             out/final.mp4
             out/telegram_caption.txt
+            out/social_caption.md
+            out/social_package.json
+            out/delivery_manifest.json
             out/cover.jpg
             out/hardware_report.json
             out/model_admission.json
             out/production_ledger.jsonl
             out/production_report.json
+            out/production_orchestration_report.json
+            out/media_preflight_report.json
+            out/final_frame_report.json
+            out/delivery_manifest.json
             out/product_intelligence_report.json
             out/creative_intelligence_report.json
             out/agent_manifest.json
@@ -262,6 +194,9 @@ jobs:
             out/reference_crops/**
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Verify publishing package and artifact integrity
+        run: python -c "from pathlib import Path; from scripts.production_orchestrator import verify_social_package; ok, detail = verify_social_package(Path('.')); print(detail); raise SystemExit(0 if ok else 1)"
 
       - name: Deliver Film and Generated Caption to Telegram Phone Chat
         env:
@@ -279,34 +214,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/telegram_status.py --stage completed --message "Production completed and the delivery step finished."
 
-      - name: Telegram progress - failed
-        if: failure()
-        continue-on-error: true
-        env:
-          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
-          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
-          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_status.py --stage failed --message "A production stage failed. The failure notification includes the GitHub Actions run link."
-
-      - name: Notify Telegram when generation fails
-        if: failure()
-        continue-on-error: true
-        env:
-          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then
-            echo "Telegram failure notification skipped: bot token or chat ID is not configured."
-            exit 0
-          fi
-          curl --fail-with-body --silent --show-error --retry 2 \
-            -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
-            --data-urlencode "chat_id=$CHAT_ID" \
-            --data-urlencode "text=Your video could not be completed. Check the GitHub Actions run for the error: $RUN_URL"
-
   # This job uses no "uses:" actions so it still runs even when the main job
   # fails during "Set up job" (e.g. repository action-pinning policy changes).
   notify-production-failure:
@@ -314,7 +221,7 @@ jobs:
     needs: produce-and-deliver
     if: always() && needs.produce-and-deliver.result == 'failure'
     steps:
-      - name: Report production failure accurately to Telegram
+      - name: Report exact failed Actions steps to Telegram
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
@@ -322,20 +229,59 @@ jobs:
           JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
           WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
           CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
-          set +e
-          if [ -n "$WORKER_URL" ] && [ -n "$CALLBACK_SECRET" ] && [ -n "$JOB_ID" ]; then
-            curl --fail-with-body --silent --show-error --retry 2 \
-              -X POST "${WORKER_URL%/}/internal/progress" \
-              -H "Authorization: Bearer $CALLBACK_SECRET" \
-              -H "Content-Type: application/json" \
-              -H "User-Agent: cinema-telegram-progress/1.0" \
-              --data "{\"request_id\":\"$JOB_ID\",\"stage\":\"failed\",\"message\":\"GitHub Actions could not complete the production job. Check the failed job or step in the Actions run.\",\"notify\":true}"
-          fi
-          if [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ]; then
-            curl --fail-with-body --silent --show-error --retry 2 \
-              -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
-              --data-urlencode "chat_id=$CHAT_ID" \
-              --data-urlencode "text=Your video production did not complete. The failure may be in runner setup or a production stage. Check the failed job or step: $RUN_URL"
-          fi
-          exit 0
+          python - <<'PY'
+          import json, os, urllib.request
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["GITHUB_RUN_ID"]
+          request = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
+              headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
+                       "Accept": "application/vnd.github+json",
+                       "X-GitHub-Api-Version": "2022-11-28",
+                       "User-Agent": "cinema-failure-diagnostics/1.0"})
+          try:
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  jobs = json.load(response).get("jobs", [])
+          except Exception as error:
+              print("Could not retrieve failed-step details:", type(error).__name__)
+              jobs = []
+          failures = []
+          for job in jobs:
+              if job.get("conclusion") not in ("failure", "timed_out", "cancelled", "action_required"):
+                  continue
+              failed = [step.get("name", "unnamed step") for step in job.get("steps", [])
+                        if step.get("conclusion") in ("failure", "timed_out", "cancelled")]
+              failures.extend(f"{job.get('name', 'job')} → {name}" for name in failed[:5])
+              if not failed:
+                  failures.append(f"{job.get('name', 'job')} ({job.get('conclusion')})")
+          detail = "\n".join("• " + item for item in failures) or "No failed step details were exposed by Actions."
+          message = ("Production failed.\n" + detail + "\nRun: " + os.environ["RUN_URL"])[:3500]
+          worker = os.environ.get("WORKER_URL", "").rstrip("/")
+          secret = os.environ.get("CALLBACK_SECRET", "")
+          worker_notified = False
+          if worker and secret:
+              payload = json.dumps({"request_id": os.environ["JOB_ID"], "stage": "failed",
+                                    "message": message[:500], "notify": True}).encode()
+              callback = urllib.request.Request(worker + "/internal/progress", data=payload,
+                  headers={"Authorization": "Bearer " + secret, "Content-Type": "application/json",
+                           "User-Agent": "cinema-telegram-progress/1.0"}, method="POST")
+              try:
+                  with urllib.request.urlopen(callback, timeout=15) as response:
+                      callback_result = json.load(response)
+                      worker_notified = isinstance(callback_result, dict) and callback_result.get("ok") is True
+              except Exception as error:
+                  print("Worker callback unavailable:", type(error).__name__)
+          if not worker_notified and os.environ.get("BOT_TOKEN") and os.environ.get("CHAT_ID"):
+              payload = json.dumps({"chat_id": os.environ["CHAT_ID"], "text": "🎬 " + message}).encode()
+              telegram = urllib.request.Request(
+                  "https://api.telegram.org/bot" + os.environ["BOT_TOKEN"] + "/sendMessage",
+                  data=payload, headers={"Content-Type": "application/json"}, method="POST")
+              try:
+                  with urllib.request.urlopen(telegram, timeout=15) as response: response.read()
+              except Exception as error:
+                  print("Telegram notification unavailable:", type(error).__name__)
+          PY

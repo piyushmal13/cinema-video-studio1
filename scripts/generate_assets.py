@@ -13,6 +13,7 @@ import tempfile
 import time
 import unicodedata
 import urllib.parse
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -52,7 +53,7 @@ if __package__:
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
-    from .speech_alignment import align_with_faster_whisper, align_with_whisperx
+    from .speech_alignment import align_with_faster_whisper, align_with_whisperx, select_word_alignment
     from .open_stack import try_audiocraft_score, upscale_still
     from .licensed_score import fetch_licensed_score
     from .timeline_export import export_otio
@@ -108,7 +109,7 @@ else:
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
-    from speech_alignment import align_with_faster_whisper, align_with_whisperx
+    from speech_alignment import align_with_faster_whisper, align_with_whisperx, select_word_alignment
     from open_stack import try_audiocraft_score, upscale_still
     from licensed_score import fetch_licensed_score
     from timeline_export import export_otio
@@ -994,6 +995,9 @@ def try_generate_ai_video_clip(
         cached_path, _ = cached
         os.makedirs(os.path.dirname(out_mp4) or ".", exist_ok=True)
         shutil.copyfile(cached_path, out_mp4)
+        cached_license = Path(str(cached_path) + ".license.json")
+        if cached_license.is_file():
+            shutil.copyfile(cached_license, Path(out_mp4 + ".license.json"))
         print(f"Using this production's cached motion clip for scene {idx}.")
         return _is_valid_mp4(out_mp4)
 
@@ -2159,6 +2163,9 @@ def fetch_broll_or_ai_visual(query: str, idx: int, orientation: str):
         destination = os.path.join("public", relative_path.replace("/", os.sep))
         os.makedirs(os.path.dirname(destination), exist_ok=True)
         shutil.copyfile(cached_path, destination)
+        cached_license = Path(str(cached_path) + ".license.json")
+        if cached_license.is_file():
+            shutil.copyfile(cached_license, Path(destination + ".license.json"))
         print(f"Reused cached {media_kind} media for scene {idx}.")
         return relative_path, media_kind
 
@@ -3111,6 +3118,13 @@ def main():
             "audio_director",
             lambda: synthesize_offline_voice_and_timings(narration, "public/voiceover.mp3"),
         )
+        alignment_report = {
+            "selected": "offline_tts",
+            "expected_words": len(words),
+            "aligned_words": len(words),
+            "coverage": 1.0 if words else 0.0,
+            "reason": "offline TTS timing track retained",
+        }
     else:
         words, total_duration = agent_coordinator.run(
             "audio_director",
@@ -3134,8 +3148,13 @@ def main():
                 narration,
                 language=language_code,
             )
-        if aligned_words:
-            words = aligned_words
+        words, alignment_report = select_word_alignment(words, aligned_words, narration)
+        print(
+            "Caption alignment: "
+            f"{alignment_report['selected']} "
+            f"({alignment_report['aligned_words']}/{alignment_report['expected_words']} words, "
+            f"{alignment_report['coverage']:.0%}; {alignment_report['reason']})."
+        )
 
     if intent.brand == "IFXTRADES" and trending_context:
         source_domains = sorted({
@@ -3348,6 +3367,7 @@ def main():
         "totalDurationSec": round(total_duration, 2),
         "scenes": timed_scenes,
         "words": words,
+        "captionAlignment": alignment_report,
         "voiceoverFile": "voiceover.mp3",
         "ambientScoreFile": "ambient_score.mp3",
         "ambientScoreSource": score_source,

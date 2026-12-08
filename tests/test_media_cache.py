@@ -8,6 +8,20 @@ from scripts.media_cache import MediaAssetCache
 
 
 class MediaAssetCacheTests(unittest.TestCase):
+
+    def test_cache_preserves_license_sidecar_for_reused_assets(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "source.mp4"
+            source.write_bytes(b"0000ftyp" + b"x" * 60_000)
+            source_license = Path(str(source) + ".license.json")
+            source_license.write_text('{"license":"CC BY 4.0"}', encoding="utf-8")
+            cache = MediaAssetCache(root / "cache")
+            stored = cache.store("gold bullion", "vertical", source, "video", variation="job")
+            sidecar = Path(str(stored) + ".license.json")
+            self.assertTrue(sidecar.is_file())
+            self.assertEqual(sidecar.read_text(encoding="utf-8"), source_license.read_text(encoding="utf-8"))
+
     def test_reuses_valid_media_for_normalized_query(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

@@ -22,6 +22,7 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         warnings.append(f"Repeated visual queries were found: {len(duplicate_queries)}")
     files: list[str] = []
     media_backed_scenes = 0
+    video_backed_scenes = 0
     animated_types = {"character_explain", "cartoon_story", "three_d_product"}
     animated_scenes = sum(1 for scene in scenes if scene.get("type") in animated_types)
     # Designed motion-graphic shots are authored output too. Counting them as
@@ -50,18 +51,25 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         scene_files = list(dict.fromkeys(scene_files))
         if scene_files:
             media_backed_scenes += 1
+            if scene.get("mediaKind") == "video":
+                video_backed_scenes += 1
             files.extend(scene_files)
     # Animated and 3D scenes are authored output, not missing footage, so
     # coverage is measured against the scenes that are meant to use media.
     media_coverage = (
         media_backed_scenes / live_action_scenes if live_action_scenes else 1.0
     )
-    if live_action_scenes and media_coverage < 0.60:
-        warnings.append("Fewer than 60% of live-action scenes have downloaded/generated media; some procedural fallbacks may appear.")
-    if live_action_scenes and media_coverage < 0.50:
+    video_coverage = video_backed_scenes / live_action_scenes if live_action_scenes else 1.0
+    if live_action_scenes and media_coverage < 0.85:
+        warnings.append("Fewer than 85% of live-action scenes have unique downloaded/generated media.")
+    if live_action_scenes and media_coverage < 0.75:
         critical_warnings.append(
-            f"Media coverage is below 50% ({media_backed_scenes}/{live_action_scenes} live-action scenes); "
+            f"Media coverage is below 75% ({media_backed_scenes}/{live_action_scenes} live-action scenes); "
             "the edit would be dominated by procedural cards."
+        )
+    if live_action_scenes >= 3 and video_coverage < 0.25:
+        critical_warnings.append(
+            f"Real video footage coverage is below 25% ({video_backed_scenes}/{live_action_scenes} live-action scenes)."
         )
     opening_scene = scenes[0] if scenes else {}
     opening_media_backed = bool(
@@ -109,6 +117,8 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         "passed": not errors,
         "scene_count": len(scenes),
         "media_backed_scenes": media_backed_scenes,
+        "video_backed_scenes": video_backed_scenes,
+        "video_coverage": round(video_coverage, 3),
         "animated_scenes": animated_scenes,
         "graphic_scenes": graphic_scenes,
         "authored_scenes": authored_scenes,
@@ -210,6 +220,77 @@ def detect_cuts(video_path: str | Path, threshold: float = 0.28) -> dict[str, An
         return {"available": False}
 
 
+def inspect_audio_levels(video_path: str | Path) -> dict[str, Any]:
+    """Measure integrated sample loudness and long silent gaps with FFmpeg."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"available": False, "reason": "ffmpeg unavailable"}
+    try:
+        result = subprocess.run(
+            [ffmpeg, "-hide_banner", "-i", str(video_path),
+             "-vn", "-af", "volumedetect,silencedetect=n=-55dB:d=2",
+             "-f", "null", "-"],
+            check=False, capture_output=True, text=True, timeout=90,
+        )
+        diagnostic = (result.stderr or "") + (result.stdout or "")
+        mean_match = re.search(r"mean_volume:\s*(-inf|[-0-9.]+)\s*dB", diagnostic, re.I)
+        peak_match = re.search(r"max_volume:\s*(-inf|[-0-9.]+)\s*dB", diagnostic, re.I)
+        if not mean_match or not peak_match:
+            return {"available": False, "reason": "FFmpeg did not return volume measurements"}
+        mean_value = float("-inf") if mean_match.group(1).casefold() == "-inf" else float(mean_match.group(1))
+        peak_value = float("-inf") if peak_match.group(1).casefold() == "-inf" else float(peak_match.group(1))
+        silence_count = len(re.findall(r"silence_start:", diagnostic))
+        warnings: list[str] = []
+        if mean_value < -45:
+            warnings.append(f"Audio mean level is very low ({mean_value:.1f} dB); voice/music may be difficult to hear.")
+        if peak_value > -0.5:
+            warnings.append(f"Audio peaks at {peak_value:.1f} dB and may clip.")
+        if silence_count:
+            warnings.append(f"Detected {silence_count} audio silence interval(s) lasting at least 2 seconds; review narration/music continuity.")
+        return {
+            "available": True,
+            "mean_volume_db": mean_value if mean_value != float("-inf") else "-inf",
+            "max_volume_db": peak_value if peak_value != float("-inf") else "-inf",
+            "long_silence_intervals": silence_count,
+            "warnings": warnings,
+            "passed": mean_value != float("-inf"),
+        }
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return {"available": False, "reason": str(error)[:300]}
+
+
+def audit_audio_timing(streams: list[dict[str, Any]], container_duration: float) -> dict[str, Any]:
+    """Compare audio/video stream lengths to catch truncated or drifting narration."""
+    video_streams = [item for item in streams if item.get("codec_type") == "video"]
+    audio_streams = [item for item in streams if item.get("codec_type") == "audio"]
+    if not video_streams or not audio_streams:
+        return {"available": False, "reason": "audio or video stream missing"}
+    def duration_of(stream: dict[str, Any]) -> float | None:
+        try:
+            value = float(stream.get("duration"))
+            return value if value > 0 else None
+        except (TypeError, ValueError):
+            return None
+    video_duration = duration_of(video_streams[0]) or container_duration
+    audio_duration = duration_of(audio_streams[0])
+    if audio_duration is None or video_duration <= 0:
+        return {"available": False, "reason": "stream duration metadata unavailable"}
+    offset = round(audio_duration - video_duration, 3)
+    warnings: list[str] = []
+    if abs(offset) > 1.0:
+        warnings.append(
+            f"Audio/video duration mismatch is {offset:+.3f}s; inspect narration and ending alignment."
+        )
+    return {
+        "available": True,
+        "video_duration_sec": round(video_duration, 3),
+        "audio_duration_sec": round(audio_duration, 3),
+        "audio_minus_video_sec": offset,
+        "warnings": warnings,
+        "passed": abs(offset) <= 2.0,
+    }
+
+
 def audit_render(
     video_path: str | Path,
     expected_scenes: int | None = None,
@@ -226,7 +307,7 @@ def audit_render(
         }
     try:
         result = subprocess.run(
-            [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,width,height",
+            [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,width,height,duration,sample_rate,channels",
              "-show_entries", "format=duration,size", "-of", "json", str(path)],
             check=True, capture_output=True, text=True, timeout=30,
         )
@@ -238,10 +319,25 @@ def audit_render(
             "warnings": [],
         }
 
-    stream_types = {stream.get("codec_type") for stream in probe.get("streams", [])}
+    streams = probe.get("streams", [])
+    stream_types = {stream.get("codec_type") for stream in streams}
     duration = float(probe.get("format", {}).get("duration", 0.0) or 0.0)
     errors: list[str] = []
     warnings: list[str] = []
+    audio_timing = audit_audio_timing(streams, duration)
+    audio_levels = inspect_audio_levels(path) if "audio" in stream_types else {"available": False}
+    if audio_levels.get("available"):
+        warnings.extend(audio_levels.get("warnings", []))
+        if not audio_levels.get("passed", True):
+            errors.append("Audio stream is silent.")
+    elif "audio" in stream_types:
+        warnings.append("Audio loudness could not be measured; inspect the mix manually.")
+    if audio_timing.get("available"):
+        warnings.extend(audio_timing.get("warnings", []))
+        if not audio_timing.get("passed", True):
+            errors.append("Audio and video stream durations differ by more than 2.0 seconds.")
+    elif "audio" in stream_types:
+        warnings.append("Audio/video stream timing could not be verified from container metadata.")
     if not {"video", "audio"}.issubset(stream_types):
         errors.append(f"Expected video and audio streams, found: {stream_types}")
     if duration < 3:
@@ -303,6 +399,8 @@ def audit_render(
         "passed": not errors,
         "motion": motion,
         "cuts": cuts,
+        "audio_timing": audio_timing,
+        "audio_levels": audio_levels,
         "duration_sec": round(duration, 2),
         "size_bytes": path.stat().st_size,
         "streams": sorted(stream_types),
