@@ -2214,9 +2214,13 @@ def synthesize_transition_sfx(output_dir: str = "public") -> tuple[str, str]:
     return "sfx_boom.mp3", "sfx_whoosh.mp3"
 
 
-def _sfx_variant_filename(scene: dict, scene_index: int) -> str:
+def _sfx_variant_filename(scene: dict, scene_index: int) -> str | None:
+    # Silence is an authored choice. Missing cues never become an automatic whoosh.
+    if scene.get("sfxRequired") is False:
+        return None
     cue = scene.get("sfxCue")
-    cue = cue if cue in SFX_VARIANTS else "whoosh"
+    if cue not in SFX_VARIANTS:
+        return None
     variants = SFX_VARIANTS[cue]
     headline = str(scene.get("headline", ""))
     digest = hashlib.sha256(headline.encode("utf-8")).digest()[0]
@@ -2444,6 +2448,8 @@ def mix_final_audio(
     audio_labels = ["[voice]", "[ducked]"]
     for scene_index, scene in enumerate(scenes):
         filename = _sfx_variant_filename(scene, scene_index)
+        if not filename:
+            continue
         # Give the opening cue a short breathing gap; later cues align to scene starts.
         delay_ms = max(350 if scene_index == 0 else 0, round(float(scene.get("startSec", 0)) * 1000))
         input_index = len(audio_labels)

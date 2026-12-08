@@ -63,6 +63,28 @@ class MasterDirectorTests(unittest.TestCase):
         self.assertEqual(storyboard['scenes'][0]['lens'], '35mm')
         self.assertEqual(storyboard['scenes'][0]['effects'], ['grain'])
 
+    def test_master_director_marks_sfx_only_for_meaningful_story_events(self):
+        identity = type("ProductIdentity", (), {
+            "topic_kind": "commercial", "editing_style": "product_film",
+            "story_shape": "integration_reveal", "motion_signature": "panel_reveal",
+            "motifs": (),
+        })()
+        plan = type("ProductPlan", (), {
+            "hook_type": "contradiction", "archetype": "product_demo",
+            "scene_count": 7, "hook_instruction": "Show the fragmented workflow.",
+        })()
+        direction = build_master_direction("A brokerage software product commercial", identity, plan, 7,
+                                           allow_gemini=False)
+        beats = direction["editorialBlueprint"]["beats"]
+        self.assertEqual(len(beats), 7)
+        self.assertLess(sum(1 for beat in beats if beat["sfxRequired"]), 7)
+        storyboard = {"scenes": [{"headline": f"Beat {index}"} for index in range(7)]}
+        apply_master_direction(storyboard, direction)
+        cues = [scene["sfxCue"] for scene in storyboard["scenes"]]
+        self.assertEqual(cues[1], "pulse")
+        self.assertEqual(storyboard["scenes"][1]["sfxRequired"], False)
+        self.assertEqual(storyboard["scenes"][6]["sfxRequired"], True)
+
     def test_marketing_direction_is_used_by_social_package(self):
         data = {
             'title': 'Port film',

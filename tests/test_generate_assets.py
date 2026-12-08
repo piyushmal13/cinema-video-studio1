@@ -93,6 +93,47 @@ class GenerateAssetsTests(unittest.TestCase):
         }
         self.assertEqual(selected, set(setup_real_audio.SFX_VARIANTS["whoosh"]))
 
+    def test_explicitly_silent_story_beats_do_not_get_an_automatic_whoosh(self):
+        self.assertIsNone(generate_assets._sfx_variant_filename({
+            "sfxCue": "whoosh", "sfxRequired": False, "headline": "A quiet beat"
+        }, 2))
+        self.assertIsNone(generate_assets._sfx_variant_filename({
+            "sfxCue": "none", "headline": "No sound accent"
+        }, 3))
+
+    def test_master_mix_omits_sfx_for_non_event_scenes(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            asset_dir = os.path.join(temp_dir, "assets")
+            output_path = os.path.join(temp_dir, "master.mp3")
+            setup_real_audio.generate_audio_assets(asset_dir, duration=12)
+
+            def fake_ffmpeg(command, **kwargs):
+                with open(output_path, "wb") as audio_file:
+                    audio_file.write(b"mixed audio")
+                return Mock(returncode=0)
+
+            with (
+                patch.dict(os.environ, {"CINEMA_AUDIO_ASSET_DIR": asset_dir}),
+                patch.object(generate_assets.subprocess, "run", side_effect=fake_ffmpeg) as run,
+            ):
+                generate_assets.mix_final_audio(
+                    "voice.mp3", "score.mp3", output_path,
+                    [
+                        {"startSec": 0, "sfxCue": "boom", "sfxRequired": True, "headline": "Reveal"},
+                        {"startSec": 2, "sfxCue": "whoosh", "sfxRequired": False, "headline": "Quiet hold"},
+                        {"startSec": 4, "sfxCue": "pulse", "sfxRequired": True, "headline": "Feature proof"},
+                    ],
+                    8,
+                )
+
+        command = run.call_args.args[0]
+        effect_files = [
+            os.path.basename(command[index + 1])
+            for index, value in enumerate(command[:-1])
+            if value == "-i" and os.path.basename(command[index + 1]).startswith("sfx_")
+        ]
+        self.assertEqual(len(effect_files), 2)
+
     def test_master_mix_uses_different_sfx_variants_for_repeated_cues(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             asset_dir = os.path.join(temp_dir, "assets")

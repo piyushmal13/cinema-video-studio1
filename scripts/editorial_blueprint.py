@@ -86,12 +86,19 @@ def build_editorial_blueprint(
     for index in range(count):
         progress = index / max(1, count - 1)
         role = roles[min(len(roles) - 1, round(progress * (len(roles) - 1)))]
+        sfx_roles = {
+            "pain", "progressive_reveal", "feature_proof", "cta",
+            "hook", "data", "consequence", "takeaway",
+            "human_moment", "turning_point", "demonstration",
+            "contradiction", "pattern_interrupt", "payoff",
+        }
         beats.append({
             "sceneIndex": index,
             "storyRole": role,
             "motionCue": profile["motion"][index % len(profile["motion"])],
             "graphicCue": profile["graphics"][index % len(profile["graphics"])],
             "soundCue": profile["sound"][index % len(profile["sound"])],
+            "sfxRequired": role in sfx_roles,
             "cutRule": profile["cut"],
             "transitionPolicy": "motivated_cut; reserve designed transition for story turn",
             "typographyPolicy": "reveal in phrase-sized units; emphasize one semantic word; preserve safe margins",

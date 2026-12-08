@@ -281,6 +281,18 @@ def apply_master_direction(storyboard: dict[str, Any], direction: dict[str, Any]
             beat = next((item for item in beat_notes if isinstance(item, dict) and item.get("sceneIndex") == index), None)
             if beat:
                 scene["editorialBeat"] = beat
+                scene["sfxRequired"] = bool(beat.get("sfxRequired", False))
+                sound_to_sfx = {
+                    "low_impact": "boom", "low_hit": "boom",
+                    "impact": "boom", "resolved_hit": "boom",
+                    "riser": "whoosh", "transition_whoosh": "whoosh",
+                    "subtle_transition": "whoosh", "air_whoosh": "whoosh",
+                    "ui_tick": "pulse", "tick": "pulse",
+                    "soft_hit": "pulse", "logo_chime": "pulse",
+                    "tight_pulse": "pulse", "short_pulse": "pulse",
+                    "type_tick": "pulse", "diagram_click": "pulse",
+                }
+                scene["sfxCue"] = sound_to_sfx.get(str(beat.get("soundCue", "")), "none")
         text = note.get("onScreenText")
         if isinstance(text, str) and 1 <= len(text.strip()) <= 60:
             # On-screen text is direction, not narration; keep it bounded.
