@@ -22,8 +22,10 @@ import requests
 
 try:
     from .creative_director import CreativeIdentity
+    from .editorial_blueprint import build_editorial_blueprint, editorial_blueprint_instruction
 except ImportError:
     from creative_director import CreativeIdentity
+    from editorial_blueprint import build_editorial_blueprint, editorial_blueprint_instruction
 
 
 MASTER_SYSTEM_PROMPT = """You are the master director of a premium short-form video studio.
@@ -222,6 +224,10 @@ def build_master_direction(
         direction = _local_direction(brief, identity, viral_plan, scene_count)
         direction["source"] = "local-master-director"
     direction["sceneCount"] = scene_count
+    # A second, deterministic directing pass adds genre-specific cut, graphics and sound intent.
+    # It is retained even when a language model supplies the creative direction.
+    blueprint = build_editorial_blueprint(brief, identity, viral_plan, scene_count)
+    direction["editorialBlueprint"] = blueprint
     return direction
 
 
@@ -241,6 +247,7 @@ def direction_instruction(direction: dict[str, Any]) -> str:
         "EFFECTS: " + part("effects"),
         "EDITING AND KEYFRAMES: " + part("editing"),
         "AUDIO: " + part("audio"),
+        editorial_blueprint_instruction(direction.get("editorialBlueprint", {})),
     ])
 
 
@@ -269,6 +276,11 @@ def apply_master_direction(storyboard: dict[str, Any], direction: dict[str, Any]
             cleaned = [str(item).strip()[:60] for item in effects if isinstance(item, str) and item.strip()]
             if cleaned:
                 scene["effects"] = cleaned[:4]
+        beat_notes = (direction.get("editorialBlueprint") or {}).get("beats", [])
+        if isinstance(beat_notes, list):
+            beat = next((item for item in beat_notes if isinstance(item, dict) and item.get("sceneIndex") == index), None)
+            if beat:
+                scene["editorialBeat"] = beat
         text = note.get("onScreenText")
         if isinstance(text, str) and 1 <= len(text.strip()) <= 60:
             # On-screen text is direction, not narration; keep it bounded.
