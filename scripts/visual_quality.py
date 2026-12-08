@@ -248,7 +248,7 @@ def audit_audio_timing(streams: list[dict[str, Any]], container_duration: float)
         "audio_duration_sec": round(audio_duration, 3),
         "audio_minus_video_sec": offset,
         "warnings": warnings,
-        "passed": abs(offset) <= 2.5,
+        "passed": abs(offset) <= 2.0,
     }
 
 
