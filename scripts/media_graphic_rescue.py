@@ -126,8 +126,10 @@ def rescue_unbacked_scenes(
         scene["mediaMode"] = "graphic"
         if genre == "product" and index == len(scenes) - 1:
             treatment = "demo_cta"
+        elif genre == "product":
+            treatment = treatments[index % (len(treatments) - 1)]
         else:
-            treatment = treatments[min(index, len(treatments) - 1)]
+            treatment = treatments[index % len(treatments)]
         scene["visualTreatment"] = treatment
         scene["graphicRescue"] = {
             "version": 1,
