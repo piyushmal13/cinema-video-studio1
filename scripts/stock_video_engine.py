@@ -393,7 +393,7 @@ def fetch_archive_org_clip(
             "https://archive.org/advancedsearch.php",
             params={
                 "q": f"mediatype:movies AND ({search_q})",
-                "fl[]": ["identifier"],
+                "fl[]": ["identifier", "title", "description", "subject"],
                 "rows": 4,
                 "page": 1,
                 "output": "json",
