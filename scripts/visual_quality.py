@@ -210,6 +210,38 @@ def detect_cuts(video_path: str | Path, threshold: float = 0.28) -> dict[str, An
         return {"available": False}
 
 
+def audit_audio_timing(streams: list[dict[str, Any]], container_duration: float) -> dict[str, Any]:
+    """Compare audio/video stream lengths to catch truncated or drifting narration."""
+    video_streams = [item for item in streams if item.get("codec_type") == "video"]
+    audio_streams = [item for item in streams if item.get("codec_type") == "audio"]
+    if not video_streams or not audio_streams:
+        return {"available": False, "reason": "audio or video stream missing"}
+    def duration_of(stream: dict[str, Any]) -> float | None:
+        try:
+            value = float(stream.get("duration"))
+            return value if value > 0 else None
+        except (TypeError, ValueError):
+            return None
+    video_duration = duration_of(video_streams[0]) or container_duration
+    audio_duration = duration_of(audio_streams[0])
+    if audio_duration is None or video_duration <= 0:
+        return {"available": False, "reason": "stream duration metadata unavailable"}
+    offset = round(audio_duration - video_duration, 3)
+    warnings: list[str] = []
+    if abs(offset) > 1.0:
+        warnings.append(
+            f"Audio/video duration mismatch is {offset:+.3f}s; inspect narration and ending alignment."
+        )
+    return {
+        "available": True,
+        "video_duration_sec": round(video_duration, 3),
+        "audio_duration_sec": round(audio_duration, 3),
+        "audio_minus_video_sec": offset,
+        "warnings": warnings,
+        "passed": abs(offset) <= 2.5,
+    }
+
+
 def audit_render(
     video_path: str | Path,
     expected_scenes: int | None = None,
@@ -226,7 +258,7 @@ def audit_render(
         }
     try:
         result = subprocess.run(
-            [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,width,height",
+            [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,width,height,duration,sample_rate,channels",
              "-show_entries", "format=duration,size", "-of", "json", str(path)],
             check=True, capture_output=True, text=True, timeout=30,
         )
@@ -238,10 +270,18 @@ def audit_render(
             "warnings": [],
         }
 
-    stream_types = {stream.get("codec_type") for stream in probe.get("streams", [])}
+    streams = probe.get("streams", [])
+    stream_types = {stream.get("codec_type") for stream in streams}
     duration = float(probe.get("format", {}).get("duration", 0.0) or 0.0)
     errors: list[str] = []
     warnings: list[str] = []
+    audio_timing = audit_audio_timing(streams, duration)
+    if audio_timing.get("available"):
+        warnings.extend(audio_timing.get("warnings", []))
+        if not audio_timing.get("passed", True):
+            errors.append("Audio and video stream durations differ by more than 2.5 seconds.")
+    elif "audio" in stream_types:
+        warnings.append("Audio/video stream timing could not be verified from container metadata.")
     if not {"video", "audio"}.issubset(stream_types):
         errors.append(f"Expected video and audio streams, found: {stream_types}")
     if duration < 3:
@@ -303,6 +343,7 @@ def audit_render(
         "passed": not errors,
         "motion": motion,
         "cuts": cuts,
+        "audio_timing": audio_timing,
         "duration_sec": round(duration, 2),
         "size_bytes": path.stat().st_size,
         "streams": sorted(stream_types),
