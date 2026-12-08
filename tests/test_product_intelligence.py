@@ -77,7 +77,7 @@ class ProductIntelligenceTests(unittest.TestCase):
 
     def test_redirects_are_checked_before_following(self):
         pages = {
-            "https://example.com/robots.txt": "User-agent: *\\nAllow: /\\n",
+            "https://example.com/robots.txt": "User-agent: *\nAllow: /\n",
         }
 
         class Redirect:
