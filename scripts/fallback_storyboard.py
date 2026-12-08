@@ -321,13 +321,22 @@ def _query(subject: list[str], hint: str, salt: str, seen: set[str]) -> str:
 
 
 
-def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
+def _market_narration(
+    subject: list[str], is_hinglish: bool, variation_key: str = ""
+) -> list[str]:
     """Write a useful evergreen market explainer when live research is unavailable."""
     terms = {word.casefold() for word in subject}
+    variant = _digest_int(variation_key, "market-intro") % 4
     if "gold" in terms:
         if is_hinglish:
-            return [
+            openings = [
                 "Aaj ka market brief gold market ke structure par focused hai; yeh live quote ya direction call nahi, instrument ko sahi tarah samajhne ka framework hai.",
+                "Aaj gold ko samajhne ka pehla step price guess karna nahi, sahi instrument aur uska data source pehchanna hai.",
+                "Aaj ka gold market explainer ek simple discipline se shuru hota hai: quote, contract aur timeframe ko pehle alag karein.",
+                "Aaj gold par koi directional call dene se pehle spot, futures aur ETF exposure ka farq samajhna zaroori hai.",
+            ]
+            return [
+                openings[variant],
                 "Chart kholne se pehle instrument identify karein: XAU/USD spot, COMEX futures aur gold ETF alag exposures hain; inke prices ko ek jaisa mat samjhein.",
                 "Gold khud coupon ya yield nahi deta, isliye US real yields ka badlav uski opportunity cost ko affect kar sakta hai. Yeh ek factor hai, one-way forecast nahi.",
                 "Demand ke channels alag hain: jewellery, investment products, central-bank purchases aur safe-haven positioning. In sabka timing aur behaviour ek jaisa nahi hota.",
@@ -338,8 +347,14 @@ def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
                 "Independent sources se quote cross-check karein, phir daily chart aur intraday movement ko alag timeframes par padhein.",
                 "Upcoming calendar events ko mark karein, taaki scheduled volatility ko unexpected news samajhne ki galti na ho.",
             ]
-        return [
+        openings = [
             "This market brief explains how to read gold; it is not a live quote or a forecast of the next move.",
+            "Gold analysis starts with the instrument being quoted, not a prediction about the next candle.",
+            "A careful gold-market read separates the product, the benchmark and the evidence before discussing direction.",
+            "The first question in gold analysis is what is being priced: spot metal, a futures contract or an investment product.",
+        ]
+        return [
+            openings[variant],
             "Identify the instrument before opening a chart: XAU/USD spot, COMEX futures and a gold ETF are different exposures, not interchangeable prices.",
             "Gold pays no coupon or yield of its own, so changes in US real yields can alter its opportunity cost. That is one pressure point, not a one-factor forecast.",
             "Demand comes through several channels: jewellery, investment products, central-bank purchases and defensive positioning. Their timing and behaviour are not the same.",
@@ -353,8 +368,14 @@ def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
 
     if terms.intersection({"forex", "currency", "currencies", "fx"}):
         if is_hinglish:
+            openings = [
+                "Forex ko samajhne ke liye pehle base currency aur quote currency identify karein; pair ka rate isi relationship ko dikhata hai.",
+                "Currency pair mein pehla naam base aur doosra quote hota hai; price ka matlab isi order se nikalta hai.",
+                "Aaj ka FX explainer pair convention se shuru hota hai: base currency ek unit hoti hai aur quote currency uski cost.",
+                "Forex chart ko interpret karne se pehle pair ka order padhein, warna move ka meaning ulta samajh aa sakta hai.",
+            ]
             return [
-                "Currency pair ko read karne se pehle base currency aur quote currency identify karein; price batata hai ki ek unit base ke liye kitni quote currency chahiye.",
+                openings[variant],
                 "Central-bank expectations, inflation data aur bond yields exchange rates ko influence kar sakte hain, lekin ek headline se poora move explain nahi hota.",
                 "Interest-rate difference important context hai, par policy path, market positioning aur risk sentiment bhi saath mein kaam karte hain.",
                 "Economic release ko timestamp, actual reading, consensus aur previous reading ke saath verify karein; revision bhi interpretation badal sakta hai.",
@@ -365,8 +386,14 @@ def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
                 "Independent quotes compare karein aur daily trend ko intraday volatility se alag rakhein.",
                 "Agle catalyst ko economic calendar se check karein, phir dekhein ki source aur timing market reaction ko support karte hain ya nahi.",
             ]
-        return [
+        openings = [
             "Read a currency pair by identifying its base and quote currencies; the price states how much quote currency buys one unit of the base.",
+            "A currency quote is meaningful only after the base and quote sides of the pair are identified.",
+            "The first step in FX analysis is pair convention: one unit of the base currency is priced in the quote currency.",
+            "Before reading an FX chart, establish the pair order; reversing it reverses the meaning of the quoted rate.",
+        ]
+        return [
+            openings[variant],
             "Central-bank expectations, inflation releases and bond yields can influence exchange rates, but one headline rarely explains an entire move.",
             "Rate differentials matter, yet policy expectations, positioning and broader risk sentiment operate at the same time.",
             "Verify each economic release against its timestamp, actual reading, consensus and previous figure; revisions can change the interpretation.",
@@ -380,8 +407,14 @@ def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
 
     if terms.intersection({"crypto", "bitcoin", "ethereum", "cryptocurrency", "blockchain"}):
         if is_hinglish:
-            return [
+            openings = [
                 "Crypto market ko samajhne se pehle asset aur venue identify karein; ek exchange ka spot quote poore market ka universal price nahi hota.",
+                "Crypto chart se pehle yeh check karein ki asset kis venue par aur kis product mein trade ho raha hai.",
+                "Aaj ka crypto brief spot market aur leveraged derivatives ko alag rakhne se shuru hota hai.",
+                "Digital asset ka ticker poori kahani nahi batata; venue, custody aur contract type bhi pehchanna zaroori hai.",
+            ]
+            return [
+                openings[variant],
                 "Spot holdings aur perpetual futures alag products hain. Leverage, funding rate aur liquidation mechanics futures move ko tez kar sakte hain.",
                 "Open interest aur funding rate positioning ka context dete hain, lekin inhe akela bullish ya bearish signal nahi samajhna chahiye.",
                 "Exchange liquidity, custody, stablecoin rails aur withdrawal conditions execution risk ko affect karte hain; sirf chart dekhna kaafi nahi.",
@@ -392,8 +425,14 @@ def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
                 "Independent venues par quote compare karein aur thin liquidity ke waqt price gaps ko dhyan se padhein.",
                 "Risk ko samajhne ke liye leverage, custody aur counterparty exposure ko chart ke saath evaluate karein.",
             ]
-        return [
+        openings = [
             "Start by identifying the asset and venue; one exchange's spot quote is not a universal price for the entire crypto market.",
+            "A crypto ticker alone does not define the market: venue, product type and custody matter too.",
+            "This crypto explainer begins by separating spot exposure from leveraged derivatives.",
+            "Before reading a digital-asset chart, identify the asset, exchange and contract being quoted.",
+        ]
+        return [
+            openings[variant],
             "Spot holdings and perpetual futures are different products. Leverage, funding rates and liquidation mechanics can amplify futures moves.",
             "Open interest and funding describe positioning, but neither is a standalone bullish or bearish signal.",
             "Exchange liquidity, custody, stablecoin rails and withdrawal conditions affect execution risk; a chart alone is not enough.",
@@ -406,8 +445,14 @@ def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
         ]
 
     if is_hinglish:
-        return [
+        openings = [
             "Sabse pehle instrument aur benchmark identify karein. Spot, futures, ETF aur index ko ek hi price series na samjhein.",
+            "Kisi market ka chart dekhne se pehle yeh tay karein ki quote kis instrument aur benchmark ka hai.",
+            "Market move ka analysis instrument, source aur timeframe ko alag karke hi shuru hota hai.",
+            "Reliable market brief ka pehla step price guess nahi, quote ki identity aur timestamp verify karna hai.",
+        ]
+        return [
+            openings[variant],
             "Quote ka timestamp, source aur active trading session verify karein; delayed feed ko current market update mat present karein.",
             "Dollar, bond yields, policy expectations aur risk appetite ek saath move kar sakte hain. Correlation akela cause prove nahi karta.",
             "Economic release ko actual reading, consensus, previous figure aur release time ke saath compare karein.",
@@ -418,8 +463,14 @@ def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
             "Long-term trend aur intraday volatility ko alag timeframes par dekhein, warna ek candle ko broader trend samajhne ka risk rahega.",
             "Ek reliable brief source, timestamp, instrument aur uncertainty ko openly show karta hai.",
         ]
-    return [
+    openings = [
         "Start by identifying the instrument and benchmark. Spot, futures, ETFs and indices should not be treated as one price series.",
+        "A market chart is only useful after the quoted instrument and benchmark are clearly identified.",
+        "A sound market read begins with the source, instrument and timeframe rather than an immediate directional opinion.",
+        "Before explaining a market move, establish what is being quoted and when that information was published.",
+    ]
+    return [
+        openings[variant],
         "Verify the quote timestamp, source and active trading session; a delayed feed must not be presented as a live market update.",
         "The dollar, bond yields, policy expectations and risk appetite can move together. Correlation alone does not prove a cause.",
         "Compare an economic release with its actual reading, consensus, previous figure and publication time.",
@@ -503,7 +554,7 @@ def build_varied_storyboard(
 
     narration_parts: list[str] = []
     if kind == "market_update":
-        narration_parts = _market_narration(subject, is_hinglish)
+        narration_parts = _market_narration(subject, is_hinglish, seed)
         extensions = _EXTENSIONS["hi"] if is_hinglish else _EXTENSIONS["en"]
     else:
         for role_index, role in enumerate(sequence):
@@ -540,6 +591,10 @@ def build_varied_storyboard(
 
     if kind == "market_update":
         market_beats = _market_scene_plan(subject)
+        if len(market_beats) > 2:
+            inner = market_beats[1:-1]
+            offset = _digest_int(seed, "market-scenes") % len(inner)
+            market_beats = [market_beats[0], *inner[offset:] + inner[:offset], market_beats[-1]]
         for scene, (kicker, headline, visual_query) in zip(scenes, market_beats):
             scene["kicker"] = kicker
             scene["headline"] = headline
