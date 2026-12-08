@@ -53,6 +53,18 @@ class AgentSystemTests(unittest.TestCase):
         self.assertEqual(manifest["summary"]["failed"], 1)
         self.assertEqual(manifest["execution"][1]["error_type"], "ValueError")
 
+    def test_manifest_counts_unique_specialists_separately_from_repeated_tasks(self):
+        plan = build_department_plan("Create a general short film")
+        coordinator = AgentCoordinator("job-counts", plan)
+        coordinator.run("executive_producer", lambda: "brief pass one")
+        coordinator.run("executive_producer", lambda: "brief pass two")
+        manifest = coordinator.manifest()
+        self.assertEqual(manifest["summary"]["completed"], 1)
+        self.assertEqual(manifest["summary"]["completed_invocations"], 2)
+        producer = next(item for item in manifest["departments"] if item["key"] == "executive_producer")
+        self.assertEqual(producer["status"], "completed")
+        self.assertEqual(manifest["summary"]["unique_departments_total"], 20)
+
     def test_dependencies_must_complete_before_downstream_agent_runs(self):
         plan = build_department_plan("Create a short film")
         coordinator = AgentCoordinator("job-deps", plan)

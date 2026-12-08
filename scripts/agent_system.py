@@ -219,20 +219,43 @@ class AgentCoordinator:
             self.write(self.manifest_path)
 
     def manifest(self) -> dict[str, Any]:
+        # A department may run more than once (for example, asset research per
+        # scene). Report unique specialist departments separately from task
+        # invocations so repeated calls never inflate the agent count.
+        completed_keys = {
+            key for key, status in self._status.items() if status == "completed"
+        }
+        failed_keys = {
+            key for key, status in self._status.items() if status == "failed"
+        }
+        skipped_keys = {
+            key for key, status in self._status.items() if status == "skipped"
+        }
+        completed_invocations = sum(1 for item in self.records if item["status"] == "completed")
+        failed_invocations = sum(1 for item in self.records if item["status"] == "failed")
+        skipped_invocations = sum(1 for item in self.records if item["status"] == "skipped")
+        departments = [
+            {**item, "status": self._status.get(item["key"], item.get("status", "planned"))}
+            for item in self.plan.get("departments", [])
+        ]
         return {
-            "schema_version": 1,
+            "schema_version": 2,
             "job_id": self.job_id,
             "mode": self.plan.get("mode", "original_film"),
             "started_at": self.started_at,
             "finished_at": self.clock(),
-            "departments": self.plan.get("departments", []),
+            "departments": departments,
             "execution": self.records,
             "summary": {
-                "completed": sum(1 for item in self.records if item["status"] == "completed"),
-                "failed": sum(1 for item in self.records if item["status"] == "failed"),
-                "skipped": sum(1 for item in self.records if item["status"] == "skipped"),
+                "completed": len(completed_keys),
+                "failed": len(failed_keys),
+                "skipped": len(skipped_keys),
+                "completed_invocations": completed_invocations,
+                "failed_invocations": failed_invocations,
+                "skipped_invocations": skipped_invocations,
                 "not_configured": sum(1 for value in self._status.values() if value == "not_configured"),
                 "pending": sum(1 for value in self._status.values() if value == "planned"),
+                "unique_departments_total": len(self._status),
             },
         }
 
