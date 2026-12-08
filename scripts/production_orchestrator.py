@@ -71,6 +71,35 @@ def verify_video_data(root: Path) -> tuple[bool, str]:
     return True, f"{len(scenes)} scenes, craft present, duration {data['totalDurationSec']}s"
 
 
+def verify_agent_manifest(root: Path) -> tuple[bool, str]:
+    path = root / "out" / "agent_manifest.json"
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return False, f"agent_manifest.json missing or invalid: {error}"
+    execution = manifest.get("execution")
+    if not isinstance(execution, list):
+        return False, "agent manifest has no execution ledger"
+    completed = {
+        str(item.get("department"))
+        for item in execution
+        if isinstance(item, dict) and item.get("status") == "completed"
+    }
+    required = {
+        "executive_producer", "story_architect", "audience_psychologist",
+        "subject_fact_checker", "scriptwriter", "hook_engineer",
+        "storyboard_director", "visual_art_director", "audio_director",
+        "film_critic",
+    }
+    missing = sorted(required - completed)
+    if missing:
+        return False, "required production departments did not complete: " + ", ".join(missing)
+    summary = manifest.get("summary", {})
+    if not isinstance(summary, dict) or int(summary.get("failed", 0) or 0) > 0:
+        return False, "one or more production departments failed"
+    return True, f"{len(completed)} departments completed; optional capability gaps remain explicit"
+
+
 def verify_mp4(root: Path) -> tuple[bool, str]:
     path = root / "out" / "final.mp4"
     if not path.is_file() or path.stat().st_size < 100_000:
@@ -143,7 +172,11 @@ class ProductionOrchestrator:
 
     def _verify(self, stage: str) -> tuple[bool, str]:
         if stage == "generate":
-            return verify_video_data(self.root)
+            video_ok, video_detail = verify_video_data(self.root)
+            if not video_ok:
+                return video_ok, video_detail
+            agents_ok, agents_detail = verify_agent_manifest(self.root)
+            return agents_ok, f"{video_detail}; {agents_detail}"
         if stage == "render":
             return verify_mp4(self.root)
         if stage == "quality_gate":
