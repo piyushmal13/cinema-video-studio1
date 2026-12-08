@@ -214,34 +214,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/telegram_status.py --stage completed --message "Production completed and the delivery step finished."
 
-      - name: Telegram progress - failed
-        if: failure()
-        continue-on-error: true
-        env:
-          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
-          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
-          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_status.py --stage failed --message "A production stage failed. The failure notification includes the GitHub Actions run link."
-
-      - name: Notify Telegram when generation fails
-        if: failure()
-        continue-on-error: true
-        env:
-          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then
-            echo "Telegram failure notification skipped: bot token or chat ID is not configured."
-            exit 0
-          fi
-          curl --fail-with-body --silent --show-error --retry 2 \
-            -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
-            --data-urlencode "chat_id=$CHAT_ID" \
-            --data-urlencode "text=Your video could not be completed. Check the GitHub Actions run for the error: $RUN_URL"
-
   # This job uses no "uses:" actions so it still runs even when the main job
   # fails during "Set up job" (e.g. repository action-pinning policy changes).
   notify-production-failure:
