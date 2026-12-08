@@ -54,9 +54,9 @@ def _valid_media_paths(scene: dict[str, Any], public_dir: Path) -> list[str]:
     seen: set[str] = set()
     for item in paths:
         normalized = item.replace("\\", "/")
-        path = public_dir / Path(*normalized.split("/"))
+        path = (public_dir / Path(*normalized.split("/"))).resolve()
         try:
-            if not path.is_file():
+            if not path.is_relative_to(public_dir.resolve()) or not path.is_file():
                 continue
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
         except OSError:
@@ -124,7 +124,11 @@ def rescue_unbacked_scenes(
         scene["mediaFiles"] = []
         scene["mediaKind"] = "none"
         scene["mediaMode"] = "graphic"
-        scene["visualTreatment"] = treatments[min(index, len(treatments) - 1)]
+        if genre == "product" and index == len(scenes) - 1:
+            treatment = "demo_cta"
+        else:
+            treatment = treatments[min(index, len(treatments) - 1)]
+        scene["visualTreatment"] = treatment
         scene["graphicRescue"] = {
             "version": 1,
             "reason": "No verified, licensed scene media was available at preflight.",
