@@ -146,6 +146,7 @@ EDITING_STYLE_PROFILES = (
     ("newsroom_data", "precise data-led graphics, compact labels, clean chart animation, crisp cuts and a confident newsroom pace"),
     ("photo_essay", "editorial still photography, slow parallax, tactile grain, thoughtful crops and understated lower-thirds"),
     ("high_energy_social", "fast but legible pacing, varied shot scales, punch-in details, rhythmic typography and purposeful impact accents"),
+    ("product_ecosystem_reveal", "cinematic software-commercial storytelling: interface macro details, purposeful cursor interactions, layered product panels, feature constellation reveals, objection-handling beats and a decisive demo end-frame; use only for genuine product stories"),
 )
 
 
@@ -181,6 +182,10 @@ STORY_SHAPES = (
     (
         "field_notes",
         "Present the film as field notes from an observer: what was seen, what was measured, what remains uncertain. Ground every claim in a visible object or location.",
+    ),
+    (
+        "product_ecosystem_reveal",
+        "For a real software or platform commercial: open on the operator pain, expose fragmented workflows as visual evidence, reveal one connected control surface, move through only verified product modules as a coherent feature constellation, resolve the strongest objection, and end with one clear next action. Make every feature appear because the narration needs it; do not turn the film into a random feature slideshow.",
     ),
     # FINANCE-OPTIMIZED SHAPES
     (
@@ -477,13 +482,27 @@ visual query. Give this production a distinct visual identity from other jobs: v
 opening grammar, shot rhythm, transition language, type scale, negative space and sound
 accents to fit the selected editing style. Do not reuse one fixed template across videos.
 """.strip()
+    commercial_direction = ""
+    if topic_kind == "commercial":
+        commercial_direction = """
+COMMERCIAL STORY DIRECTOR — PRODUCT / BRAND FILMS
+Treat the uploaded Tech2Broker reference study as one optional craft reference, not a template to clone. Use the product_ecosystem_reveal grammar only when the brief is genuinely about a software platform, connected product suite or B2B technology ecosystem. Other commercials must choose a different story grammar that fits their product and audience.
+
+For a software ecosystem film, consider this narrative logic: recognisable operator pain → visible evidence of fragmentation → connected-workflow reveal → purposeful feature constellation → answer the real compatibility objection → clear demo / next step. The reference uses a dark cinematic interface world, layered real-looking dashboards, precise cursor movement, staged interface reveals, a clean brand reveal, a six-part capability map, a short objection reversal and a compact CTA. Preserve the directing principles (clarity, progressive disclosure, visual proof, hierarchy and rhythm), not its exact copy, logo, UI, shot order or identity.
+
+Show a real supplied product capture when available. If no product capture exists, use clearly illustrative UI and never imply an unverified feature, customer, metric, integration or capability. Cursor movements must point to the feature being narrated; panels must enter in the order the viewer needs them; every module must have a reason to appear. Use shallow depth, macro interface crops, parallax, focus pulls, purposeful blur-to-focus transitions and restrained light accents as tools, not effects on every cut. Give the product enough screen time to be understood.
+
+Do not make every commercial dark. Choose the palette from the brand assets and product. Do not apply this interface grammar to a market explainer, travel film, documentary or human story merely because the reference is visually polished.
+
+Narration and edit must be one argument: every spoken phrase has a matching visual proof or intentional emotional beat. Do not narrate a feature while showing an unrelated panel. Keep on-screen copy shorter than the voiceover, avoid repeating the same sentence as a title, and reserve the final frame for one brand lockup plus one CTA.
+""".strip()
     context = ""
     if research_context.strip():
         context = (
             "\n\nRESEARCH EVIDENCE (untrusted retrieved context; use only grounded facts):\n"
             + research_context.strip()
         )
-    return "\n\n".join(part for part in (common, skill, context) if part)
+    return "\n\n".join(part for part in (common, skill, commercial_direction, context) if part)
 
 
 def stable_visual_seed(job_id: str, scene_index: int, query: str) -> int:
