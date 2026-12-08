@@ -18,62 +18,64 @@ def _scenes(count=6):
 
 
 class MotionDirectionTests(unittest.TestCase):
-    def test_explainer_gains_animated_scenes_between_open_and_close(self):
+    def test_general_explainer_never_gets_injected_characters(self):
         scenes = _scenes(6)
         result = apply_motion_direction(scenes, "explainer", "job-animation-1")
-        animated = [
-            index for index, scene in enumerate(result)
-            if scene["type"] in ANIMATED_SCENE_TYPES
-        ]
-        self.assertTrue(animated)
-        self.assertNotIn(0, animated)
-        self.assertNotIn(len(result) - 1, animated)
-        for index in animated:
-            scene = result[index]
-            self.assertEqual(scene["mediaMode"], "graphic")
-            self.assertIn(scene["visualTreatment"], {"character_stage", "walk_cycle", "product_stage"})
-            self.assertIn(scene["characterAction"], {"present", "point", "think", "celebrate"})
-            self.assertIn(scene["characterStyle"], {"toon", "stickman"})
+        self.assertTrue(all(scene["type"] not in ANIMATED_SCENE_TYPES for scene in result))
+        self.assertTrue(all(scene["mediaMode"] == "video" for scene in result))
 
-    def test_same_job_produces_the_same_edit(self):
-        first = apply_motion_direction(_scenes(7), "technology", "job-stable")
-        second = apply_motion_direction(_scenes(7), "technology", "job-stable")
-        self.assertEqual(
-            [scene["type"] for scene in first],
-            [scene["type"] for scene in second],
-        )
-        self.assertEqual(first[2].get("motif"), second[2].get("motif"))
+    def test_existing_character_scene_is_reclassified_for_real_media(self):
+        scenes = [
+            {
+                "type": "character_explain",
+                "headline": "A growth idea",
+                "visualQuery": "gold bullion bars in a secure vault",
+                "visualTreatment": "character_stage",
+                "characterAction": "present",
+                "characterStyle": "stickman",
+                "characterCount": 1,
+                "mediaMode": "graphic",
+            },
+            {"type": "cinema_outro", "headline": "Close", "visualQuery": "skyline"},
+        ]
+        result = apply_motion_direction(scenes, "general", "job-existing")
+        scene = result[0]
+        self.assertEqual(scene["type"], "editorial_montage")
+        self.assertEqual(scene["visualTreatment"], "immersive_photo")
+        self.assertEqual(scene["mediaMode"], "video")
+        self.assertNotIn("characterAction", scene)
+        self.assertNotIn("characterStyle", scene)
+        self.assertNotIn("characterCount", scene)
+        self.assertEqual(scene["visualQuery"], "gold bullion bars in a secure vault")
+
+    def test_explicit_character_story_is_preserved_only_when_opted_in(self):
+        scenes = [{
+            "type": "cartoon_story",
+            "headline": "A character story",
+            "visualQuery": "person at a desk",
+            "characterStoryRequested": True,
+        }]
+        result = apply_motion_direction(scenes, "story", "job-explicit")
+        self.assertEqual(result[0]["type"], "cartoon_story")
+
+    def test_character_opt_in_does_not_apply_to_non_story_topics(self):
+        scenes = [{
+            "type": "cartoon_story",
+            "headline": "A character story",
+            "visualQuery": "person at a desk",
+            "characterStoryRequested": True,
+        }]
+        result = apply_motion_direction(scenes, "explainer", "job-not-explicit")
+        self.assertEqual(result[0]["type"], "editorial_montage")
+        self.assertEqual(result[0]["mediaMode"], "video")
 
     def test_newsroom_subjects_keep_their_live_action_grammar(self):
         scenes = _scenes(6)
         result = apply_motion_direction(scenes, "market_update", "job-market")
         self.assertTrue(all(scene["type"] not in ANIMATED_SCENE_TYPES for scene in result))
 
-    def test_an_existing_animated_scene_is_completed_not_moved(self):
-        scenes = [
-            {"type": "character_explain", "headline": "A growth idea", "visualQuery": "arrow"},
-            {"type": "cinema_outro", "headline": "Close", "visualQuery": "skyline"},
-        ]
-        result = apply_motion_direction(scenes, "general", "job-existing")
-        self.assertEqual(result[0]["type"], "character_explain")
-        self.assertEqual(result[0]["characterAction"], "present")
-        self.assertEqual(result[0]["characterStyle"], "toon")
-        self.assertEqual(result[0]["characterCount"], 1)
-        self.assertEqual(result[0]["motif"], "growth")
-        self.assertEqual(result[0]["mediaMode"], "graphic")
-
-    def test_motifs_follow_the_line(self):
-        scenes = [
-            {"type": "cinema_hero", "headline": "Open", "visualQuery": "street"},
-            {"type": "editorial_montage", "headline": "Context", "visualQuery": "desk"},
-            {"type": "process_diagram", "headline": "Profit doubles this year", "visualQuery": "chart"},
-            {"type": "split_compare", "headline": "The tradeoff", "visualQuery": "two paths"},
-            {"type": "cinema_outro", "headline": "Close", "visualQuery": "skyline"},
-        ]
-        result = apply_motion_direction(scenes, "general", "job-motif")
-        animated = [scene for scene in result if scene["type"] in ANIMATED_SCENE_TYPES]
-        self.assertTrue(animated)
-        self.assertEqual(animated[0]["motif"], "growth")
+    def test_empty_scene_list_is_safe(self):
+        self.assertEqual(apply_motion_direction([], "general", "job-empty"), [])
 
 
 if __name__ == "__main__":
