@@ -37,7 +37,7 @@ except ImportError:
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
 
 DEFAULT_STAGES = (
-    "generate", "media_preflight", "render", "quality_gate", "final_frame", "publish"
+    "generate", "media_preflight", "render", "enhance", "quality_gate", "final_frame", "publish"
 )
 
 
@@ -203,6 +203,9 @@ class ProductionOrchestrator:
                      "--report", "out/media_preflight_report.json"]]
         if stage == "render":
             return [[python, "scripts/render_selected_format.py", "--format", self.output_format]]
+        if stage == "enhance":
+            return [[python, "scripts/enhance_master.py", "--video", "out/final.mp4",
+                     "--report", "out/enhancement_report.json", "--fps", "60"]]
         if stage == "quality_gate":
             return [[python, "scripts/render_quality_gate.py",
                      "--video", "out/final.mp4",
@@ -229,6 +232,12 @@ class ProductionOrchestrator:
             return verify_report("media_preflight_report.json")(self.root)
         if stage == "render":
             return verify_mp4(self.root)
+        if stage == "enhance":
+            try:
+                payload = json.loads((self.root / "out" / "enhancement_report.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError) as error:
+                return False, f"enhancement_report.json missing or invalid: {error}"
+            return True, f"optional finishing pass reported: {payload.get('reason', payload.get('status', 'completed'))}"
         if stage == "quality_gate":
             return verify_report("render_quality_report.json")(self.root)
         if stage == "final_frame":
@@ -305,6 +314,7 @@ class ProductionOrchestrator:
             "generate": ("voice", "Narration, voice, music and scene assets are prepared."),
             "media_preflight": ("assets", "Scene footage passed the media admission gate."),
             "render": ("assembly", "The master video has rendered; running final quality checks."),
+            "enhance": ("assembly", "Optional finishing pass complete; running final quality checks."),
             "quality_gate": ("quality", "Technical, visual and audio checks passed."),
             "final_frame": ("quality", "The ending frame passed final inspection."),
             "publish": ("delivery", "Captions, cover and publishing package are verified."),
