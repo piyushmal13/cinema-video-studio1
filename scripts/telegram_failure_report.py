@@ -81,7 +81,7 @@ def main() -> int:
             _request(
                 worker + "/internal/progress",
                 payload={"request_id": request_id, "stage": "failed", "message": message[:500], "notify": True},
-                token="", 
+                token=callback_secret, 
             )
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
             print(f"Worker failure callback unavailable: {type(error).__name__}", file=sys.stderr)
