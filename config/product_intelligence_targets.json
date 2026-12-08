@@ -1,0 +1,15 @@
+{
+  "targets": [
+    {
+      "name": "IFXTrades public website",
+      "url": "https://ifxtrades.com",
+      "keywords": ["tradebook", "journal", "logbook", "academy", "risk auditor", "calculator", "webinar", "platform", "tools"]
+    }
+  ],
+  "limits": {
+    "max_pages_per_target": 6,
+    "timeout_seconds": 4,
+    "max_page_bytes": 1000000
+  },
+  "note": "Only inspect public pages on the configured HTTPS host. Update this target list if the product moves or requires a more specific public URL."
+}

@@ -4,7 +4,7 @@
 
 One Executive Producer / Central Director owns the production contract and final decision. Twenty specialist departments are represented in `scripts/agent_system.py`. The coordinator records real executions, durations, errors and explicit capability gaps in `out/agent_manifest.json`.
 
-This is a structured multi-agent workflow, not twenty parallel paid model calls. Existing deterministic Python functions and already-configured model providers remain the workers. The default execution uses local logic wherever possible; model calls are bounded and optional. The Research Librarian now syncs a bounded public RSS/Atom feed set into a cache-backed SQLite Creative Intelligence Library and labels all retrieved items as research leads until independently verified.
+This is a structured multi-agent workflow, not twenty parallel paid model calls. Existing deterministic Python functions and already-configured model providers remain the workers. The default execution uses local logic wherever possible; model calls are bounded and optional. The Research Librarian now syncs a bounded public RSS/Atom feed set into a cache-backed SQLite Creative Intelligence Library and labels all retrieved items as research leads until independently verified. Product campaigns also activate a same-host, robots-aware public-site auditor that captures visible feature evidence without inventing outcomes.
 
 ## Departments
 
