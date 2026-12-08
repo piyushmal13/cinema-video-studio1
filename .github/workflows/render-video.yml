@@ -152,6 +152,21 @@ jobs:
           fi
           python scripts/generate_assets.py
 
+      - name: Admit scene media before rendering
+        run: python scripts/media_preflight.py --video-data public/video_data.json --public-dir public --report out/media_preflight_report.json
+
+      - name: Preserve media preflight diagnostics on rejection
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cinema-media-preflight-${{ github.run_id }}
+          path: |
+            out/media_preflight_report.json
+            public/video_data.json
+            out/production_report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Telegram progress - visual assets and narration
         if: success()
         env:
