@@ -28,8 +28,10 @@ import requests
 
 if __package__:
     from .key_rotation import KeyPool, keys_from_env, split_keys
+    from .media_relevance import score_media_candidate
 else:
     from key_rotation import KeyPool, keys_from_env, split_keys
+    from media_relevance import score_media_candidate
 
 _USER_AGENT = "CinemaVideoStudio/3.0 (Production House Engine; +https://github.com/piyushmal13/cinema-video-studio1)"
 _STOCK_POOLS: dict[tuple[str, tuple[str, ...]], KeyPool] = {}
@@ -104,16 +106,26 @@ def resolve_concrete_subject(query: str) -> str:
     cleaned = re.sub(r"[^\w\s-]", " ", query.lower()).strip()
     words = cleaned.split()
     
-    # Check if any mapped abstract word exists
-    for word in words:
-        if word in _ABSTRACT_TO_CONCRETE_MAP:
-            return _ABSTRACT_TO_CONCRETE_MAP[word]
-            
-    # Check 2-word combinations
+    # Prefer specific market instruments before broad category words.
+    # Otherwise "gold market" is incorrectly rewritten as generic stock-exchange footage.
+    specific_subjects = (
+        (("xauusd",), "gold bullion bars reflections dramatic cinematic studio"),
+        (("gold",), "pure gold bullion bars stacked in secure vault lighting"),
+        (("bitcoin",), _ABSTRACT_TO_CONCRETE_MAP["bitcoin"]),
+        (("crypto", "cryptocurrency"), _ABSTRACT_TO_CONCRETE_MAP["cryptocurrency"]),
+    )
+    for needles, mapped in specific_subjects:
+        if any(needle in words for needle in needles):
+            return mapped
+
+    # Check multi-word mappings before broad single-word fallbacks.
     for i in range(len(words) - 1):
         bigram = f"{words[i]} {words[i+1]}"
         if bigram in _ABSTRACT_TO_CONCRETE_MAP:
             return _ABSTRACT_TO_CONCRETE_MAP[bigram]
+    for word in words:
+        if word in _ABSTRACT_TO_CONCRETE_MAP:
+            return _ABSTRACT_TO_CONCRETE_MAP[word]
 
     # Filter out stop words and portrait-inducing terms
     rejected_terms = {
@@ -317,7 +329,16 @@ def fetch_pixabay_video(
         if not hits:
             return False
 
-        for hit in _rotated(hits, variation):
+        ranked_hits = []
+        for hit in hits:
+            relevance = score_media_candidate(
+                query, title=hit.get("tags", ""), description=hit.get("pageURL", ""),
+                topic_kind=os.environ.get("CINEMA_TOPIC_KIND", ""),
+            )
+            if relevance["accepted"]:
+                ranked_hits.append((relevance["score"], hit))
+        ranked_hits.sort(key=lambda item: item[0], reverse=True)
+        for _, hit in _rotated([item[1] for item in ranked_hits], variation):
             fingerprint = ""
             if ledger is not None:
                 fingerprint = ledger.pixabay_fingerprint(str(hit.get("id", "")))
@@ -384,7 +405,18 @@ def fetch_archive_org_clip(
             return False
             
         docs = res.json().get("response", {}).get("docs", [])
-        for doc in _rotated(docs, variation):
+        ranked_docs = []
+        for doc in docs:
+            relevance = score_media_candidate(
+                query, title=doc.get("title", ""),
+                description=doc.get("description", ""),
+                tags=doc.get("subject", ""),
+                topic_kind=os.environ.get("CINEMA_TOPIC_KIND", ""),
+            )
+            if relevance["accepted"]:
+                ranked_docs.append((relevance["score"], doc))
+        ranked_docs.sort(key=lambda item: item[0], reverse=True)
+        for _, doc in _rotated([item[1] for item in ranked_docs], variation):
             identifier = doc.get("identifier", "")
             if not identifier:
                 continue
@@ -471,7 +503,27 @@ def fetch_wikimedia_commons_clip(
         pages = response.json().get("query", {}).get("pages", {})
         candidates = list(pages.values()) if isinstance(pages, dict) else []
         candidates = _rotated(candidates, variation)
+        ranked_pages = []
         for page in candidates:
+            info_rows = page.get("imageinfo") or []
+            if not info_rows:
+                continue
+            metadata = info_rows[0].get("extmetadata") or {}
+            def candidate_meta(key: str) -> str:
+                value = metadata.get(key, {})
+                if isinstance(value, dict):
+                    return re.sub(r"<[^>]+>", "", html.unescape(str(value.get("value", ""))))
+                return str(value or "")
+            relevance = score_media_candidate(
+                query, title=page.get("title", ""),
+                description=candidate_meta("ImageDescription"),
+                tags=candidate_meta("Categories"),
+                topic_kind=os.environ.get("CINEMA_TOPIC_KIND", ""),
+            )
+            if relevance["accepted"]:
+                ranked_pages.append((relevance["score"], page))
+        ranked_pages.sort(key=lambda item: item[0], reverse=True)
+        for _, page in _rotated([item[1] for item in ranked_pages], variation):
             info_rows = page.get("imageinfo") or []
             if not info_rows:
                 continue
