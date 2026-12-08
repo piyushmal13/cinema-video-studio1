@@ -386,13 +386,14 @@ def _archive_license(meta: dict[str, Any]) -> dict[str, str] | None:
         "creativecommons.org/publicdomain/zero/" in normalized_url
         or "creativecommons.org/licenses/by/" in normalized_url
         or "creativecommons.org/licenses/by-sa/" in normalized_url
-        or normalized_rights in {"publicdomain", "cc0", "creativecommonszero"}
+        or "publicdomain" in normalized_rights
+        or normalized_rights in {"cc0", "creativecommonszero"}
     )
     if not allowed or "/by-nc" in normalized_url or "/by-nd" in normalized_url:
         return None
     label = (
         "CC0" if "publicdomain/zero" in normalized_url or normalized_rights in {"cc0", "creativecommonszero"}
-        else "PUBLIC DOMAIN" if normalized_rights == "publicdomain"
+        else "PUBLIC DOMAIN" if "publicdomain" in normalized_rights
         else "CC BY-SA" if "/by-sa/" in normalized_url
         else "CC BY"
     )
