@@ -230,6 +230,39 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertEqual(counts["generate"], 2)
             self.assertTrue(any("upstream stage failed" in error for error in report["errors"]))
 
+    def test_repair_replay_retries_render_with_single_worker_after_reduced_concurrency(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            render_calls = []
+
+            def runner(command, env):
+                joined = " ".join(command)
+                if "generate_assets.py" in joined:
+                    return _good_runner(path)(command, env)
+                if "media_preflight.py" in joined:
+                    _write(path, "out/media_preflight_report.json", {"passed": True})
+                    return 0, "preflight passed"
+                if "render_selected_format.py" in joined:
+                    render_calls.append(command)
+                    if len(render_calls) < 3:
+                        return 1, "simulated browser concurrency failure with stack details"
+                    output = path / "out" / "final.mp4"
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    output.write_bytes(b"0" * 200_000)
+                    return 0, "rendered"
+                return _good_runner(path)(command, env)
+
+            report = ProductionOrchestrator(
+                path, runner=runner, max_repairs=1,
+                stages=("generate", "media_preflight", "render"),
+            ).run()
+            self.assertTrue(report["passed"])
+            self.assertEqual(len(render_calls), 3)
+            self.assertIn("50%", render_calls[1])
+            self.assertIn("1", render_calls[2])
+            render_reports = [stage for stage in report["stages"] if stage["stage"] == "render"]
+            self.assertTrue(any("stack details" in stage["outputTail"] for stage in render_reports))
+
     def test_failed_generation_retries_with_a_fresh_job_id(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)

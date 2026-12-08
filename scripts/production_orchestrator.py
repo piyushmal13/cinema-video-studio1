@@ -335,9 +335,15 @@ class ProductionOrchestrator:
                 self._clear_stage_outputs(stage)
                 commands = self._commands(stage)
                 if stage == "render" and repairs:
-                    commands = [[sys.executable, "scripts/render_selected_format.py",
-                                 "--format", self.output_format,
-                                 "--concurrency", self.render_concurrency]]
+                    # Retry at reduced concurrency, then fall back to one worker
+                    # within the same render recovery budget.
+                    commands = [
+                        [sys.executable, "scripts/render_selected_format.py",
+                         "--format", self.output_format,
+                         "--concurrency", self.render_concurrency],
+                        [sys.executable, "scripts/render_selected_format.py",
+                         "--format", self.output_format, "--concurrency", "1"],
+                    ]
                 attempts = []
                 for command in commands:
                     code, output = self.runner(command, self._environment(job_id))
@@ -347,7 +353,7 @@ class ProductionOrchestrator:
                         "exitCode": code,
                         "verified": verified,
                         "detail": detail,
-                        "outputTail": output[-600:],
+                        "outputTail": output[-6000:],
                     })
                     self.report["stages"].append({"stage": stage, **attempts[-1]})
                     if code == 0 and verified:
@@ -422,9 +428,14 @@ class ProductionOrchestrator:
             self._clear_stage_outputs(replay)
             commands = self._commands(replay)
             if replay == "render":
-                commands = [[sys.executable, "scripts/render_selected_format.py",
-                             "--format", self.output_format,
-                             "--concurrency", self.render_concurrency]]
+                # Retry rendering independently of upstream media repairs. The
+                # fallback runs one browser worker to reduce memory pressure.
+                commands = [
+                    [sys.executable, "scripts/render_selected_format.py",
+                     "--format", self.output_format, "--concurrency", self.render_concurrency],
+                    [sys.executable, "scripts/render_selected_format.py",
+                     "--format", self.output_format, "--concurrency", "1"],
+                ]
             for command in commands:
                 code, output = self.runner(command, self._environment(job_id))
                 verified, detail = self._verify(replay)
@@ -434,7 +445,7 @@ class ProductionOrchestrator:
                     "exitCode": code,
                     "verified": verified,
                     "detail": detail,
-                    "outputTail": output[-600:],
+                    "outputTail": output[-6000:],
                     "repairPass": True,
                 })
                 if code == 0 and verified:
