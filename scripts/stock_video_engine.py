@@ -680,7 +680,8 @@ def fetch_wikimedia_commons_clip(
                 if os.path.exists(tmp_path):
                     os.remove(tmp_path)
     except Exception as error:
-        print(f"[StockVideo] Wikimedia Commons query error: {error}")
+        print(f"[StockVideo] Wikimedia Commons query error: {type(error).__name__}: {error}")
+        traceback.print_exc()
     return False
 
 
