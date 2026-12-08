@@ -187,6 +187,24 @@ class ProductionOrchestrator:
             "passed": False,
         }
 
+    def _clear_stage_outputs(self, stage: str) -> None:
+        """Delete stage-owned outputs before each attempt so stale files cannot pass QA."""
+        outputs = {
+            "generate": ("public/video_data.json", "out/agent_manifest.json"),
+            "media_preflight": ("out/media_preflight_report.json",),
+            "render": ("out/final.mp4", "out/final_16x9.mp4"),
+            "enhance": ("out/enhancement_report.json",),
+            "quality_gate": ("out/render_quality_report.json",),
+            "final_frame": ("out/final_frame_report.json",),
+            "publish": ("out/social_package.json", "out/telegram_caption.txt",
+                        "out/social_caption.md", "out/cover.jpg", "out/delivery_manifest.json"),
+        }
+        for relative in outputs.get(stage, ()):
+            try:
+                (self.root / relative).unlink(missing_ok=True)
+            except OSError as error:
+                raise RuntimeError(f"Could not clear stale {relative}: {error}") from error
+
     def _environment(self, job_id: str) -> dict[str, str]:
         env = os.environ.copy()
         env["CINEMA_JOB_ID"] = job_id
@@ -251,6 +269,7 @@ class ProductionOrchestrator:
         repairs = 0
         for stage in self.stages:
             while True:
+                self._clear_stage_outputs(stage)
                 commands = self._commands(stage)
                 if stage == "render" and repairs:
                     commands = [[sys.executable, "scripts/render_selected_format.py",
@@ -337,6 +356,7 @@ class ProductionOrchestrator:
         index = list(self.stages).index(stage)
         for replay in self.stages[index:]:
             stage_passed = False
+            self._clear_stage_outputs(replay)
             commands = self._commands(replay)
             if replay == "render":
                 commands = [[sys.executable, "scripts/render_selected_format.py",
