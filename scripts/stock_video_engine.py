@@ -546,15 +546,19 @@ def fetch_wikimedia_commons_clip(
         )
         if response.status_code != 200:
             return False
-        pages = response.json().get("query", {}).get("pages", {})
-        candidates = list(pages.values()) if isinstance(pages, dict) else []
+        payload = response.json()
+        query_payload = payload.get("query", {}) if isinstance(payload, dict) else {}
+        pages = query_payload.get("pages", {}) if isinstance(query_payload, dict) else {}
+        candidates = [page for page in pages.values() if isinstance(page, dict)] if isinstance(pages, dict) else []
         candidates = _rotated(candidates, variation)
         ranked_pages = []
         for page in candidates:
             info_rows = page.get("imageinfo") or []
-            if not info_rows:
+            if not isinstance(info_rows, list) or not info_rows or not isinstance(info_rows[0], dict):
                 continue
             metadata = info_rows[0].get("extmetadata") or {}
+            if not isinstance(metadata, dict):
+                metadata = {}
             def candidate_meta(key: str) -> str:
                 value = metadata.get(key, {})
                 if isinstance(value, dict):
@@ -574,7 +578,7 @@ def fetch_wikimedia_commons_clip(
         ranked_pages.sort(key=lambda item: item[0], reverse=True)
         for _, page in _rotated([item[1] for item in ranked_pages], variation):
             info_rows = page.get("imageinfo") or []
-            if not info_rows:
+            if not isinstance(info_rows, list) or not info_rows or not isinstance(info_rows[0], dict):
                 continue
             info = info_rows[0]
             mime = str(info.get("mime", "")).lower()
@@ -589,6 +593,8 @@ def fetch_wikimedia_commons_clip(
                 continue
 
             metadata = info.get("extmetadata") or {}
+            if not isinstance(metadata, dict):
+                continue
             def meta_value(key: str) -> str:
                 value = metadata.get(key, {})
                 if isinstance(value, dict):
