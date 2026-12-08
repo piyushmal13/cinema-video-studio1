@@ -68,6 +68,11 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
     provider = _safe_text(data.get("storyboardProvider"))
     if provider:
         notes.append(f"Production engine: {provider}")
+    score_credit = _safe_text(data.get("ambientScoreCredit"))
+    if score_credit:
+        # CC BY (and politeness for CC0) requires the music credit to ship with
+        # the reel, not just sit in the JSON.
+        notes.append(score_credit)
 
     directed_caption = _safe_text(marketing.get("caption"))
     directed_cta = _safe_text(marketing.get("cta"))
@@ -76,6 +81,8 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
         caption_parts.append(directed_cta)
     if notes:
         caption_parts.append(notes[0])
+    if score_credit:
+        caption_parts.append(score_credit)
     caption_parts.append(" ".join(hashtags))
     caption = "\n\n".join(part for part in caption_parts if part)
     caption = caption[:1000]

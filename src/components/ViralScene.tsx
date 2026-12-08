@@ -122,13 +122,16 @@ const Kicker: React.FC<{ text: string; themeColor: string; frame: number }> = ({
 
 const Bars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = ({ scene, themeColor, frame }) => {
   const supplied = (scene.barValues || []).filter((bar) => Number.isFinite(bar.value) && bar.value >= 0);
-  const values = supplied.length
+  // Never invent figures. A scene without supplied values gets a value-free
+  // block rhythm: it still moves, but it makes no factual claim on screen.
+  const hasData = supplied.length >= 2;
+  const values = hasData
     ? supplied.slice(0, 5)
     : [
-        { label: 'Start', value: 12 },
-        { label: 'Habit', value: 30 },
-        { label: 'Time', value: 62 },
-        { label: 'Result', value: 100 },
+        { label: '', value: 38 },
+        { label: '', value: 58 },
+        { label: '', value: 76 },
+        { label: '', value: 100 },
       ];
   const max = Math.max(1, ...values.map((bar) => bar.value));
   return (
@@ -146,13 +149,15 @@ const Bars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = 
         const height = Math.max(8, (bar.value / max) * 100);
         return (
           <div key={`${bar.label}-${index}`} style={{ flex: 1, maxWidth: 150, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              fontFamily: '"Montserrat", sans-serif',
-              fontWeight: 900,
-              fontSize: 32,
-              color: index === values.length - 1 ? themeColor : '#E2E8F0',
-              opacity: p,
-            }}>{Math.round(bar.value)}</div>
+            {hasData && (
+              <div style={{
+                fontFamily: '"Montserrat", sans-serif',
+                fontWeight: 900,
+                fontSize: 32,
+                color: index === values.length - 1 ? themeColor : '#E2E8F0',
+                opacity: p,
+              }}>{Math.round(bar.value)}</div>
+            )}
             <div style={{
               width: '100%',
               height: `${height * p}%`,
@@ -162,14 +167,16 @@ const Bars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = 
                 : 'linear-gradient(180deg, #E2E8F0, #64748B)',
               boxShadow: index === values.length - 1 ? `0 0 42px ${themeColor}66` : 'none',
             }} />
-            <div style={{
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: 18,
-              letterSpacing: '0.06em',
-              textTransform: 'uppercase',
-              color: '#94A3B8',
-              whiteSpace: 'nowrap',
-            }}>{bar.label}</div>
+            {bar.label ? (
+              <div style={{
+                fontFamily: '"JetBrains Mono", monospace',
+                fontSize: 18,
+                letterSpacing: '0.06em',
+                textTransform: 'uppercase',
+                color: '#94A3B8',
+                whiteSpace: 'nowrap',
+              }}>{bar.label}</div>
+            ) : null}
           </div>
         );
       })}
@@ -179,9 +186,10 @@ const Bars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = 
 
 const Steps: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = ({ scene, themeColor, frame }) => {
   const items = (scene.bullets || []).filter(Boolean).slice(0, 3);
-  const labels = items.length >= 2
-    ? items
-    : ['Start small', 'Stay consistent', 'Let time work'];
+  // Authored copy only. Invented step copy used to read as advice on topics
+  // that had nothing to do with it, so an unsupplied scene shows the numbered
+  // rhythm alone.
+  const labels = items.length >= 2 ? items : ['', '', ''];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22, width: '100%', marginTop: 34 }}>
       {labels.map((label, index) => {
@@ -205,13 +213,15 @@ const Steps: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> =
               color: index === 0 ? themeColor : '#64748B',
               minWidth: 62,
             }}>{String(index + 1).padStart(2, '0')}</div>
-            <div style={{
-              fontFamily: '"Montserrat", sans-serif',
-              fontSize: 32,
-              fontWeight: 800,
-              color: '#F8FAFC',
-              lineHeight: 1.15,
-            }}>{label}</div>
+            {label ? (
+              <div style={{
+                fontFamily: '"Montserrat", sans-serif',
+                fontSize: 32,
+                fontWeight: 800,
+                color: '#F8FAFC',
+                lineHeight: 1.15,
+              }}>{label}</div>
+            ) : null}
           </div>
         );
       })}
@@ -326,7 +336,7 @@ const Backdrop: React.FC<{ themeColor: string; seed: number }> = ({ themeColor, 
 
 const Timeline: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = ({ scene, themeColor, frame }) => {
   const items = (scene.bullets || []).filter(Boolean).slice(0, 3);
-  const labels = items.length >= 2 ? items : ['Start small', 'Stay consistent', 'Let time work'];
+  const labels = items.length >= 2 ? items : ['', '', ''];
   const draw = enter(frame, 6, 26);
   return (
     <div style={{ position: 'relative', width: '100%', marginTop: 34, paddingLeft: 72 }}>
@@ -352,9 +362,11 @@ const Timeline: React.FC<{ scene: SceneItem; themeColor: string; frame: number }
               <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 17, letterSpacing: '0.16em', color: themeColor, marginBottom: 6 }}>
                 STAGE {String(index + 1).padStart(2, '0')}
               </div>
-              <div style={{ fontFamily: '"Montserrat", sans-serif', fontSize: 32, fontWeight: 800, color: '#F8FAFC', lineHeight: 1.18 }}>
-                {label}
-              </div>
+              {label ? (
+                <div style={{ fontFamily: '"Montserrat", sans-serif', fontSize: 32, fontWeight: 800, color: '#F8FAFC', lineHeight: 1.18 }}>
+                  {label}
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -365,13 +377,16 @@ const Timeline: React.FC<{ scene: SceneItem; themeColor: string; frame: number }
 
 const IsoBars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = ({ scene, themeColor, frame }) => {
   const supplied = (scene.barValues || []).filter((bar) => Number.isFinite(bar.value) && bar.value >= 0);
-  const values = supplied.length
+  // Same rule as Bars: an unsupplied chart renders a shape rhythm, not a
+  // fabricated series with invented labels and values.
+  const hasData = supplied.length >= 2;
+  const values = hasData
     ? supplied.slice(0, 4)
     : [
-        { label: 'Now', value: 25 },
-        { label: 'Year 2', value: 48 },
-        { label: 'Year 5', value: 72 },
-        { label: 'Year 10', value: 100 },
+        { label: '', value: 34 },
+        { label: '', value: 56 },
+        { label: '', value: 78 },
+        { label: '', value: 100 },
       ];
   const max = Math.max(1, ...values.map((bar) => bar.value));
   return (
@@ -392,17 +407,21 @@ const IsoBars: React.FC<{ scene: SceneItem; themeColor: string; frame: number }>
         const h = Math.max(26, (bar.value / max) * capHeight) * p;
         return (
           <div key={`${bar.label}-${index}`} style={{ width: 140, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
-            <div style={{ fontFamily: '"Montserrat", sans-serif', fontWeight: 900, fontSize: 34, color: index === values.length - 1 ? themeColor : '#E2E8F0', marginBottom: 12, opacity: p }}>
-              {Math.round(bar.value)}
-            </div>
+            {hasData && (
+              <div style={{ fontFamily: '"Montserrat", sans-serif', fontWeight: 900, fontSize: 34, color: index === values.length - 1 ? themeColor : '#E2E8F0', marginBottom: 12, opacity: p }}>
+                {Math.round(bar.value)}
+              </div>
+            )}
             <div style={{ position: 'relative', width: 104, height: h, transformStyle: 'preserve-3d' }}>
               <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, ${index === values.length - 1 ? themeColor : '#CBD5E1'}, ${index === values.length - 1 ? themeColor : '#64748B'}55)`, borderRadius: '3px 3px 0 0', boxShadow: index === values.length - 1 ? `0 0 46px ${themeColor}55` : 'none' }} />
               <div style={{ position: 'absolute', left: 0, right: 0, top: -20, height: 20, background: index === values.length - 1 ? themeColor : '#E2E8F0', opacity: 0.85, transform: 'skewX(-46deg)', transformOrigin: 'bottom left' }} />
               <div style={{ position: 'absolute', top: 0, bottom: 0, right: -18, width: 18, background: index === values.length - 1 ? themeColor : '#94A3B8', opacity: 0.5, transform: 'skewY(-46deg)', transformOrigin: 'top left' }} />
             </div>
-            <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 17, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#94A3B8', marginTop: 12, whiteSpace: 'nowrap' }}>
-              {bar.label}
-            </div>
+            {bar.label ? (
+              <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 17, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#94A3B8', marginTop: 12, whiteSpace: 'nowrap' }}>
+                {bar.label}
+              </div>
+            ) : null}
           </div>
         );
       })}
@@ -484,7 +503,9 @@ export const ViralScene: React.FC<{
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: portrait ? '0 6%' : '0 10%' }}>
       {/* Static depth field: no transforms, so the type can never shake. */}
       <Backdrop themeColor={themeColor} seed={artSeed} />
-      {!character && craft?.role === 'hook' && (
+      {/* The 3D figure is a fallback presence, not the default hero. A hook
+          scene that actually has a photograph shows the photograph. */}
+      {!character && craft?.role === 'hook' && scene.mediaKind === 'none' && (
         <ThreeDCharacterWorld
           seed={`${seed}:${scene.type}:${index}`}
           accentColor={themeColor}

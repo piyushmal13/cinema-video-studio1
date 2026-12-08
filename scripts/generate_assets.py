@@ -51,6 +51,7 @@ if __package__:
     from .comfyui_client import generate_from_environment
     from .speech_alignment import align_with_faster_whisper, align_with_whisperx
     from .open_stack import try_audiocraft_score, upscale_still
+    from .licensed_score import fetch_licensed_score
     from .timeline_export import export_otio
     from .visual_quality import audit_visual_plan
     from .word_semantics import analyze_words, CONCRETE_HINTS
@@ -103,6 +104,7 @@ else:
     from comfyui_client import generate_from_environment
     from speech_alignment import align_with_faster_whisper, align_with_whisperx
     from open_stack import try_audiocraft_score, upscale_still
+    from licensed_score import fetch_licensed_score
     from timeline_export import export_otio
     from visual_quality import audit_visual_plan
     from word_semantics import analyze_words, CONCRETE_HINTS
@@ -3142,13 +3144,34 @@ def main():
         for warning in visual_report["warnings"]:
             print(f"VISUAL QA WARNING: {warning}")
 
-    if not try_audiocraft_score(full_prompt, "public/ambient_score.mp3", total_duration):
+    score_source = (
+        "audiocraft-musicgen"
+        if try_audiocraft_score(full_prompt, "public/ambient_score.mp3", total_duration)
+        else ""
+    )
+    score_credit = ""
+    if not score_source:
+        # A real CC0/CC-BY track beats the synthesised drone when the free
+        # catalogue answers; the drone stays as the guaranteed fallback.
+        licensed_score = fetch_licensed_score(
+            total_duration,
+            "public/ambient_score.mp3",
+            score_style=viral_plan.score_style,
+            seed=f"{JOB_ID}|{viral_plan.archetype}",
+            topic=subject_text,
+        )
+        if licensed_score is not None:
+            score_source = f"openverse-{licensed_score.provider}"
+            score_credit = licensed_score.credit
+            print(f"Licensed background score: {score_credit}")
+    if not score_source:
         synthesize_ambient_cinema_score(
             total_duration,
             "public/ambient_score.mp3",
             timed_scenes,
             score_style=viral_plan.score_style,
         )
+        score_source = "synthesized-bed"
     boom_file, whoosh_file = synthesize_transition_sfx("public")
     reveal_times = []
     for craft in edit_plan["scenes"]:
@@ -3210,6 +3233,8 @@ def main():
         "words": words,
         "voiceoverFile": "voiceover.mp3",
         "ambientScoreFile": "ambient_score.mp3",
+        "ambientScoreSource": score_source,
+        "ambientScoreCredit": score_credit,
         "masterAudioFile": "master_audio.mp3",
         "sfxBoomFile": boom_file,
         "sfxWhooshFile": whoosh_file,
