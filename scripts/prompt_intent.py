@@ -324,7 +324,8 @@ _SCRIPT_TITLE_NOISE = frozenset({
     "reel", "short", "shorts", "studio", "production", "explainer",
     "documentary", "professional", "high", "quality", "realistic", "ultra",
     "hd", "4k", "8k", "seconds", "second", "minutes", "minute", "sec",
-    "ifxtrades", "ifx", "trades",
+    "ifxtrades", "ifx", "trades", "test", "prompt", "topic",
+    "requested", "subject", "today", "daily", "brief", "update",
 })
 
 
