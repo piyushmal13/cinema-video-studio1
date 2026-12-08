@@ -191,6 +191,7 @@ def run(video_path: str | Path, data_path: str | Path, output_dir: str | Path) -
         package["cover"] = None
     package["render_quality"] = render_quality
     package_path = output / "social_package.json"
+    package["delivery_manifest"] = str(output / "delivery_manifest.json")
     package_path.write_text(
         json.dumps(package, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -227,10 +228,6 @@ def run(video_path: str | Path, data_path: str | Path, output_dir: str | Path) -
     }
     (output / "delivery_manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    package["delivery_manifest"] = str(output / "delivery_manifest.json")
-    package_path.write_text(
-        json.dumps(package, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     print(
         f"Prepared social package: {package['title']} | "
