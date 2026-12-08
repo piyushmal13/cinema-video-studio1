@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.render_quality_gate import overlapping_boxes
+from scripts.render_quality_gate import apply_media_preflight_policy, overlapping_boxes
 
 
 class RenderQualityGateTests(unittest.TestCase):
@@ -113,6 +113,68 @@ class RenderQualityGateTests(unittest.TestCase):
             {"level": "5", "text": "SUBTITLE", "left": "140", "top": "485", "width": "100", "height": "40", "conf": "95"},
         ]
         self.assertEqual(len(overlapping_boxes(rows)), 1)
+
+    def test_explicit_graphic_rescue_waives_only_the_video_footage_warning(self):
+        video_warning = "Real video footage coverage is below 25% (0/4 live-action scenes)."
+        plan = {
+            "passed": True,
+            "video_coverage": 0.0,
+            "critical_warnings": [video_warning],
+            "warnings": [],
+        }
+        preflight = {
+            "passed": True,
+            "video_requirement": "waived_for_explicit_graphic_led_fallback",
+            "video_coverage": 0.0,
+            "graphic_rescue": {"applied": True, "rescued_count": 2},
+        }
+
+        result = apply_media_preflight_policy(plan, preflight)
+
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["critical_warnings"], [])
+        self.assertEqual(result["waived_critical_warnings"], [video_warning])
+        self.assertEqual(result["video_coverage"], 0.0)
+        self.assertEqual(
+            result["video_requirement"],
+            "waived_for_explicit_graphic_led_fallback",
+        )
+        self.assertTrue(any("must not be described as live-action" in item for item in result["warnings"]))
+
+    def test_graphic_waiver_does_not_hide_other_critical_visual_warnings(self):
+        video_warning = "Real video footage coverage is below 25% (0/4 live-action scenes)."
+        media_warning = "Media coverage is below 75% (2/4 live-action scenes)."
+        plan = {
+            "passed": True,
+            "critical_warnings": [video_warning, media_warning],
+            "warnings": [],
+        }
+        preflight = {
+            "passed": True,
+            "video_requirement": "waived_for_explicit_graphic_led_fallback",
+            "graphic_rescue": {"applied": True},
+        }
+
+        result = apply_media_preflight_policy(plan, preflight)
+
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["critical_warnings"], [media_warning])
+        self.assertEqual(result["waived_critical_warnings"], [video_warning])
+
+    def test_video_waiver_is_rejected_without_a_successful_explicit_rescue(self):
+        video_warning = "Real video footage coverage is below 25% (0/4 live-action scenes)."
+        plan = {"passed": True, "critical_warnings": [video_warning], "warnings": []}
+        preflight = {
+            "passed": True,
+            "video_requirement": "waived_for_explicit_graphic_led_fallback",
+            "graphic_rescue": {"applied": False},
+        }
+
+        result = apply_media_preflight_policy(plan, preflight)
+
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["critical_warnings"], [video_warning])
+        self.assertEqual(result["waived_critical_warnings"], [])
 
     def test_quality_gate_cli_help_has_no_duplicate_video_data_option(self):
         import subprocess
