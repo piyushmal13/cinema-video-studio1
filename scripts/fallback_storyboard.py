@@ -484,9 +484,17 @@ def build_varied_storyboard(
     """Build a degraded-but-distinct, subject-led storyboard for one job."""
     brief = _brief_from_prompt(prompt)
     kind = classify_topic(brief)
-    lang = "hi" if is_hinglish else "en"
     subject = _subject_tokens(brief)
-    topic = " ".join(_subject_tokens(brief, limit=5))
+    market_subjects = {
+        "gold", "forex", "currency", "currencies", "fx", "crypto",
+        "bitcoin", "ethereum", "cryptocurrency", "blockchain", "stock",
+        "stocks", "equity", "equities", "nifty", "nasdaq", "oil",
+        "crude", "silver", "commodity", "commodities",
+    }
+    if kind in {"general", "explainer"} and set(subject).intersection(market_subjects):
+        kind = "market_update"
+    lang = "hi" if is_hinglish else "en"
+    topic = " ".join(subject[:5])
     seed = job_id or brief
 
     sequence = _BEAT_SEQUENCES[_digest_int(seed, kind, "sequence") % len(_BEAT_SEQUENCES)]
