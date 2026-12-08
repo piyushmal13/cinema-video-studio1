@@ -111,6 +111,35 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn("does not match", detail)
 
+
+    def test_repair_replay_stops_when_upstream_generation_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            counts = {"generate": 0, "quality": 0}
+
+            def runner(command, env):
+                joined = " ".join(command)
+                if "generate_assets.py" in joined:
+                    counts["generate"] += 1
+                    if counts["generate"] == 1:
+                        return _good_runner(path)(command, env)
+                    return 1, "repair generation unavailable"
+                if "render_quality_gate.py" in joined:
+                    counts["quality"] += 1
+                    if counts["quality"] == 1:
+                        _write(path, "out/render_quality_report.json", {"passed": False})
+                        return 1, "visual quality rejected"
+                    return _good_runner(path)(command, env)
+                return _good_runner(path)(command, env)
+
+            report = ProductionOrchestrator(
+                path, runner=runner, max_repairs=1,
+                stages=("generate", "render", "quality_gate"),
+            ).run()
+            self.assertFalse(report["passed"])
+            self.assertEqual(counts["generate"], 2)
+            self.assertTrue(any("upstream stage failed" in error for error in report["errors"]))
+
     def test_failed_generation_retries_with_a_fresh_job_id(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
