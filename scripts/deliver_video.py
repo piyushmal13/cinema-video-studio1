@@ -4,8 +4,9 @@ import argparse
 import json
 import os
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 import requests
@@ -139,6 +140,36 @@ def _upload_temporary_video(video_path: Path, post: Callable) -> str:
     )
 
 
+
+def _telegram_message_fields(payload: dict[str, Any]) -> dict[str, Any]:
+    message = payload.get("result")
+    if not isinstance(message, dict):
+        return {}
+    video = message.get("video")
+    video = video if isinstance(video, dict) else {}
+    chat = message.get("chat")
+    chat = chat if isinstance(chat, dict) else {}
+    return {
+        "telegram_message_id": message.get("message_id"),
+        "telegram_message_date": message.get("date"),
+        "telegram_video_file_id": video.get("file_id"),
+        "telegram_video_file_unique_id": video.get("file_unique_id"),
+        "telegram_chat_id": chat.get("id"),
+    }
+
+
+def _write_delivery_report(path: str | Path, payload: dict[str, Any]) -> None:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".tmp")
+    temporary.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    temporary.replace(target)
+
+
+
 def _send_public_host_link(
     video_path: Path,
     bot_token: str,
@@ -181,7 +212,13 @@ def _send_public_host_link(
         raise RuntimeError(
             "The video was uploaded, but Telegram did not confirm the download-link message."
         )
-    print("Sent a direct temporary video download link (72-hour expiry).")
+    print("Sent a direct temporary video download link.")
+    return {
+        "method": "temporary_download_link",
+        "download_host": urlparse(link).hostname,
+        "delivered_bytes": video_path.stat().st_size,
+        **_telegram_message_fields(message_result),
+    }
 
 
 def deliver_video(
@@ -192,18 +229,27 @@ def deliver_video(
     post: Callable = requests.post,
     caption: str = "Your finished cinema film is ready.",
     thumbnail_path: str | Path | None = None,
-) -> None:
-    source = Path(video_path)
+) -> dict[str, Any]:
+    original = Path(video_path)
     if not bot_token or not chat_id:
         raise ValueError("TELEGRAM_BOT_TOKEN and Telegram chat ID are required.")
-    if not source.is_file() or source.stat().st_size == 0:
-        raise FileNotFoundError(f"Rendered video is missing or empty: {source}")
+    if not original.is_file() or original.stat().st_size == 0:
+        raise FileNotFoundError(f"Rendered video is missing or empty: {original}")
 
-    source = _compress_for_telegram(source)
+    original_bytes = original.stat().st_size
+    source = _compress_for_telegram(original)
+    compression_applied = source.resolve() != original.resolve()
 
     if source.stat().st_size > UPLOAD_TARGET_BYTES:
-        _send_public_host_link(source, bot_token, chat_id, post, caption)
-        return
+        receipt = _send_public_host_link(source, bot_token, chat_id, post, caption)
+        return {
+            "confirmed": True,
+            "original_file_name": original.name,
+            "original_bytes": original_bytes,
+            "delivered_file_name": source.name,
+            "compression_applied": compression_applied,
+            **receipt,
+        }
 
     url = f"https://api.telegram.org/bot{bot_token}/sendVideo"
     files: dict[str, tuple] = {}
@@ -227,8 +273,15 @@ def deliver_video(
             )
         except requests.RequestException:
             print("Telegram video upload was interrupted; switching to a temporary download link.")
-            _send_public_host_link(source, bot_token, chat_id, post, caption)
-            return
+            receipt = _send_public_host_link(source, bot_token, chat_id, post, caption)
+            return {
+                "confirmed": True,
+                "original_file_name": original.name,
+                "original_bytes": original_bytes,
+                "delivered_file_name": source.name,
+                "compression_applied": compression_applied,
+                **receipt,
+            }
 
     try:
         result = response.json()
@@ -239,8 +292,15 @@ def deliver_video(
         response.status_code >= 400
         and "request entity too large" in str(result).lower()
     ):
-        _send_public_host_link(source, bot_token, chat_id, post, caption)
-        return
+        receipt = _send_public_host_link(source, bot_token, chat_id, post, caption)
+        return {
+            "confirmed": True,
+            "original_file_name": original.name,
+            "original_bytes": original_bytes,
+            "delivered_file_name": source.name,
+            "compression_applied": compression_applied,
+            **receipt,
+        }
 
     if response.status_code >= 400:
         description = result.get("description") if isinstance(result, dict) else None
@@ -256,6 +316,16 @@ def deliver_video(
         )
 
     print(f"Telegram accepted the video ({source.stat().st_size / (1024 * 1024):.1f} MiB).")
+    return {
+        "confirmed": True,
+        "method": "telegram_video",
+        "original_file_name": original.name,
+        "original_bytes": original_bytes,
+        "delivered_file_name": source.name,
+        "delivered_bytes": source.stat().st_size,
+        "compression_applied": compression_applied,
+        **_telegram_message_fields(result),
+    }
 
 
 def main() -> None:
@@ -268,6 +338,7 @@ def main() -> None:
     parser.add_argument("--video", default="out/final.mp4")
     parser.add_argument("--caption-file", default="")
     parser.add_argument("--thumbnail", default="out/cover.jpg")
+    parser.add_argument("--report", default="out/telegram_delivery_report.json")
     args = parser.parse_args()
     caption = "Your finished cinema film is ready."
     if args.caption_file:
@@ -285,13 +356,33 @@ def main() -> None:
         os.environ.get("TELEGRAM_CHAT_ID", "").strip()
         or os.environ.get("CHAT_ID", "").strip()
     )
-    deliver_video(
-        args.video,
-        bot_token,
-        chat_id,
-        caption=caption,
-        thumbnail_path=thumbnail if thumbnail.is_file() else None,
-    )
+    try:
+        receipt = deliver_video(
+            args.video,
+            bot_token,
+            chat_id,
+            caption=caption,
+            thumbnail_path=thumbnail if thumbnail.is_file() else None,
+        )
+        report = {
+            "schema_version": 1,
+            "status": "confirmed",
+            "confirmed": True,
+            "confirmed_at_utc": datetime.now(timezone.utc).isoformat(),
+            **receipt,
+        }
+    except Exception as error:
+        _write_delivery_report(args.report, {
+            "schema_version": 1,
+            "status": "failed",
+            "confirmed": False,
+            "failed_at_utc": datetime.now(timezone.utc).isoformat(),
+            "error_type": type(error).__name__,
+            "error": str(error)[:1200],
+        })
+        raise
+    _write_delivery_report(args.report, report)
+    print(f"Telegram delivery confirmation saved to {args.report}.")
 
 
 if __name__ == "__main__":
