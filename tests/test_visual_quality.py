@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.visual_quality import audit_audio_timing, audit_visual_plan, detect_cuts, measure_motion
+from scripts.visual_quality import audit_audio_timing, audit_visual_plan, detect_cuts, inspect_audio_levels, measure_motion
 
 
 class VisualQualityTests(unittest.TestCase):
@@ -16,6 +16,36 @@ class VisualQualityTests(unittest.TestCase):
         self.assertTrue(report["available"])
         self.assertFalse(report["passed"])
         self.assertTrue(report["warnings"])
+
+
+    def test_audio_level_inspection_reports_quiet_mix_and_silence(self):
+        scan = Mock(returncode=0, stderr=(
+            "[Parsed_volumedetect] mean_volume: -49.0 dB\\n"
+            "[Parsed_volumedetect] max_volume: -1.0 dB\\n"
+            "[silencedetect] silence_start: 12.0\\n"
+        ))
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan),
+        ):
+            report = inspect_audio_levels("film.mp4")
+        self.assertTrue(report["available"])
+        self.assertEqual(report["long_silence_intervals"], 1)
+        self.assertTrue(any("very low" in warning for warning in report["warnings"]))
+        self.assertTrue(any("silence interval" in warning for warning in report["warnings"]))
+
+    def test_audio_level_inspection_fails_silent_audio(self):
+        scan = Mock(returncode=0, stderr=(
+            "[Parsed_volumedetect] mean_volume: -inf dB\\n"
+            "[Parsed_volumedetect] max_volume: -inf dB\\n"
+        ))
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan),
+        ):
+            report = inspect_audio_levels("silent.mp4")
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["mean_volume_db"], "-inf")
 
     def test_audio_timing_accepts_aligned_streams(self):
         report = audit_audio_timing([
