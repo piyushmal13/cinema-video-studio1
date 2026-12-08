@@ -10,8 +10,12 @@ from pathlib import Path
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--format", choices=("vertical", "landscape"), default="vertical")
+    parser.add_argument("--concurrency", default="")
     args = parser.parse_args()
-    command = ["npm", "run", "build:landscape"] if args.format == "landscape" else ["npm", "run", "build"]
+    script = "build:landscape" if args.format == "landscape" else "build"
+    command = ["npm", "run", script]
+    if args.concurrency:
+        command += ["--", f"--concurrency={args.concurrency}"]
     result = subprocess.run(command, check=False)
     if result.returncode:
         return result.returncode
