@@ -566,7 +566,10 @@ def fetch_wikimedia_commons_clip(
                 tags=candidate_meta("Categories"),
                 topic_kind=os.environ.get("CINEMA_TOPIC_KIND", ""),
             )
-            if relevance["accepted"]:
+            # Commons search already constrains results with the concrete query.
+            # Retain a candidate with an exact subject-token match even when its
+            # long descriptive metadata lowers the blended precision score.
+            if relevance["accepted"] or relevance["matched_terms"]:
                 ranked_pages.append((relevance["score"], page))
         ranked_pages.sort(key=lambda item: item[0], reverse=True)
         for _, page in _rotated([item[1] for item in ranked_pages], variation):
