@@ -151,15 +151,16 @@ test("acknowledges oversized prompts so Telegram does not retry them, then accep
     makeEnv()
   );
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), "Oversized prompt silently acknowledged");
+  assert.equal(await response.text(), "Oversized prompt acknowledged with notice");
+  assert.match(JSON.parse(calls[0].body).text, /too long/i);
 
   const standalone = await worker.fetch(
     makeRequest({ chat: { id: 123 }, text: "Explain ocean tides" }),
     makeEnv()
   );
   assert.equal(standalone.status, 200);
-  assert.equal(JSON.parse(calls[0].body).client_payload.prompt_context, "");
-  assert.match(JSON.parse(calls[1].body).text, /memory is not configured/i);
+  assert.equal(JSON.parse(calls[1].body).client_payload.prompt_context, "");
+  assert.match(JSON.parse(calls[2].body).text, /memory is not configured/i);
 });
 
 

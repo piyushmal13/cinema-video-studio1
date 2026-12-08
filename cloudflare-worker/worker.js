@@ -267,10 +267,15 @@ export default {
           { expirationTtl: UPDATE_DEDUPE_TTL_SECONDS }
         );
       }
-      // Silently acknowledge oversized updates. Do not send a Telegram reply:
-      // this prevents repeated limit notices while allowing the next message.
-      // The update ID is stored above so Telegram redeliveries are ignored.
-      return new Response("Oversized prompt silently acknowledged", { status: 200 });
+      // The update ID is stored above, so Telegram redeliveries are deduped
+      // even when we reply here. Tell the user why nothing was produced so an
+      // oversized brief does not look like a silently stuck "queued" job.
+      await sendMessage(
+        env,
+        chatId,
+        `Your prompt is too long (maximum ${MAX_PROMPT_LENGTH} characters). Please resend a shorter brief so production can start.`
+      );
+      return new Response("Oversized prompt acknowledged with notice", { status: 200 });
     }
     if (!env.GITHUB_REPO || !env.GITHUB_PAT) {
       await sendMessage(env, chatId, "The video pipeline is not configured yet. Please contact the bot owner.");
