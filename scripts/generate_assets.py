@@ -657,7 +657,10 @@ def generate_storyboard(
             )
             response.raise_for_status()
             raw = response.json().get("message", {}).get("content", "")
-            result = validate_storyboard(clean_json_response(raw), minimum_words)
+            result = validate_storyboard(
+                clean_json_response(raw), minimum_words,
+                editorial_quality_check=not script_mode,
+            )
             result["storyboardProvider"] = f"ollama:{model}"
             print(f"Creative director used self-hosted Ollama ({model}).")
             return result
@@ -720,7 +723,10 @@ def generate_storyboard(
                         # so keep the key available for the next variant.
                         continue
                     raw = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-                    result = validate_storyboard(clean_json_response(raw), minimum_words)
+                    result = validate_storyboard(
+                clean_json_response(raw), minimum_words,
+                editorial_quality_check=not script_mode,
+            )
                     result["storyboardProvider"] = f"gemini:{model_id}"
                     _GEMINI_MODEL_COOLDOWN.pop(model_id, None)
                     gemini_pool.mark_success(api_key)
@@ -746,7 +752,10 @@ def generate_storyboard(
         if free_result:
             raw, provider_label = free_result
             try:
-                result = validate_storyboard(clean_json_response(raw), minimum_words)
+                result = validate_storyboard(
+                clean_json_response(raw), minimum_words,
+                editorial_quality_check=not script_mode,
+            )
                 result["storyboardProvider"] = f"free-llm:{provider_label}"
                 print(f"Creative director used free LLM provider ({provider_label}).")
                 return result
@@ -797,7 +806,8 @@ def generate_storyboard(
                 )
                 try:
                     result = validate_storyboard(
-                        clean_json_response(str(raw)), minimum_words
+                        clean_json_response(str(raw)), minimum_words,
+                        editorial_quality_check=not script_mode,
                     )
                 except ValueError as error:
                     pollinations_error = str(error)
@@ -866,7 +876,10 @@ def generate_storyboard(
                 raw = response.text
                 if not raw.lstrip().startswith(("{", "[")):
                     raise ValueError("Pollinations returned prose instead of JSON.")
-                result = validate_storyboard(clean_json_response(raw), minimum_words)
+                result = validate_storyboard(
+                clean_json_response(raw), minimum_words,
+                editorial_quality_check=not script_mode,
+            )
                 result["storyboardProvider"] = f"pollinations-get:{free_model}"
                 print(f"Creative director used keyless Pollinations GET ({free_model}).")
                 return result
@@ -889,7 +902,10 @@ def generate_storyboard(
         is_hinglish,
         min_words=minimum_words,
     )
-    return validate_storyboard(fallback, 1 if script_mode else min(35, minimum_words))
+    return validate_storyboard(
+        fallback, 1 if script_mode else min(35, minimum_words),
+        editorial_quality_check=not script_mode,
+    )
 
 
 
