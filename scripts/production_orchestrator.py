@@ -288,7 +288,7 @@ class ProductionOrchestrator:
                     "jobId": job_id,
                     "reason": attempts[-1]["detail"] if attempts else "unknown",
                 })
-                if stage in {"quality_gate", "final_frame"}:
+                if stage in {"media_preflight", "quality_gate", "final_frame"}:
                     # A visual/QA failure means regenerate and re-render.
                     recovered = self._retry_from("generate", job_id)
                     if not recovered:
