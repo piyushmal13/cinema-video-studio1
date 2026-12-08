@@ -46,7 +46,7 @@ if __package__:
     from .master_director import (
         apply_master_direction, build_master_direction, direction_instruction,
     )
-    from .agent_system import AgentCoordinator, build_department_plan
+    from .agent_system import AgentCoordinator, build_department_plan, evidence_preflight
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -100,7 +100,7 @@ else:
     from master_director import (
         apply_master_direction, build_master_direction, direction_instruction,
     )
-    from agent_system import AgentCoordinator, build_department_plan
+    from agent_system import AgentCoordinator, build_department_plan, evidence_preflight
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -2852,6 +2852,10 @@ def main():
     subject_text = intent.script_text if intent.input_mode == "script" else intent.prompt
     topic_kind = classify_topic(subject_text)
     set_active_topic_kind(topic_kind)
+    evidence_review = agent_coordinator.run(
+        "subject_fact_checker",
+        lambda: evidence_preflight(subject_text, trending_context),
+    )
     is_hinglish = intent.voice.startswith("hi-IN-")
     rotation_memory = _rotation_memory()
     identity = resolve_creative_identity(
@@ -3307,6 +3311,7 @@ def main():
     agent_manifest = agent_coordinator.write()
     production_diagnostics = {
         "jobId": JOB_ID,
+        "evidencePreflight": evidence_review,
         "agentManifest": "out/agent_manifest.json",
         "agentSummary": agent_manifest["summary"],
         "sceneCount": len(timed_scenes),
