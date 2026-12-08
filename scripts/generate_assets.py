@@ -48,6 +48,7 @@ if __package__:
     )
     from .agent_system import AgentCoordinator, build_department_plan, evidence_preflight
     from .creative_intelligence import run_intelligence_sync
+    from .product_intelligence import audit_configured_products
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -103,6 +104,7 @@ else:
     )
     from agent_system import AgentCoordinator, build_department_plan, evidence_preflight
     from creative_intelligence import run_intelligence_sync
+    from product_intelligence import audit_configured_products
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -2882,6 +2884,28 @@ def main():
     else:
         agent_coordinator.mark_skipped("research_librarian", "external intelligence disabled by configuration")
 
+    product_intelligence_report = {
+        "targets_checked": 0,
+        "successful_targets": 0,
+        "pages": [],
+        "context": "",
+    }
+    if any(
+        item["key"] == "product_intelligence" and item["status"] == "planned"
+        for item in agent_coordinator.plan["departments"]
+    ):
+        product_intelligence_report = agent_coordinator.run(
+            "product_intelligence",
+            lambda: audit_configured_products(),
+        )
+        product_context = str(product_intelligence_report.get("context", "") or "")
+        if product_context:
+            trending_context = "\\n".join(part for part in (trending_context, product_context) if part)
+        with open("out/product_intelligence_report.json", "w", encoding="utf-8") as product_file:
+            json.dump(product_intelligence_report, product_file, indent=2, ensure_ascii=False)
+    else:
+        agent_coordinator.mark_skipped("product_intelligence", "this production is not a product campaign")
+
     evidence_review = agent_coordinator.run(
         "subject_fact_checker",
         lambda: evidence_preflight(subject_text, trending_context),
@@ -3343,6 +3367,11 @@ def main():
         "jobId": JOB_ID,
         "evidencePreflight": evidence_review,
         "creativeIntelligence": creative_intelligence_report,
+        "productIntelligence": {
+            "targetsChecked": product_intelligence_report.get("targets_checked", 0),
+            "successfulTargets": product_intelligence_report.get("successful_targets", 0),
+            "pagesInspected": len(product_intelligence_report.get("pages", [])),
+        },
         "agentManifest": "out/agent_manifest.json",
         "agentSummary": agent_manifest["summary"],
         "sceneCount": len(timed_scenes),
