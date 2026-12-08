@@ -86,7 +86,7 @@ def verify_timing_contract(data: dict[str, Any]) -> tuple[bool, str]:
     ]
     narration = str(data.get("narration", "") or "")
     expected_spoken_words = len(re.findall(r"[\\w]+(?:['’-][\\w]+)*", narration))
-    if expected_spoken_words and timed_words:
+    if expected_spoken_words:
         coverage = len(timed_words) / expected_spoken_words
         if coverage < 0.75:
             return False, (
