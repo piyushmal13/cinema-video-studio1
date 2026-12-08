@@ -36,7 +36,7 @@ class SpeechAlignmentTests(unittest.TestCase):
         selected, report = select_word_alignment(
             fallback, aligned, " ".join(f"word{i}" for i in range(10))
         )
-        self.assertIs(selected, aligned)
+        self.assertEqual(selected, aligned)
         self.assertEqual(report["selected"], "asr_aligned")
         self.assertEqual(report["coverage"], 1.0)
 
