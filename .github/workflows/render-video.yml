@@ -235,6 +235,7 @@ jobs:
             out/model_admission.json
             out/production_ledger.jsonl
             out/production_report.json
+            out/creative_intelligence_report.json
             out/agent_manifest.json
             out/enhancement_report.json
             out/render_quality_report.json
