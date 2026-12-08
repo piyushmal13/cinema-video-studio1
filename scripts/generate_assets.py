@@ -3117,6 +3117,13 @@ def main():
             "audio_director",
             lambda: synthesize_offline_voice_and_timings(narration, "public/voiceover.mp3"),
         )
+        alignment_report = {
+            "selected": "offline_tts",
+            "expected_words": len(words),
+            "aligned_words": len(words),
+            "coverage": 1.0 if words else 0.0,
+            "reason": "offline TTS timing track retained",
+        }
     else:
         words, total_duration = agent_coordinator.run(
             "audio_director",
