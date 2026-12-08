@@ -262,6 +262,7 @@ jobs:
           message = ("Production failed.\n" + detail + "\nRun: " + os.environ["RUN_URL"])[:3500]
           worker = os.environ.get("WORKER_URL", "").rstrip("/")
           secret = os.environ.get("CALLBACK_SECRET", "")
+          worker_notified = False
           if worker and secret:
               payload = json.dumps({"request_id": os.environ["JOB_ID"], "stage": "failed",
                                     "message": message[:500], "notify": True}).encode()
@@ -269,10 +270,12 @@ jobs:
                   headers={"Authorization": "Bearer " + secret, "Content-Type": "application/json",
                            "User-Agent": "cinema-telegram-progress/1.0"}, method="POST")
               try:
-                  with urllib.request.urlopen(callback, timeout=15) as response: response.read()
+                  with urllib.request.urlopen(callback, timeout=15) as response:
+                      callback_result = json.load(response)
+                      worker_notified = isinstance(callback_result, dict) and callback_result.get("ok") is True
               except Exception as error:
                   print("Worker callback unavailable:", type(error).__name__)
-          if os.environ.get("BOT_TOKEN") and os.environ.get("CHAT_ID"):
+          if not worker_notified and os.environ.get("BOT_TOKEN") and os.environ.get("CHAT_ID"):
               payload = json.dumps({"chat_id": os.environ["CHAT_ID"], "text": "🎬 " + message}).encode()
               telegram = urllib.request.Request(
                   "https://api.telegram.org/bot" + os.environ["BOT_TOKEN"] + "/sendMessage",
