@@ -271,6 +271,10 @@ _IGNORED = frozenset({
     "pura", "accha", "achha", "banao", "bana", "kar", "karo", "please",
     "how", "what", "why", "when", "explain", "samjhao", "ko", "ka", "ke",
     "ki", "is", "ye", "yeh", "hai", "aur", "par", "works", "work",
+    "premium", "cinematic", "cinema", "hindi", "english", "studio", "production",
+    "professional", "high", "quality", "realistic", "realism", "ultra", "hd",
+    "4k", "8k", "second", "seconds", "minute", "minutes", "sec", "resolution",
+    "viral", "trending", "aesthetic", "luxury", "dramatic",
 })
 _PAD = ("documentary", "footage", "closeup", "detail", "real", "location", "work")
 
@@ -292,8 +296,8 @@ def _brief_from_prompt(prompt: str) -> str:
 
 def _subject_tokens(brief: str, limit: int = 3) -> list[str]:
     tokens = [
-        word for word in re.findall(r"[\w'-]+", brief, flags=re.UNICODE)
-        if word.casefold() not in _IGNORED and len(word) > 1
+        word for word in re.findall(r"[\w]+", brief, flags=re.UNICODE)
+        if word.casefold() not in _IGNORED and len(word) > 1 and not word.isdigit()
     ]
     return tokens[:limit] or ["the", "requested", "subject"]
 
@@ -314,6 +318,158 @@ def _query(subject: list[str], hint: str, salt: str, seen: set[str]) -> str:
         query = " ".join((query + f" sequence {len(seen) + 1}").split()[:7])
     seen.add(query.casefold())
     return query
+
+
+
+def _market_narration(subject: list[str], is_hinglish: bool) -> list[str]:
+    """Write a useful evergreen market explainer when live research is unavailable."""
+    terms = {word.casefold() for word in subject}
+    if "gold" in terms:
+        if is_hinglish:
+            return [
+                "Aaj ka market brief gold market ke structure par focused hai; yeh live quote ya direction call nahi, instrument ko sahi tarah samajhne ka framework hai.",
+                "Chart kholne se pehle instrument identify karein: XAU/USD spot, COMEX futures aur gold ETF alag exposures hain; inke prices ko ek jaisa mat samjhein.",
+                "Gold khud coupon ya yield nahi deta, isliye US real yields ka badlav uski opportunity cost ko affect kar sakta hai. Yeh ek factor hai, one-way forecast nahi.",
+                "Demand ke channels alag hain: jewellery, investment products, central-bank purchases aur safe-haven positioning. In sabka timing aur behaviour ek jaisa nahi hota.",
+                "Kisi headline ko price move ka reason bolne se pehle publication time ko quote timestamp se match karein. Actual release ko consensus aur previous reading ke saath compare karein.",
+                "Trading session, spread aur liquidity bhi check karein. Thin market mein move exaggerated dikh sakta hai, aur delayed feed se do screens par alag price aa sakta hai.",
+                "Spot quote ko futures contract month aur settlement rules se alag rakhein; ticker similar ho sakta hai lekin product same nahi hota.",
+                "Verified live feed na ho toh current price, target ya bullish-bearish direction claim nahi karna chahiye. Yeh explanation market structure ke liye hai, personalized trade signal nahi.",
+                "Independent sources se quote cross-check karein, phir daily chart aur intraday movement ko alag timeframes par padhein.",
+                "Upcoming calendar events ko mark karein, taaki scheduled volatility ko unexpected news samajhne ki galti na ho.",
+            ]
+        return [
+            "This market brief explains how to read gold; it is not a live quote or a forecast of the next move.",
+            "Identify the instrument before opening a chart: XAU/USD spot, COMEX futures and a gold ETF are different exposures, not interchangeable prices.",
+            "Gold pays no coupon or yield of its own, so changes in US real yields can alter its opportunity cost. That is one pressure point, not a one-factor forecast.",
+            "Demand comes through several channels: jewellery, investment products, central-bank purchases and defensive positioning. Their timing and behaviour are not the same.",
+            "Before linking a headline to a price move, match its publication time with the quote timestamp, then compare the actual release with consensus and the previous reading.",
+            "Check the trading session, spread and liquidity too. Thin conditions can exaggerate a move, while a delayed feed can make two screens disagree.",
+            "Keep spot pricing separate from the futures contract month and settlement rules; similar-looking tickers do not guarantee the same instrument.",
+            "Without a verified live feed, do not invent a current price, target or bullish or bearish call. This is a market-structure explainer, not a trade signal.",
+            "Cross-check the quote with an independent source, then read the daily context separately from intraday movement.",
+            "Mark scheduled calendar events so that expected volatility is not mistaken for an unexpected catalyst.",
+        ]
+
+    if terms.intersection({"forex", "currency", "currencies", "fx"}):
+        if is_hinglish:
+            return [
+                "Currency pair ko read karne se pehle base currency aur quote currency identify karein; price batata hai ki ek unit base ke liye kitni quote currency chahiye.",
+                "Central-bank expectations, inflation data aur bond yields exchange rates ko influence kar sakte hain, lekin ek headline se poora move explain nahi hota.",
+                "Interest-rate difference important context hai, par policy path, market positioning aur risk sentiment bhi saath mein kaam karte hain.",
+                "Economic release ko timestamp, actual reading, consensus aur previous reading ke saath verify karein; revision bhi interpretation badal sakta hai.",
+                "London, New York aur Asia sessions mein liquidity aur spreads alag ho sakte hain. Session overlap ke waqt activity badhne ka matlab guaranteed direction nahi hai.",
+                "Bid, ask aur spread ko dekhe bina sirf mid-price par decision lena execution cost ko chhupa sakta hai.",
+                "Spot quote, futures contract aur broker CFD ko ek instrument na samjhein; trading hours aur contract conditions alag ho sakti hain.",
+                "Live feed verify na ho toh exact exchange rate ya buy-sell call mat banayein. Is brief ka focus pair convention aur market drivers samjhana hai.",
+                "Independent quotes compare karein aur daily trend ko intraday volatility se alag rakhein.",
+                "Agle catalyst ko economic calendar se check karein, phir dekhein ki source aur timing market reaction ko support karte hain ya nahi.",
+            ]
+        return [
+            "Read a currency pair by identifying its base and quote currencies; the price states how much quote currency buys one unit of the base.",
+            "Central-bank expectations, inflation releases and bond yields can influence exchange rates, but one headline rarely explains an entire move.",
+            "Rate differentials matter, yet policy expectations, positioning and broader risk sentiment operate at the same time.",
+            "Verify each economic release against its timestamp, actual reading, consensus and previous figure; revisions can change the interpretation.",
+            "Liquidity and spreads differ across the Asia, London and New York sessions. More activity during an overlap does not guarantee direction.",
+            "Bid, ask and spread matter: a mid-price alone can hide the execution cost a trader would actually face.",
+            "Do not treat spot quotes, futures contracts and broker CFDs as identical instruments; trading hours and contract conditions can differ.",
+            "Without a verified feed, do not invent an exchange rate or a buy-or-sell call. This explainer focuses on pair convention and market drivers.",
+            "Compare independent quotes and keep the daily trend separate from intraday volatility.",
+            "Use the economic calendar to identify the next catalyst, then check whether source and timing support the market explanation.",
+        ]
+
+    if terms.intersection({"crypto", "bitcoin", "ethereum", "cryptocurrency", "blockchain"}):
+        if is_hinglish:
+            return [
+                "Crypto market ko samajhne se pehle asset aur venue identify karein; ek exchange ka spot quote poore market ka universal price nahi hota.",
+                "Spot holdings aur perpetual futures alag products hain. Leverage, funding rate aur liquidation mechanics futures move ko tez kar sakte hain.",
+                "Open interest aur funding rate positioning ka context dete hain, lekin inhe akela bullish ya bearish signal nahi samajhna chahiye.",
+                "Exchange liquidity, custody, stablecoin rails aur withdrawal conditions execution risk ko affect karte hain; sirf chart dekhna kaafi nahi.",
+                "On-chain activity useful evidence ho sakti hai, par wallet labels aur estimated flows ki methodology source ke saath verify karni zaroori hai.",
+                "Protocol update ya regulatory headline ko price reaction se jodne se pehle event ka timestamp aur original source check karein.",
+                "Spot, futures aur token supply data ko mix na karein; har metric ka unit aur timeframe alag ho sakta hai.",
+                "Verified live feed na ho toh current level, target ya guaranteed direction publish na karein. Yeh market mechanics ka explainer hai, trade call nahi.",
+                "Independent venues par quote compare karein aur thin liquidity ke waqt price gaps ko dhyan se padhein.",
+                "Risk ko samajhne ke liye leverage, custody aur counterparty exposure ko chart ke saath evaluate karein.",
+            ]
+        return [
+            "Start by identifying the asset and venue; one exchange's spot quote is not a universal price for the entire crypto market.",
+            "Spot holdings and perpetual futures are different products. Leverage, funding rates and liquidation mechanics can amplify futures moves.",
+            "Open interest and funding describe positioning, but neither is a standalone bullish or bearish signal.",
+            "Exchange liquidity, custody, stablecoin rails and withdrawal conditions affect execution risk; a chart alone is not enough.",
+            "On-chain activity can provide evidence, but wallet labels and estimated flows need a source and a documented methodology.",
+            "Before linking a protocol or regulatory headline to price action, verify the event timestamp and the original source.",
+            "Keep spot, futures and token-supply data separate; each metric has its own unit and timeframe.",
+            "Without a verified live feed, do not publish a current level, target or guaranteed direction. This is a market-mechanics explainer, not a trade call.",
+            "Compare quotes across independent venues and treat price gaps carefully when liquidity is thin.",
+            "Assess leverage, custody and counterparty exposure alongside the chart rather than after the trade.",
+        ]
+
+    if is_hinglish:
+        return [
+            "Sabse pehle instrument aur benchmark identify karein. Spot, futures, ETF aur index ko ek hi price series na samjhein.",
+            "Quote ka timestamp, source aur active trading session verify karein; delayed feed ko current market update mat present karein.",
+            "Dollar, bond yields, policy expectations aur risk appetite ek saath move kar sakte hain. Correlation akela cause prove nahi karta.",
+            "Economic release ko actual reading, consensus, previous figure aur release time ke saath compare karein.",
+            "Liquidity, spreads, trading hours aur contract specifications execution ko affect karte hain; headline ke saath ye conditions bhi zaroori hain.",
+            "Price chart ek observation hai, explanation nahi. Catalyst ka claim tabhi karein jab source aur timing support kare.",
+            "Live data unverified ho toh exact level, direction ya trading call avoid karein. Conditional scenarios ko facts se alag label karein.",
+            "Do independent vendors ke quotes alag hon toh instrument, currency, venue aur session compare karein; sabse recent-looking number automatically best nahi hota.",
+            "Long-term trend aur intraday volatility ko alag timeframes par dekhein, warna ek candle ko broader trend samajhne ka risk rahega.",
+            "Ek reliable brief source, timestamp, instrument aur uncertainty ko openly show karta hai.",
+        ]
+    return [
+        "Start by identifying the instrument and benchmark. Spot, futures, ETFs and indices should not be treated as one price series.",
+        "Verify the quote timestamp, source and active trading session; a delayed feed must not be presented as a live market update.",
+        "The dollar, bond yields, policy expectations and risk appetite can move together. Correlation alone does not prove a cause.",
+        "Compare an economic release with its actual reading, consensus, previous figure and publication time.",
+        "Liquidity, spreads, trading hours and contract specifications affect execution; those conditions belong beside the headline.",
+        "A price chart is an observation, not an explanation. Attribute a catalyst only when source and timing support the claim.",
+        "When live data is unverified, avoid exact levels, direction calls and trade signals. Label conditional scenarios separately from facts.",
+        "When independent vendors disagree, compare the instrument, currency, venue and session; the newest-looking number is not automatically the best one.",
+        "Read longer-term direction and intraday volatility on separate timeframes so one candle is not mistaken for the broader trend.",
+        "A useful market brief makes its source, timestamp, instrument and remaining uncertainty visible.",
+    ]
+
+
+def _market_scene_plan(subject: list[str]) -> list[tuple[str, str, str]]:
+    terms = {word.casefold() for word in subject}
+    if "gold" in terms:
+        return [
+            ("GOLD IN FOCUS", "Identify the instrument", "gold bullion bars vault macro closeup"),
+            ("SPOT VS FUTURES", "Three different exposures", "COMEX gold futures trading screen"),
+            ("THE RATE CHANNEL", "Dollar and real yields", "US Treasury real yield chart terminal"),
+            ("WHO IS BUYING", "Demand has several sources", "central bank gold reserves vault storage"),
+            ("CHECK THE RELEASE", "Read the data in context", "economic data release calendar monitor"),
+            ("NO PRICE GUESS", "Separate evidence from a call", "gold trader reviewing market data terminal"),
+        ]
+    if terms.intersection({"forex", "currency", "currencies", "fx"}):
+        return [
+            ("READ THE PAIR", "Base and quote currency", "currency pair bank trading desk"),
+            ("POLICY EXPECTATIONS", "Central banks set the context", "central bank interest rate meeting"),
+            ("SESSION LIQUIDITY", "Activity changes by session", "forex liquidity order book terminal"),
+            ("DATA RELEASE", "Actual versus consensus", "economic data calendar release screen"),
+            ("EXECUTION COST", "Bid ask and spread", "foreign exchange dealer quote board"),
+            ("VERIFY THE QUOTE", "Source and timestamp first", "currency index chart analyst desk"),
+        ]
+    if terms.intersection({"crypto", "bitcoin", "ethereum", "cryptocurrency", "blockchain"}):
+        return [
+            ("THE VENUE", "One quote is not the whole market", "bitcoin spot exchange order book terminal"),
+            ("SPOT VS PERPETUAL", "Different products different risks", "perpetual futures funding rate chart"),
+            ("POSITIONING", "Funding and open interest", "crypto derivatives exchange data screen"),
+            ("CUSTODY", "Where assets are held", "crypto custody cold wallet hardware"),
+            ("ON-CHAIN DATA", "Read the methodology", "blockchain activity data analyst screen"),
+            ("CHECK THE SOURCE", "Event timing matters", "crypto exchange liquidity trading desk"),
+        ]
+    return [
+        ("THE INSTRUMENT", "Know what is being quoted", "financial market trading desk monitors"),
+        ("THE BENCHMARK", "Use a comparable reference", "government bond yield chart screen"),
+        ("THE CATALYST", "Verify the original release", "economic calendar release monitor terminal"),
+        ("THE REACTION", "Separate fact from inference", "currency index market data terminal"),
+        ("THE CONDITIONS", "Liquidity and execution matter", "fund manager reviewing company reports"),
+        ("THE LIMIT", "Do not invent a live level", "global asset allocation office market"),
+    ]
+
 
 
 def build_varied_storyboard(
@@ -338,16 +494,14 @@ def build_varied_storyboard(
     line_offset = _digest_int(seed, kind, "lines") % 3
 
     narration_parts: list[str] = []
-    if kind == "market_update" and is_hinglish:
-        narration_parts.append(f"Aaj ka market brief {topic} par focused hai. Pehle timestamp aur source ke saath available data dekhein.")
-    elif kind == "market_update":
-        narration_parts.append(f"This market briefing focuses on {topic}. Begin with data that has a timestamp and an identifiable source.")
-
-    for role_index, role in enumerate(sequence):
-        bank = _LINES[role][lang] or _LINES[role]["en"]
-        narration_parts.append(bank[(line_offset + role_index) % len(bank)].format(topic=topic))
-
-    extensions = _EXTENSIONS[lang] or _EXTENSIONS["en"]
+    if kind == "market_update":
+        narration_parts = _market_narration(subject, is_hinglish)
+        extensions = _EXTENSIONS["hi"] if is_hinglish else _EXTENSIONS["en"]
+    else:
+        for role_index, role in enumerate(sequence):
+            bank = _LINES[role][lang] or _LINES[role]["en"]
+            narration_parts.append(bank[(line_offset + role_index) % len(bank)].format(topic=topic))
+        extensions = _EXTENSIONS[lang] or _EXTENSIONS["en"]
     ext_offset = _digest_int(seed, "extensions") % len(extensions)
     extension_index = 0
     while len(" ".join(narration_parts).split()) < max(35, min_words):
@@ -376,10 +530,21 @@ def build_varied_storyboard(
             "mediaMode": "video" if index % 3 != 2 else "image",
         })
 
+    if kind == "market_update":
+        market_beats = _market_scene_plan(subject)
+        for scene, (kicker, headline, visual_query) in zip(scenes, market_beats):
+            scene["kicker"] = kicker
+            scene["headline"] = headline
+            scene["visualQuery"] = visual_query
+
     hook = re.split(r"(?<=[.!?])\s+", narration, maxsplit=1)[0][:180]
     hook_types = ("question", "contradiction", "stake", "reveal", "demo")
     return {
-        "title": f"{topic.title()} | Studio Production",
+        "title": (
+            f"{topic.title()} | Market Explainer"
+            if kind == "market_update"
+            else f"{topic.title()} | Studio Film"
+        ),
         "brandTag": brand,
         "themeColor": color,
         "mode": mode,
