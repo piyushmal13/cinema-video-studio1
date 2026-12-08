@@ -63,12 +63,19 @@ jobs:
           worker = Path("cloudflare-worker/worker.js").read_text()
           wrangler = Path("cloudflare-worker/wrangler.toml").read_text()
           runner = Path("scripts/telegram_polling_bot.py").read_text()
+          deploy = Path(".github/workflows/deploy-worker.yml").read_text()
+          render = Path(".github/workflows/render-video.yml").read_text()
           assert "TELEGRAM_WEBHOOK_SECRET" in worker
           assert "telegram-update:" in worker
           assert "Refusing to disable the active webhook" in runner
           assert "allow_webhook_removal" in runner
           assert "PROMPT_CONTEXT_KV" in wrangler
-          print("Webhook/polling boundary contract checks passed.")
+          for required in ("GITHUB_PAT", "TELEGRAM_BOT_TOKEN", "PIPELINE_CALLBACK_SECRET", "TELEGRAM_WEBHOOK_SECRET"):
+              assert required in deploy, f"Worker deployment does not provision {required}"
+          assert "telegram_delivery_report.json" in render
+          assert "ffprobe -version" in render
+          assert "github.event_name == 'repository_dispatch'" in render
+          print("Webhook, deployment-secret and delivery-receipt contracts passed.")
           PY
 
       - name: Report deployment boundary
