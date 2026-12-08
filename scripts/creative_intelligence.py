@@ -7,6 +7,7 @@ infer view counts, or claim that a feed headline is verified fact.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -93,8 +94,17 @@ class CreativeIntelligenceLibrary:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @contextmanager
+    def _session(self):
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def _initialize(self) -> None:
-        with self._connect() as db:
+        with self._session() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS intelligence_items (
                     item_id TEXT PRIMARY KEY,
@@ -124,7 +134,7 @@ class CreativeIntelligenceLibrary:
     def ingest_entries(self, entries: list[dict[str, Any]]) -> int:
         inserted = 0
         now = time.time()
-        with self._connect() as db:
+        with self._session() as db:
             for entry in entries:
                 url = str(entry.get("url", "")).strip()
                 title = _clean_text(entry.get("title", ""), 300)
@@ -258,7 +268,7 @@ def run_intelligence_sync(
     library = CreativeIntelligenceLibrary(db_path)
     if not enabled:
         return {"enabled": False, "sync": {"feeds_checked": 0, "new_entries": 0, "sources": []}, "summary": library.summary(), "context": ""}
-    sync = library.sync_feeds(load_feed_config(config_path))
+    sync = library.sync_feeds(load_feed_config(config_path), timeout=3.0, max_entries_per_feed=15)
     return {
         "enabled": True,
         "sync": sync,
