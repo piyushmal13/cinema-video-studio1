@@ -258,8 +258,8 @@ jobs:
               failures.extend(f"{job.get('name', 'job')} → {name}" for name in failed[:5])
               if not failed:
                   failures.append(f"{job.get('name', 'job')} ({job.get('conclusion')})")
-          detail = "\\n".join("• " + item for item in failures) or "No failed step details were exposed by Actions."
-          message = ("Production failed.\\n" + detail + "\\nRun: " + os.environ["RUN_URL"])[:3500]
+          detail = "\n".join("• " + item for item in failures) or "No failed step details were exposed by Actions."
+          message = ("Production failed.\n" + detail + "\nRun: " + os.environ["RUN_URL"])[:3500]
           worker = os.environ.get("WORKER_URL", "").rstrip("/")
           secret = os.environ.get("CALLBACK_SECRET", "")
           if worker and secret:
