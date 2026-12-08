@@ -334,8 +334,10 @@ def narration_quality_issue(narration: str, title: str = "") -> str:
         token.casefold()
         for token in re.findall(r"[^\W_]+", narration, flags=re.UNICODE)
     ]
-    if len(words) < 12:
-        return "Narration is too short to assess editorial quality."
+    # The normal minimum-length contract handles short scripts. Keep this
+    # editorial check focused on phrase repetition in a real voiceover.
+    if len(words) < 20:
+        return ""
 
     sentence_forms = [
         re.sub(r"[^\w]+", " ", sentence.casefold()).strip()
