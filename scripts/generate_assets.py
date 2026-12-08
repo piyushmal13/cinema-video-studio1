@@ -13,6 +13,7 @@ import tempfile
 import time
 import unicodedata
 import urllib.parse
+from pathlib import Path
 from typing import Any
 
 import requests
