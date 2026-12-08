@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.product_intelligence import ProductSiteAuditor, _PageParser, build_product_context
+from scripts.product_intelligence import ProductSiteAuditor, _PageParser, _safe_page_url, build_product_context
 
 
 class Response:
@@ -69,6 +69,37 @@ class ProductIntelligenceTests(unittest.TestCase):
         })
         self.assertEqual(report["status"], "no_public_pages")
         self.assertIn("redirect left the configured host", report["errors"][0]["reason"])
+
+    def test_rejects_private_and_local_targets(self):
+        self.assertFalse(_safe_page_url("https://127.0.0.1/", "127.0.0.1"))
+        self.assertFalse(_safe_page_url("https://localhost/", "localhost"))
+        self.assertFalse(_safe_page_url("https://example.com:8443/", "example.com"))
+
+    def test_redirects_are_checked_before_following(self):
+        pages = {
+            "https://example.com/robots.txt": "User-agent: *\\nAllow: /\\n",
+        }
+
+        class Redirect:
+            status_code = 302
+            headers = {"location": "https://evil.example/steal"}
+            url = "https://example.com/"
+
+            def raise_for_status(self):
+                return None
+
+        def fetcher(url, **kwargs):
+            if url.endswith("robots.txt"):
+                return Response(pages[url], url)
+            if url == "https://example.com/":
+                return Redirect()
+            raise AssertionError("off-host redirect must never be requested")
+
+        report = ProductSiteAuditor(fetcher=fetcher).audit({
+            "name": "Example", "url": "https://example.com/", "keywords": [],
+        })
+        self.assertEqual(report["status"], "no_public_pages")
+        self.assertIn("redirect target left", report["errors"][0]["reason"])
 
     def test_context_marks_site_text_as_unverified(self):
         context = build_product_context({
