@@ -20,6 +20,7 @@ class TestStockVideoEngine(unittest.TestCase):
     def test_resolve_concrete_subject_maps_abstract_terms(self):
         self.assertIn("semiconductor", resolve_concrete_subject("ai intelligence"))
         self.assertIn("gold", resolve_concrete_subject("xauusd market"))
+        self.assertIn("gold bullion", resolve_concrete_subject("gold market session"))
         self.assertIn("stock exchange", resolve_concrete_subject("market trading"))
         self.assertIn("datacenter", resolve_concrete_subject("cloud algorithm"))
 
