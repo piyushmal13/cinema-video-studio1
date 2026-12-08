@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.production_orchestrator import ProductionOrchestrator, verify_agent_manifest, verify_video_data
+from scripts.production_orchestrator import (ProductionOrchestrator, verify_agent_manifest, verify_video_data, verify_report, verify_social_package)
 
 
 def _write(root: Path, relative: str, payload):
@@ -41,12 +41,21 @@ def _good_runner(root: Path):
             path = root / "out" / "final.mp4"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"0" * 200_000)
+        elif "media_preflight.py" in joined:
+            _write(root, "out/media_preflight_report.json", {"passed": True})
         elif "render_quality_gate" in joined:
             _write(root, "out/render_quality_report.json", {"passed": True})
         elif "final_frame_verification" in joined:
             _write(root, "out/final_frame_report.json", {"passed": True})
         elif "post_production" in joined:
-            _write(root, "out/social_package.json", {"passed": True})
+            caption = "A verified publishing caption"
+            _write(root, "out/social_package.json", {
+                "title": "Test production",
+                "caption": caption,
+                "platform_copy": {"instagram_reels": caption},
+                "hashtags": ["#Test"],
+            })
+            (root / "out" / "telegram_caption.txt").write_text(caption, encoding="utf-8")
         return 0, ""
     return runner
 
@@ -58,7 +67,7 @@ class ProductionOrchestratorTests(unittest.TestCase):
             report = ProductionOrchestrator(path, runner=_good_runner(path)).run()
             self.assertTrue(report["passed"])
             self.assertEqual(report["repairs"], [])
-            self.assertEqual(len(report["stages"]), 5)
+            self.assertEqual(len(report["stages"]), 6)
 
     def test_generate_requires_completed_agent_manifest(self):
         with tempfile.TemporaryDirectory() as root:
@@ -76,6 +85,60 @@ class ProductionOrchestratorTests(unittest.TestCase):
             ok, detail = verify_video_data(path)
             self.assertFalse(ok)
             self.assertIn("craft", detail)
+
+
+    def test_qa_report_requires_explicit_pass_true(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            _write(path, "out/render_quality_report.json", {"warnings": []})
+            ok, detail = verify_report("render_quality_report.json")(path)
+            self.assertFalse(ok)
+            self.assertIn("explicitly pass", detail)
+
+    def test_publish_verification_requires_caption_to_match_package(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            caption = "Caption A"
+            _write(path, "out/social_package.json", {
+                "title": "Film",
+                "caption": caption,
+                "platform_copy": {"instagram_reels": caption},
+                "hashtags": ["#Film"],
+            })
+            (path / "out" / "telegram_caption.txt").parent.mkdir(parents=True, exist_ok=True)
+            (path / "out" / "telegram_caption.txt").write_text("Caption B", encoding="utf-8")
+            ok, detail = verify_social_package(path)
+            self.assertFalse(ok)
+            self.assertIn("does not match", detail)
+
+
+    def test_repair_replay_stops_when_upstream_generation_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            counts = {"generate": 0, "quality": 0}
+
+            def runner(command, env):
+                joined = " ".join(command)
+                if "generate_assets.py" in joined:
+                    counts["generate"] += 1
+                    if counts["generate"] == 1:
+                        return _good_runner(path)(command, env)
+                    return 1, "repair generation unavailable"
+                if "render_quality_gate.py" in joined:
+                    counts["quality"] += 1
+                    if counts["quality"] == 1:
+                        _write(path, "out/render_quality_report.json", {"passed": False})
+                        return 1, "visual quality rejected"
+                    return _good_runner(path)(command, env)
+                return _good_runner(path)(command, env)
+
+            report = ProductionOrchestrator(
+                path, runner=runner, max_repairs=1,
+                stages=("generate", "render", "quality_gate"),
+            ).run()
+            self.assertFalse(report["passed"])
+            self.assertEqual(counts["generate"], 2)
+            self.assertTrue(any("upstream stage failed" in error for error in report["errors"]))
 
     def test_failed_generation_retries_with_a_fresh_job_id(self):
         with tempfile.TemporaryDirectory() as root:
