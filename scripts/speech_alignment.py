@@ -18,7 +18,7 @@ def select_word_alignment(
     Short/partial ASR output must never replace a complete TTS timing track,
     otherwise captions silently disappear for most of the narration.
     """
-    expected = len(re.findall(r"[\\w]+(?:['’-][\\w]+)*", str(narration or "")))
+    expected = len(re.findall(r"[\w]+(?:['’-][\w]+)*", str(narration or "")))
     if not aligned_words:
         return fallback_words, {
             "selected": "tts_fallback",
