@@ -1113,5 +1113,31 @@ class GenerateAssetsTests(unittest.TestCase):
         self.assertEqual(scenes[0]["endSec"], 5.0)
 
 
+    def test_keyless_licensed_video_waterfall_runs_without_stock_api_keys(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_path = os.path.join(temp_dir, "scene.mp4")
+            def write_clip(prompt, target, orientation, **kwargs):
+                Path(target).write_bytes(b"licensed-footage")
+                return True
+            with (
+                patch.dict(os.environ, {
+                    "CINEMA_MEDIA_CACHE_DIR": os.path.join(temp_dir, "cache"),
+                    "PEXELS_API_KEY": "",
+                    "PIXABAY_API_KEY": "",
+                }),
+                patch.object(generate_assets, "generate_from_environment", return_value=[]),
+                patch.object(generate_assets, "fetch_best_real_video", side_effect=write_clip) as waterfall,
+                patch.object(generate_assets, "_media_memory_enabled", return_value=False),
+                patch.object(generate_assets, "_is_valid_mp4", return_value=True),
+            ):
+                generated = generate_assets.try_generate_ai_video_clip(
+                    "Gold bullion vault documentary footage", 1, "vertical", output_path
+                )
+            self.assertTrue(generated)
+            self.assertTrue(os.path.isfile(output_path))
+            waterfall.assert_called_once()
+            self.assertEqual(waterfall.call_args.kwargs["variation"], generate_assets.JOB_ID)
+
+
 if __name__ == "__main__":
     unittest.main()
