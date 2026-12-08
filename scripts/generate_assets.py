@@ -63,6 +63,7 @@ if __package__:
     from .senior_editor import apply_edit_plan, load_profile as load_style_profile
     from .stock_video_engine import (
         fetch_best_real_video,
+        has_stock_video_keys,
         resolve_concrete_subject,
     )
     from .smart_framing import frame_image
@@ -118,6 +119,7 @@ else:
     from senior_editor import apply_edit_plan, load_profile as load_style_profile
     from stock_video_engine import (
         fetch_best_real_video,
+        has_stock_video_keys,
         resolve_concrete_subject,
     )
     from smart_framing import frame_image
