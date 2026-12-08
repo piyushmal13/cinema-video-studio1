@@ -32,10 +32,10 @@ DEPARTMENTS: tuple[Department, ...] = (
     Department("reference_analyst", "Reference Video Analyst", "Inspect supplied or accessible reference media without copying protected expression.", ("executive_producer",), "multimodal_reference", True),
     Department("social_intelligence", "Social Account Intelligence", "Analyze accessible creator posts and capture dated, verifiable metrics.", ("trend_intelligence",), "platform_access", True),
     Department("research_librarian", "Research Librarian", "Gather source-linked facts, timestamps and provenance.", ("executive_producer",), "network_research", True),
-    Department("subject_fact_checker", "Subject Fact Checker", "Challenge unsupported claims, numbers, quotes and source conflicts.", ("research_librarian",), "evidence_review"),
+    Department("subject_fact_checker", "Subject Fact Checker", "Preflight claims against available source context and flag unsupported specifics.", ("executive_producer",), "evidence_review"),
     Department("product_intelligence", "Product Intelligence", "Inspect actual product pages, workflows and evidence-backed features.", ("executive_producer",), "web_product_audit", True),
     Department("audience_psychologist", "Audience Psychologist", "Define audience, attention trigger, emotional arc and retention promise.", ("executive_producer",)),
-    Department("story_architect", "Story Architect", "Choose the story structure and narrative progression.", ("audience_psychologist",)),
+    Department("story_architect", "Story Architect", "Choose the story structure and narrative progression.", ("executive_producer",)),
     Department("scriptwriter", "Scriptwriter", "Write original narration or preserve a user-supplied script exactly.", ("story_architect", "subject_fact_checker")),
     Department("hook_engineer", "Hook & Retention Engineer", "Design opening, resets, payoff and loop without misleading clickbait.", ("scriptwriter",)),
     Department("storyboard_director", "Storyboard Director", "Convert narration into purposeful, timed, filmable shots.", ("scriptwriter",)),
@@ -44,7 +44,7 @@ DEPARTMENTS: tuple[Department, ...] = (
     Department("cgi_supervisor", "2D / 3D & CGI Supervisor", "Route motion graphics and generated shots to compatible compute.", ("visual_art_director",), "gpu_worker", True),
     Department("audio_director", "Voice & Sound Director", "Direct voice, timing, score, sound effects and loudness.", ("scriptwriter",)),
     Department("editor", "Senior Film Editor", "Assemble pace, continuity, transitions, captions and finishing.", ("visual_art_director", "audio_director")),
-    Department("film_critic", "Independent Film Critic", "Review story, semantic shot match, clarity, brand fit and technical quality.", ("editor",)),
+    Department("film_critic", "Independent Film Critic", "Review pre-render visual coverage, repetition and known technical risks.", ("visual_art_director", "audio_director")),
     Department("publisher", "Publishing & Distribution", "Prepare platform-specific cover, captions, metadata and delivery.", ("film_critic",)),
     Department("performance_analyst", "Performance Learning Analyst", "Learn from authorized retention, shares, saves and conversion analytics.", ("publisher",), "platform_analytics", True),
 )
@@ -113,6 +113,21 @@ def build_department_plan(
     return {"schema_version": 1, "mode": mode, "departments": plan}
 
 
+
+def evidence_preflight(subject: str, research_context: str = "") -> dict[str, Any]:
+    """Return a conservative evidence inventory; never certify truth from snippets."""
+    context = str(research_context or "")
+    urls = sorted(set(re.findall(r"https?://[^\\s)\\]]+", context)))
+    numeric_claims = re.findall(r"(?<!\\w)\\d+(?:[,.]\\d+)?\\s?(?:%|bps?|USD|INR|EUR|GBP|million|billion|trillion)?", str(subject or ""), re.I)
+    return {
+        "review_type": "evidence_preflight",
+        "source_urls_seen": len(urls),
+        "source_domains": sorted({re.sub(r"^https?://(?:www\\.)?", "", url).split("/")[0] for url in urls})[:12],
+        "specific_numeric_claims_in_brief": len(numeric_claims),
+        "research_context_available": bool(context.strip()),
+        "decision": "source_context_available_but_claims_require_primary_source_validation" if context.strip() else "no_external_evidence_available_do_not_present_unverified_specifics_as_facts",
+    }
+
 class AgentCoordinator:
     """Record actual specialist execution against the approved department plan."""
 
@@ -141,7 +156,7 @@ class AgentCoordinator:
         current = self._status.get(department_key, "planned")
         if current == "not_configured":
             raise RuntimeError(f"Department {department_key} is not configured for this job")
-        unmet = [key for key in department.dependencies if self._status.get(key) not in {"completed", "planned"}]
+        unmet = [key for key in department.dependencies if self._status.get(key) != "completed"]
         if unmet:
             raise RuntimeError(f"Department {department_key} has failed dependencies: {', '.join(unmet)}")
         started = self.clock()
@@ -199,6 +214,7 @@ class AgentCoordinator:
                 "failed": sum(1 for item in self.records if item["status"] == "failed"),
                 "skipped": sum(1 for item in self.records if item["status"] == "skipped"),
                 "not_configured": sum(1 for value in self._status.values() if value == "not_configured"),
+                "pending": sum(1 for value in self._status.values() if value == "planned"),
             },
         }
 
