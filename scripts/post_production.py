@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -189,7 +190,46 @@ def run(video_path: str | Path, data_path: str | Path, output_dir: str | Path) -
     else:
         package["cover"] = None
     package["render_quality"] = render_quality
-    (output / "social_package.json").write_text(
+    package_path = output / "social_package.json"
+    package_path.write_text(
+        json.dumps(package, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    # Create a verifiable hand-off manifest for Telegram and downstream schedulers.
+    required_artifacts = {
+        "video": video,
+        "telegram_caption": output / "telegram_caption.txt",
+        "social_caption": output / "social_caption.md",
+        "social_package": package_path,
+    }
+    artifacts = {}
+    for name, artifact_path in required_artifacts.items():
+        if artifact_path.is_file() and artifact_path.stat().st_size > 0:
+            digest = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+            artifacts[name] = {
+                "path": str(artifact_path),
+                "size_bytes": artifact_path.stat().st_size,
+                "sha256": digest,
+                "verified": True,
+            }
+        else:
+            artifacts[name] = {"path": str(artifact_path), "verified": False}
+    if cover_path.is_file() and cover_path.stat().st_size > 0:
+        artifacts["cover"] = {
+            "path": str(cover_path),
+            "size_bytes": cover_path.stat().st_size,
+            "sha256": hashlib.sha256(cover_path.read_bytes()).hexdigest(),
+            "verified": True,
+        }
+    manifest = {
+        "schema_version": 1,
+        "delivery_ready": all(artifacts[name]["verified"] for name in required_artifacts),
+        "artifacts": artifacts,
+    }
+    (output / "delivery_manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    package["delivery_manifest"] = str(output / "delivery_manifest.json")
+    package_path.write_text(
         json.dumps(package, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     print(
