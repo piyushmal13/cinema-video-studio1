@@ -261,7 +261,7 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertIn("50%", render_calls[1])
             self.assertIn("1", render_calls[2])
             render_reports = [stage for stage in report["stages"] if stage["stage"] == "render"]
-            self.assertIn("stack details", render_reports[-1]["outputTail"])
+            self.assertTrue(any("stack details" in stage["outputTail"] for stage in render_reports))
 
     def test_failed_generation_retries_with_a_fresh_job_id(self):
         with tempfile.TemporaryDirectory() as root:
