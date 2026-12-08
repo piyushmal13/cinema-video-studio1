@@ -103,6 +103,20 @@ class ProductionOrchestratorTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("overlapping", detail)
 
+
+    def test_timing_contract_rejects_caption_track_that_covers_only_part_of_narration(self):
+        ok, detail = verify_timing_contract({
+            "totalDurationSec": 10,
+            "narration": "one two three four five six seven eight nine ten",
+            "scenes": [{"startSec": 0, "endSec": 10}],
+            "words": [
+                {"word": "one", "start": 0.1, "end": 0.3},
+                {"word": "two", "start": 0.4, "end": 0.6},
+            ],
+        })
+        self.assertFalse(ok)
+        self.assertIn("cover only 20%", detail)
+
     def test_timing_contract_accepts_aligned_scene_and_word_tracks(self):
         ok, detail = verify_timing_contract({
             "totalDurationSec": 10,
