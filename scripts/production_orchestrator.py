@@ -17,6 +17,7 @@ local operators can run it directly.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -139,7 +140,25 @@ def verify_social_package(root: Path) -> tuple[bool, str]:
         return False, f"Telegram caption missing: {error}"
     if not caption or caption != str(package["caption"]).strip():
         return False, "Telegram caption is empty or does not match the publishing package"
-    return True, "social package and Telegram caption verified"
+    manifest_path = root / "out" / "delivery_manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return False, f"delivery_manifest.json missing or invalid: {error}"
+    if manifest.get("delivery_ready") is not True:
+        return False, "delivery manifest does not confirm delivery readiness"
+    artifacts = manifest.get("artifacts", {})
+    for key, path in (("video", root / "out" / "final.mp4"),
+                      ("telegram_caption", caption_path),
+                      ("social_caption", root / "out" / "social_caption.md"),
+                      ("social_package", package_path)):
+        record = artifacts.get(key, {})
+        if record.get("verified") is not True or not path.is_file():
+            return False, f"delivery artifact is missing or unverified: {key}"
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != record.get("sha256"):
+            return False, f"delivery artifact hash mismatch: {key}"
+    return True, "social package, Telegram caption and artifact hashes verified"
 
 
 class ProductionOrchestrator:
