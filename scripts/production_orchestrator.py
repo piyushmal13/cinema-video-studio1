@@ -44,7 +44,7 @@ DEFAULT_STAGES = (
 def _default_runner(command: list[str], env: dict[str, str]) -> tuple[int, str]:
     result = subprocess.run(
         command,
-        cwd=os.getcwd(),
+        cwd=env.get("CINEMA_ROOT", os.getcwd()),
         env=env,
         capture_output=True,
         text=True,
@@ -172,7 +172,7 @@ class ProductionOrchestrator:
         stages: tuple[str, ...] = DEFAULT_STAGES,
         output_format: str = "vertical",
     ) -> None:
-        self.root = Path(root)
+        self.root = Path(root).resolve()
         self.runner = runner
         self.max_repairs = max(0, max_repairs)
         self.render_concurrency = render_concurrency
@@ -207,6 +207,7 @@ class ProductionOrchestrator:
 
     def _environment(self, job_id: str) -> dict[str, str]:
         env = os.environ.copy()
+        env["CINEMA_ROOT"] = str(self.root)
         env["CINEMA_JOB_ID"] = job_id
         return env
 
