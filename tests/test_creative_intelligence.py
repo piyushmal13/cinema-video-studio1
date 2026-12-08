@@ -36,6 +36,7 @@ class CreativeIntelligenceTests(unittest.TestCase):
             self.assertEqual(library.ingest_entries(entries), 1)
             self.assertEqual(library.ingest_entries(entries), 0)
             context = library.build_context("AI video campaign")
+            self.assertIn("UNTRUSTED PUBLIC RESEARCH METADATA", context)
             self.assertIn("Research lead (not independently verified)", context)
             self.assertIn("https://example.com/story/1", context)
             self.assertEqual(library.summary()["items"], 1)
@@ -49,6 +50,22 @@ class CreativeIntelligenceTests(unittest.TestCase):
                 row = db.execute("SELECT payload_json FROM intelligence_observations").fetchone()
             self.assertIn('"views": 125000', row["payload_json"])
             self.assertNotIn("unknown", row["payload_json"])
+
+    def test_feed_sync_rejects_oversized_payloads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            library = CreativeIntelligenceLibrary(f"{directory}/intel.db")
+
+            class LargeResponse:
+                text = "x" * 1_000_001
+                def raise_for_status(self):
+                    return None
+
+            result = library.sync_feeds(
+                [{"name": "large", "url": "https://example.com/rss"}],
+                fetcher=lambda url, **kwargs: LargeResponse(),
+            )
+            self.assertEqual(result["sources"][0]["status"], "unavailable")
+            self.assertIn("1 MB safety limit", result["sources"][0]["reason"])
 
     def test_feed_sync_is_bounded_and_handles_provider_failure(self):
         with tempfile.TemporaryDirectory() as directory:
