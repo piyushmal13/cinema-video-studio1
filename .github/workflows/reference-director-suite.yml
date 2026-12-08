@@ -1,0 +1,33 @@
+name: Reference Director - Four Film Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      format:
+        description: Output aspect ratio for all four benchmark films
+        required: true
+        type: choice
+        options:
+          - vertical
+          - landscape
+        default: vertical
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: reference-director-benchmark
+  cancel-in-progress: false
+
+jobs:
+  dispatch-four-films:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Dispatch four genre-specific productions
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/reference_director_suite.py --workflow render-video.yml --format "${{ inputs.format }}"
