@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from scripts.stock_video_engine import (
+    _archive_license,
     fetch_best_real_video,
     fetch_pexels_video,
     fetch_pixabay_video,
@@ -17,6 +18,28 @@ from scripts.stock_video_engine import (
 
 
 class TestStockVideoEngine(unittest.TestCase):
+
+    def test_archive_license_screen_accepts_cc0_and_cc_by(self):
+        cc0 = _archive_license({"metadata": {
+            "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "title": "Open film",
+        }})
+        cc_by = _archive_license({"metadata": {
+            "licenseurl": "https://creativecommons.org/licenses/by/4.0/",
+            "creator": "Film Maker",
+        }})
+        self.assertEqual(cc0["license"], "CC0")
+        self.assertEqual(cc_by["license"], "CC BY")
+        self.assertEqual(cc_by["attribution"], "Film Maker")
+
+    def test_archive_license_screen_rejects_nc_nd_and_unknown_rights(self):
+        for license_url in (
+            "https://creativecommons.org/licenses/by-nc/4.0/",
+            "https://creativecommons.org/licenses/by-nd/4.0/",
+            "",
+        ):
+            self.assertIsNone(_archive_license({"metadata": {"licenseurl": license_url}}))
+
     def test_resolve_concrete_subject_maps_abstract_terms(self):
         self.assertIn("semiconductor", resolve_concrete_subject("ai intelligence"))
         self.assertIn("gold", resolve_concrete_subject("xauusd market"))
