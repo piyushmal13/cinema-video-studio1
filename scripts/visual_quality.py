@@ -220,6 +220,45 @@ def detect_cuts(video_path: str | Path, threshold: float = 0.28) -> dict[str, An
         return {"available": False}
 
 
+def inspect_audio_levels(video_path: str | Path) -> dict[str, Any]:
+    """Measure integrated sample loudness and long silent gaps with FFmpeg."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"available": False, "reason": "ffmpeg unavailable"}
+    try:
+        result = subprocess.run(
+            [ffmpeg, "-hide_banner", "-i", str(video_path),
+             "-vn", "-af", "volumedetect,silencedetect=n=-55dB:d=2",
+             "-f", "null", "-"],
+            check=False, capture_output=True, text=True, timeout=90,
+        )
+        diagnostic = (result.stderr or "") + (result.stdout or "")
+        mean_match = re.search(r"mean_volume:\s*(-inf|[-0-9.]+)\s*dB", diagnostic, re.I)
+        peak_match = re.search(r"max_volume:\s*(-inf|[-0-9.]+)\s*dB", diagnostic, re.I)
+        if not mean_match or not peak_match:
+            return {"available": False, "reason": "FFmpeg did not return volume measurements"}
+        mean_value = float("-inf") if mean_match.group(1).casefold() == "-inf" else float(mean_match.group(1))
+        peak_value = float("-inf") if peak_match.group(1).casefold() == "-inf" else float(peak_match.group(1))
+        silence_count = len(re.findall(r"silence_start:", diagnostic))
+        warnings: list[str] = []
+        if mean_value < -45:
+            warnings.append(f"Audio mean level is very low ({mean_value:.1f} dB); voice/music may be difficult to hear.")
+        if peak_value > -0.5:
+            warnings.append(f"Audio peaks at {peak_value:.1f} dB and may clip.")
+        if silence_count:
+            warnings.append(f"Detected {silence_count} audio silence interval(s) lasting at least 2 seconds; review narration/music continuity.")
+        return {
+            "available": True,
+            "mean_volume_db": mean_value if mean_value != float("-inf") else "-inf",
+            "max_volume_db": peak_value if peak_value != float("-inf") else "-inf",
+            "long_silence_intervals": silence_count,
+            "warnings": warnings,
+            "passed": mean_value != float("-inf"),
+        }
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return {"available": False, "reason": str(error)[:300]}
+
+
 def audit_audio_timing(streams: list[dict[str, Any]], container_duration: float) -> dict[str, Any]:
     """Compare audio/video stream lengths to catch truncated or drifting narration."""
     video_streams = [item for item in streams if item.get("codec_type") == "video"]
@@ -286,6 +325,13 @@ def audit_render(
     errors: list[str] = []
     warnings: list[str] = []
     audio_timing = audit_audio_timing(streams, duration)
+    audio_levels = inspect_audio_levels(path) if "audio" in stream_types else {"available": False}
+    if audio_levels.get("available"):
+        warnings.extend(audio_levels.get("warnings", []))
+        if not audio_levels.get("passed", True):
+            errors.append("Audio stream is silent.")
+    elif "audio" in stream_types:
+        warnings.append("Audio loudness could not be measured; inspect the mix manually.")
     if audio_timing.get("available"):
         warnings.extend(audio_timing.get("warnings", []))
         if not audio_timing.get("passed", True):
@@ -354,6 +400,7 @@ def audit_render(
         "motion": motion,
         "cuts": cuts,
         "audio_timing": audio_timing,
+        "audio_levels": audio_levels,
         "duration_sec": round(duration, 2),
         "size_bytes": path.stat().st_size,
         "streams": sorted(stream_types),
