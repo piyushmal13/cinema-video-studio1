@@ -331,9 +331,9 @@ def _market_narration(
         if is_hinglish:
             openings = [
                 "Aaj ka market brief gold market ke structure par focused hai; yeh live quote ya direction call nahi, instrument ko sahi tarah samajhne ka framework hai.",
-                "Aaj gold ko samajhne ka pehla step price guess karna nahi, sahi instrument aur uska data source pehchanna hai.",
-                "Aaj ka gold market explainer ek simple discipline se shuru hota hai: quote, contract aur timeframe ko pehle alag karein.",
-                "Aaj gold par koi directional call dene se pehle spot, futures aur ETF exposure ka farq samajhna zaroori hai.",
+                "Aaj ka market brief ek clear instrument-check se shuru hota hai; price guess karne se pehle quote aur data source pehchanein.",
+                "Aaj ka market brief gold ke spot, futures aur ETF exposure ko alag rakhta hai; teeno ko ek hi price na samjhein.",
+                "Aaj ka market brief kisi directional call se pehle contract, benchmark aur timeframe ka farq samjhata hai.",
             ]
             return [
                 openings[variant],
