@@ -44,6 +44,8 @@ def _good_runner(root: Path):
             path.write_bytes(b"0" * 200_000)
         elif "media_preflight.py" in joined:
             _write(root, "out/media_preflight_report.json", {"passed": True})
+        elif "enhance_master.py" in joined:
+            _write(root, "out/enhancement_report.json", {"available": False, "reason": "disabled"})
         elif "render_quality_gate" in joined:
             _write(root, "out/render_quality_report.json", {"passed": True})
         elif "final_frame_verification" in joined:
@@ -86,7 +88,7 @@ class ProductionOrchestratorTests(unittest.TestCase):
             report = ProductionOrchestrator(path, runner=_good_runner(path)).run()
             self.assertTrue(report["passed"])
             self.assertEqual(report["repairs"], [])
-            self.assertEqual(len(report["stages"]), 6)
+            self.assertEqual(len(report["stages"]), 7)
 
     def test_generate_requires_completed_agent_manifest(self):
         with tempfile.TemporaryDirectory() as root:
