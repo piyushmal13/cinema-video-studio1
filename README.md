@@ -96,13 +96,15 @@ These are optional packages listed in requirements-optional.txt; they are not in
 
 ## Telegram and Cloudflare setup
 
-The Worker needs TELEGRAM_BOT_TOKEN, GITHUB_REPO, GITHUB_PAT and ALLOWED_CHAT_ID. Set TELEGRAM_WEBHOOK_SECRET so only Telegram can call the webhook. Bind PROMPT_CONTEXT_KV to retain the last four prompts per chat for up to 30 days; /forget clears the saved context. Every request includes a unique request_id.
+The Worker requires `TELEGRAM_BOT_TOKEN`, `GITHUB_REPO`, `GITHUB_PAT`, `ALLOWED_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `PIPELINE_CALLBACK_SECRET` and the `PROMPT_CONTEXT_KV` binding. The GitHub repository must hold these deployment secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `GITHUB_PAT`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET` and `PIPELINE_CALLBACK_SECRET`. Set the repository variable `CINEMA_WORKER_URL` to the Worker’s HTTPS URL. The deployment workflow creates or reuses the KV namespace, binds it, installs the Worker secrets, registers the webhook and requires `/healthz` to report `ready`. Never paste tokens into chat or commit them to the repository.
 
-The GitHub repository needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets. GEMINI_API_KEY is optional and may use a free-tier key; comma-separated keys in GEMINI_API_KEYS (or GEMINI_API_KEY_1..N) are rotated automatically with per-key cooldown. The same applies to PEXELS_API_KEYS and PIXABAY_API_KEYS. The render workflow automatically enables GitHub Models with its GITHUB_TOKEN (`models: read`); GROQ_API_KEY, OPENROUTER_API_KEY, MISTRAL_API_KEY, CEREBRAS_API_KEY and OPENAI_COMPATIBLE_* are optional free-tier fallbacks. Only use keys you own or are authorised to use; never paste scraped or shared keys into repository secrets. Provider quotas and model availability are provider-controlled. Pollinations, public Hugging Face Spaces and temporary media hosts are best-effort; no free service promises unlimited throughput or uptime.
+The Worker is automatically redeployed when `cloudflare-worker/**` or its deployment workflow changes on `main`; it can also be redeployed manually from **Actions → Deploy Telegram Worker → Run workflow**. The deploy step refuses to run when required credentials are missing. A ready health response confirms configuration only; a real Telegram-to-GitHub production request is still required to prove the whole path.
 
-Delivery is inline whenever possible: `scripts/deliver_video.py` first makes a local H.264/AAC copy under 40 MB with `scripts/telegram_master.py`, preserving duration, 1080×1920 framing and audio. Only if that encoding fails does it fall back to a **direct** temporary download link (Litterbox, Uguu, then tmpfiles.org `/dl/` — never the ad-supported landing page). The original high-bitrate master remains in the Actions artifact.
+The render workflow installs Node/Remotion, Python media and voice packages, FFmpeg/ffprobe, Tesseract OCR and the required fonts on a fresh GitHub runner for each production. Optional free-tier keys (`GEMINI_API_KEY(S)`, `PEXELS_API_KEY(S)`, `PIXABAY_API_KEY(S)`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY` and `CEREBRAS_API_KEY`) improve provider choice but are not mandatory for the explicit degraded fallback. GitHub Models is optional. Provider quotas and model availability are provider-controlled; no free service promises unlimited throughput or uptime.
 
-Deploy the Worker with **Actions → Deploy Telegram Worker → Run workflow**. The workflow installs the Worker secrets, sets GITHUB_REPO and ALLOWED_CHAT_ID from the repository, registers the Telegram webhook, and verifies `/healthz`. It requires the Cloudflare, Telegram and callback secrets listed in `docs/TELEGRAM_PRODUCTION_MACHINE_SETUP.md`. Manual Wrangler deployment remains available for operators without GitHub Actions.
+Delivery is inline whenever possible: `scripts/deliver_video.py` first makes a local H.264/AAC copy under 40 MiB with `scripts/telegram_master.py`, preserving duration, framing and audio. If inline delivery is refused, it falls back to a **direct** temporary download link (Litterbox, Uguu, then tmpfiles.org `/dl/` — never the ad-supported landing page). The original high-bitrate master remains in the Actions artifact. After Telegram confirms a video or link message, `out/telegram_delivery_report.json` records the delivery method and Telegram message ID and is uploaded as a separate artifact.
+
+The **Full Video Engine Smoke Production** workflow installs the runtime from scratch, runs the complete orchestrated generation → media admission → Remotion render → enhancement → quality gate → final-frame gate → publishing-package pipeline, verifies the produced MP4 with ffprobe, and stores the test film and reports as a GitHub Actions artifact. It does not send the smoke film to Telegram.
 
 ## Colab / Kaggle GPU worker
 
@@ -205,31 +207,11 @@ LinkedIn is not a render trigger. Publishing to LinkedIn is a separate downstrea
 
 ### One-time Cloudflare setup
 
-1. Deploy `cloudflare-worker/worker.js` using the included `cloudflare-worker/wrangler.toml`.
-2. Create a KV namespace for chat context and duplicate-update protection:
-   ```bash
-   npx wrangler kv namespace create PROMPT_CONTEXT_KV
-   ```
-   Copy the returned namespace ID into the commented `[[kv_namespaces]]` block in `cloudflare-worker/wrangler.toml`, then deploy again.
-3. Set Worker secrets:
-   ```bash
-   npx wrangler secret put TELEGRAM_BOT_TOKEN --config cloudflare-worker/wrangler.toml
-   npx wrangler secret put GITHUB_PAT --config cloudflare-worker/wrangler.toml
-   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --config cloudflare-worker/wrangler.toml
-   ```
-   Configure `GITHUB_REPO` and `ALLOWED_CHAT_ID` as Worker variables, and bind `PROMPT_CONTEXT_KV` in Wrangler config.
-4. Configure the Telegram webhook using the deployed Worker URL and the exact same webhook secret:
-   ```bash
-   export TELEGRAM_BOT_TOKEN='your-bot-token'
-   export TELEGRAM_WEBHOOK_SECRET='the-same-secret-configured-on-the-worker'
-   export WORKER_URL='https://your-worker.your-subdomain.workers.dev/'
-   curl --fail-with-body --silent --show-error -X POST \
-     "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
-     --data-urlencode "url=${WORKER_URL}" \
-     --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
-     --data-urlencode 'allowed_updates=["message"]'
-   ```
-5. Check `GET https://your-worker.../healthz` for JSON with `status: ready` and `allowed_chat_configured: true`; check Telegram webhook state with `getWebhookInfo`.
+1. Add the deployment secrets and the `CINEMA_WORKER_URL` repository variable listed above.
+2. Run **Actions → Deploy Telegram Worker → Run workflow**, or merge a change under `cloudflare-worker/**` to `main`. The workflow creates/reuses `PROMPT_CONTEXT_KV`, binds it for this deployment, provisions all four Worker secrets, sets `GITHUB_REPO` and `ALLOWED_CHAT_ID`, and registers the webhook without dropping pending Telegram updates.
+3. The workflow verifies both `GET /healthz` (`status: ready`) and `getWebhookInfo`, then sends an authenticated `/id` probe to verify authorized chat ingress.
+4. Send a real test brief such as `/video Explain how forex spreads work in a short educational reel`. Confirm a new `telegram_video_request` Actions run, inspect the production artifacts, and verify that the bot receives the final MP4 or a confirmed direct-download message.
+5. The `/healthz` endpoint proves configuration only; it does not prove successful rendering or media delivery. The real test brief is the end-to-end acceptance test.
 
 ### Telegram group requirements
 
@@ -250,7 +232,7 @@ LinkedIn is not a render trigger. Publishing to LinkedIn is a separate downstrea
 
 ### Deployment boundary
 
-Repository changes and CI do not automatically deploy the Cloudflare Worker or change Telegram's webhook. Those external settings must be applied in Cloudflare and Telegram. Do not consider the bridge live until its health endpoint and a real Telegram-to-GitHub test both pass.
+The Worker deployment workflow now installs the bridge and registers the webhook after Worker/deployment-file changes land on `main), provided the required repository secrets and `CINEMA_WORKER_URL` are configured. Other repository code changes do not deploy the Worker. Do not consider the bridge live until the deployment workflow succeeds and a real Telegram-to-GitHub production test passes.
 
 
 ## Zero-budget GPU compute strategy

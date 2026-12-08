@@ -200,6 +200,83 @@ class TelegramDeliveryTests(unittest.TestCase):
         self.assertIn("A subject-specific market update", message)
         self.assertIn("Direct download", message)
 
+    def test_returns_a_verifiable_telegram_video_receipt(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video = Path(temp_dir) / "final.mp4"
+            video.write_bytes(b"small video")
+            response = Mock(status_code=200, json=lambda: {
+                "ok": True,
+                "result": {
+                    "message_id": 987,
+                    "date": 1765000000,
+                    "chat": {"id": 123},
+                    "video": {
+                        "file_id": "telegram-file-id",
+                        "file_unique_id": "telegram-file-unique",
+                    },
+                },
+            })
+            receipt = deliver_video(video, "test-token", "123", post=Mock(return_value=response))
+
+        self.assertTrue(receipt["confirmed"])
+        self.assertEqual(receipt["method"], "telegram_video")
+        self.assertEqual(receipt["telegram_message_id"], 987)
+        self.assertEqual(receipt["telegram_video_file_id"], "telegram-file-id")
+        self.assertEqual(receipt["telegram_chat_id"], 123)
+        self.assertEqual(receipt["delivered_bytes"], len(b"small video"))
+
+    def test_main_writes_a_confirmed_delivery_report(self):
+        import json
+        import sys
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video = Path(temp_dir) / "final.mp4"
+            video.write_bytes(b"video")
+            report = Path(temp_dir) / "telegram_delivery_report.json"
+            with (
+                patch.dict("os.environ", {"BOT_TOKEN": "test-token", "CHAT_ID": "123"}),
+                patch.object(sys, "argv", [
+                    "deliver_video.py", "--video", str(video), "--report", str(report),
+                ]),
+                patch.object(deliver_module, "deliver_video", return_value={
+                    "confirmed": True,
+                    "method": "telegram_video",
+                    "telegram_message_id": 456,
+                }),
+            ):
+                deliver_module.main()
+
+            payload = json.loads(report.read_text(encoding="utf-8"))
+
+        self.assertTrue(payload["confirmed"])
+        self.assertEqual(payload["status"], "confirmed")
+        self.assertEqual(payload["telegram_message_id"], 456)
+        self.assertIn("confirmed_at_utc", payload)
+
+    def test_main_records_failed_delivery_without_claiming_success(self):
+        import json
+        import sys
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video = Path(temp_dir) / "final.mp4"
+            video.write_bytes(b"video")
+            report = Path(temp_dir) / "telegram_delivery_report.json"
+            with (
+                patch.dict("os.environ", {"BOT_TOKEN": "test-token", "CHAT_ID": "123"}),
+                patch.object(sys, "argv", [
+                    "deliver_video.py", "--video", str(video), "--report", str(report),
+                ]),
+                patch.object(deliver_module, "deliver_video", side_effect=RuntimeError("Telegram refused delivery")),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "refused delivery"):
+                    deliver_module.main()
+
+            payload = json.loads(report.read_text(encoding="utf-8"))
+
+        self.assertFalse(payload["confirmed"])
+        self.assertEqual(payload["status"], "failed")
+        self.assertEqual(payload["error_type"], "RuntimeError")
+
     def test_reports_telegram_api_rejection(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             video = Path(temp_dir) / "final.mp4"

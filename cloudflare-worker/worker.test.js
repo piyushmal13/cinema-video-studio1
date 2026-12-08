@@ -241,6 +241,23 @@ test("health endpoint reports degraded when job tracking and callback config are
   assert.match(body.note, /does not prove a successful render/);
 });
 
+test("health endpoint reports ready only with complete dispatch and Telegram credentials", async () => {
+  const response = await worker.fetch(
+    new Request("https://worker.example/healthz"),
+    makeEnv({
+      PROMPT_CONTEXT_KV: { get: async () => null, put: async () => {} },
+      PIPELINE_CALLBACK_SECRET: "callback-secret",
+    })
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.status, "ready");
+  assert.equal(body.github_dispatch_configured, true);
+  assert.equal(body.telegram_configured, true);
+  assert.equal(body.job_store_configured, true);
+  assert.equal(body.progress_callback_configured, true);
+});
+
 test("health endpoint requires an allowlist to report ready", async () => {
   const response = await worker.fetch(
     new Request("https://worker.example/healthz"),
