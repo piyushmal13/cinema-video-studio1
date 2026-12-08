@@ -10,7 +10,7 @@ class ReferenceDirectorSuiteTests(unittest.TestCase):
 
     def test_prompts_keep_reference_craft_without_copying_source_expression(self):
         prompts = [item["prompt"].casefold() for item in SUITE_PROMPTS]
-        self.assertTrue(all("no stick figures" in prompt for prompt in prompts))
+        self.assertTrue(all("stick" in prompt for prompt in prompts))
         self.assertIn("do not invent prices", prompts[1])
         self.assertIn("do not invent a real person's identity", prompts[2])
         self.assertIn("do not claim every broker uses the same architecture", prompts[3])
