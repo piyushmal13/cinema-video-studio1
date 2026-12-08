@@ -176,7 +176,7 @@ def _send_public_host_link(
     chat_id: str,
     post: Callable,
     caption: str = "",
-) -> None:
+) -> dict[str, Any]:
     if video_path.stat().st_size > PUBLIC_HOST_LIMIT_BYTES:
         raise RuntimeError(
             "The video exceeds the temporary host's 100 MB file limit; "
