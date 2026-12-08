@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.production_orchestrator import ProductionOrchestrator, verify_video_data
+from scripts.production_orchestrator import ProductionOrchestrator, verify_agent_manifest, verify_video_data
 
 
 def _write(root: Path, relative: str, payload):
@@ -27,6 +27,16 @@ def _good_runner(root: Path):
                 "scenes": _scenes(), "words": [{"word": "x"}], "totalDurationSec": 12,
                 "jobId": env.get("CINEMA_JOB_ID", ""),
             })
+            required = [
+                "executive_producer", "story_architect", "audience_psychologist",
+                "subject_fact_checker", "scriptwriter", "hook_engineer",
+                "storyboard_director", "visual_art_director", "audio_director",
+                "film_critic",
+            ]
+            _write(root, "out/agent_manifest.json", {
+                "execution": [{"department": key, "status": "completed"} for key in required],
+                "summary": {"failed": 0},
+            })
         elif command[:1] == ["npm"]:
             path = root / "out" / "final.mp4"
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -49,6 +59,13 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertTrue(report["passed"])
             self.assertEqual(report["repairs"], [])
             self.assertEqual(len(report["stages"]), 5)
+
+    def test_generate_requires_completed_agent_manifest(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            ok, detail = verify_agent_manifest(path)
+            self.assertFalse(ok)
+            self.assertIn("missing or invalid", detail)
 
     def test_verify_rejects_storyboard_without_keyframe_plan(self):
         with tempfile.TemporaryDirectory() as root:
