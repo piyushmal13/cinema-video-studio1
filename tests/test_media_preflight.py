@@ -23,7 +23,7 @@ class MediaPreflightTests(unittest.TestCase):
             data.write_text(json.dumps({"scenes": scenes}), encoding="utf-8")
             report = inspect_media_admission(data, root)
             self.assertFalse(report["passed"])
-            self.assertAlmostEqual(report["media_coverage"], 1 / 3)
+            self.assertEqual(report["media_coverage"], 0.333)
             self.assertFalse(report["opening_media_backed"])
             self.assertTrue(report["critical_warnings"])
 
