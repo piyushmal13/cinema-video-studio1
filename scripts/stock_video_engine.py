@@ -576,6 +576,8 @@ def fetch_wikimedia_commons_clip(
             if relevance["accepted"] or relevance["matched_terms"]:
                 ranked_pages.append((relevance["score"], page))
         ranked_pages.sort(key=lambda item: item[0], reverse=True)
+        if not ranked_pages:
+            print(f"[StockVideo] Commons found {len(candidates)} candidate(s) but none matched the subject '{query}'.")
         for _, page in _rotated([item[1] for item in ranked_pages], variation):
             info_rows = page.get("imageinfo") or []
             if not isinstance(info_rows, list) or not info_rows or not isinstance(info_rows[0], dict):
@@ -584,12 +586,14 @@ def fetch_wikimedia_commons_clip(
             mime = str(info.get("mime", "")).lower()
             source_url = str(info.get("url", ""))
             if not mime.startswith("video/") or not source_url.startswith("https://upload.wikimedia.org/"):
+                print(f"[StockVideo] Commons skipped non-video or non-Commons source: {mime or 'unknown mime'}.")
                 continue
             try:
                 size = int(info.get("size", 0) or 0)
             except (TypeError, ValueError):
                 size = 0
             if size <= 0 or size > 100 * 1024 * 1024:
+                print(f"[StockVideo] Commons skipped asset outside size limits ({size} bytes).")
                 continue
 
             metadata = info.get("extmetadata") or {}
@@ -610,6 +614,7 @@ def fetch_wikimedia_commons_clip(
                 or normalized.startswith("ccbysa")
             )
             if not allowed or "nc" in normalized or "nd" in normalized:
+                print(f"[StockVideo] Commons skipped unapproved licence: {license_name or 'missing licence'}.")
                 continue
 
             title = str(page.get("title", ""))
