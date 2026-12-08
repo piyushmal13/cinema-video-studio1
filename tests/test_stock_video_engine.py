@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from scripts.stock_video_engine import (
@@ -82,12 +83,11 @@ class TestStockVideoEngine(unittest.TestCase):
         commons.assert_called_once()
         archive.assert_not_called()
 
-    @patch("scripts.stock_video_engine.score_media_candidate", return_value={"accepted": True, "score": 1.0, "matched_terms": ["gold"]})
     @patch("scripts.stock_video_engine._remember")
     @patch("scripts.stock_video_engine._recently_used", return_value=False)
     @patch("scripts.stock_video_engine.trim_and_scale_clip")
     @patch("scripts.stock_video_engine.requests.get")
-    def test_commons_download_preserves_license_and_attribution(self, mock_get, mock_trim, _recent, _remember, _score):
+    def test_commons_download_preserves_license_and_attribution(self, mock_get, mock_trim, _recent, _remember):
         page = {
             "title": "File:Gold bullion.webm",
             "imageinfo": [{
@@ -102,10 +102,14 @@ class TestStockVideoEngine(unittest.TestCase):
                 },
             }],
         }
-        api_response = Mock(status_code=200)
-        api_response.json.return_value = {"query": {"pages": {"1": page}}}
-        download_response = Mock(status_code=200)
-        download_response.iter_content.return_value = [b"video-bytes"]
+        api_response = SimpleNamespace(
+            status_code=200,
+            json=lambda: {"query": {"pages": {"1": page}}},
+        )
+        download_response = SimpleNamespace(
+            status_code=200,
+            iter_content=lambda chunk_size: [b"video-bytes"],
+        )
         mock_get.side_effect = [api_response, download_response]
 
         with tempfile.TemporaryDirectory() as directory:
