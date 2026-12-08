@@ -53,6 +53,27 @@ class MediaPreflightTests(unittest.TestCase):
             self.assertEqual(saved["scenes"][1]["visualTreatment"], "dashboard_grid")
             self.assertEqual(saved["scenes"][2]["visualTreatment"], "demo_cta")
 
+    def test_explicit_graphic_led_rescue_waives_only_video_coverage_gate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("one.jpg", "two.jpg", "three.jpg"):
+                (root / name).write_bytes(name.encode())
+            scenes = [
+                {"type": "live_action", "mediaKind": "image", "mediaFile": "one.jpg"},
+                {"type": "live_action", "mediaKind": "image", "mediaFile": "two.jpg"},
+                {"type": "live_action", "mediaKind": "image", "mediaFile": "three.jpg"},
+                {"type": "editorial_montage", "mediaKind": "none", "mediaMode": "graphic"},
+            ]
+            data = root / "video_data.json"
+            data.write_text(json.dumps({"scenes": scenes}), encoding="utf-8")
+            strict = inspect_media_admission(data, root)
+            rescued = inspect_media_admission(data, root, allow_graphic_led=True)
+            self.assertFalse(strict["passed"])
+            self.assertTrue(rescued["passed"])
+            self.assertEqual(rescued["video_coverage"], 0.0)
+            self.assertEqual(rescued["video_requirement"], "waived_for_explicit_graphic_led_fallback")
+            self.assertTrue(any("graphic-led fallback" in warning for warning in rescued["warnings"]))
+
     def test_accepts_complete_media_backed_plan(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
