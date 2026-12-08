@@ -131,10 +131,20 @@ def evidence_preflight(subject: str, research_context: str = "") -> dict[str, An
 class AgentCoordinator:
     """Record actual specialist execution against the approved department plan."""
 
-    def __init__(self, job_id: str, plan: dict[str, Any], *, clock: Callable[[], float] = time.time):
+    def __init__(
+        self,
+        job_id: str,
+        plan: dict[str, Any],
+        *,
+        clock: Callable[[], float] = time.time,
+        auto_flush: bool = False,
+        manifest_path: str | Path = "out/agent_manifest.json",
+    ):
         self.job_id = str(job_id or "local")
         self.plan = plan
         self.clock = clock
+        self.auto_flush = auto_flush
+        self.manifest_path = Path(manifest_path)
         self.started_at = self.clock()
         self.records: list[dict[str, Any]] = []
         self._status = {item["key"]: item["status"] for item in plan.get("departments", [])}
@@ -176,6 +186,7 @@ class AgentCoordinator:
             })
             self._status[department_key] = "completed"
             self.records.append(record)
+            self._persist_if_enabled()
             return result
         except Exception as error:
             record.update({
@@ -187,6 +198,7 @@ class AgentCoordinator:
             })
             self._status[department_key] = "failed"
             self.records.append(record)
+            self._persist_if_enabled()
             raise
 
     def mark_skipped(self, department_key: str, reason: str) -> None:
@@ -199,6 +211,10 @@ class AgentCoordinator:
             "status": "skipped",
             "reason": str(reason)[:300],
         })
+
+    def _persist_if_enabled(self) -> None:
+        if self.auto_flush:
+            self.write(self.manifest_path)
 
     def manifest(self) -> dict[str, Any]:
         return {
