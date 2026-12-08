@@ -1018,16 +1018,19 @@ def try_generate_ai_video_clip(
     except Exception as error:
         print(f"Optional ComfyUI video route unavailable for scene {idx}: {error}")
 
-    # If high-definition stock video API key (Pexels / Pixabay) is provided, use it first
-    if has_stock_video_keys():
-        try:
-            if fetch_best_real_video(prompt, out_mp4, orientation):
-                if _is_valid_mp4(out_mp4):
-                    cache.store(prompt, orientation, out_mp4, "video", variation=JOB_ID)
-                    print(f"Generated scene {idx} real cinematography video clip via stock video engine.")
-                    return True
-        except Exception as error:
-            print(f"Stock video engine route for scene {idx}: {error}")
+    # Always run the bounded footage waterfall. Pexels/Pixabay self-skip when
+    # keys are absent; Wikimedia Commons and Internet Archive remain keyless.
+    try:
+        if fetch_best_real_video(
+            prompt, out_mp4, orientation, variation=JOB_ID, job_id=JOB_ID,
+            ledger=_media_memory() if _media_memory_enabled() else None,
+        ):
+            if _is_valid_mp4(out_mp4):
+                cache.store(prompt, orientation, out_mp4, "video", variation=JOB_ID)
+                print(f"Generated scene {idx} licensed/stock cinematography via media waterfall.")
+                return True
+    except Exception as error:
+        print(f"Licensed/stock video route for scene {idx}: {error}")
 
     if time.time() < _AI_VIDEO_COOLDOWN_UNTIL:
         print(
