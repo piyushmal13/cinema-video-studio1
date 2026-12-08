@@ -21,6 +21,7 @@ permissions:
 jobs:
   produce-and-deliver:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout Repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -65,16 +66,28 @@ jobs:
         run: |
           npm ci
           pip install -r requirements.txt
-          if ! command -v ffmpeg >/dev/null || ! command -v tesseract >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr; fi
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-lato fonts-liberation2 fonts-noto-core fonts-noto-color-emoji
+          sudo apt-get install -y --no-install-recommends ffmpeg tesseract-ocr fontconfig fonts-dejavu-core fonts-lato fonts-liberation2 fonts-noto-core fonts-noto-color-emoji
           fc-cache -f
 
-      - name: Verify media and audio tools
-        run: python -c "import auto_editor, gradio_client, gtts, librosa, mutagen, soundfile; print('media and audio dependencies ready')"
+      - name: Verify installed production runtime
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          python --version
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+          tesseract --version | head -n 1
+          fc-match Inter | head -n 1
+          python - <<'PY'
+          import auto_editor, edge_tts, gradio_client, gtts, librosa, mutagen, PIL, soundfile
+          print("Python media, voice and audio dependencies are ready.")
+          PY
+          npx remotion --version
 
       - name: Fetch and analyze user-supplied Telegram reference
-        if: github.event.client_payload.reference_file_id != ''
+        if: github.event_name == 'repository_dispatch' && github.event.client_payload.reference_file_id != ''
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -204,6 +217,15 @@ jobs:
           CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/deliver_video.py --video out/final.mp4 --caption-file out/telegram_caption.txt --thumbnail out/cover.jpg
 
+      - name: Preserve Telegram delivery confirmation
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cinema-delivery-confirmation-${{ github.run_id }}
+          path: out/telegram_delivery_report.json
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Telegram progress - completed
         if: success()
         env:
@@ -212,7 +234,7 @@ jobs:
           PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/telegram_status.py --stage completed --message "Production completed and the delivery step finished."
+        run: python scripts/telegram_status.py --stage completed --message "Production completed. Telegram Bot API confirmed the video or download-link message; a delivery receipt was saved to the Actions run."
 
   # This job uses no "uses:" actions so it still runs even when the main job
   # fails during "Set up job" (e.g. repository action-pinning policy changes).
