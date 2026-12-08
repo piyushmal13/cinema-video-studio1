@@ -322,6 +322,28 @@ class GenerateAssetsTests(unittest.TestCase):
         self.assertGreaterEqual(len(result["scenes"]), 5)
         self.assertLessEqual(len(result["scenes"]), 6)
 
+    def test_market_fallback_strips_style_words_and_writes_a_specific_hinglish_script(self):
+        result = generate_assets.build_fallback_storyboard(
+            "Premium 30-second cinematic Hindi gold-market reel",
+            "IFXTRADES",
+            "#D4AF37",
+            "shorts",
+            True,
+            min_words=150,
+        )
+
+        self.assertEqual(result["title"], "Gold Market | Market Explainer")
+        self.assertNotIn("premium", result["title"].casefold())
+        self.assertNotIn("cinematic", result["title"].casefold())
+        self.assertIn("XAU/USD", result["narration"])
+        self.assertIn("COMEX futures", result["narration"])
+        self.assertIn("US real yields", result["narration"])
+        self.assertLess(result["narration"].casefold().count("gold market"), 4)
+        self.assertEqual(result["storyboardProvider"], "subject-led-fallback")
+        self.assertGreaterEqual(len(result["narration"].split()), 150)
+        self.assertTrue(any(scene["kicker"] == "SPOT VS FUTURES" for scene in result["scenes"]))
+        self.assertTrue(all(4 <= len(scene["visualQuery"].split()) <= 7 for scene in result["scenes"]))
+
     def test_edge_no_audio_retries_voices_then_uses_gtts_with_word_timings(self):
         class NoAudioCommunicate:
             async def stream(self):
