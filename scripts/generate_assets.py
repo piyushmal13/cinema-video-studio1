@@ -2900,7 +2900,7 @@ def main():
         )
         product_context = str(product_intelligence_report.get("context", "") or "")
         if product_context:
-            trending_context = "\\n".join(part for part in (trending_context, product_context) if part)
+            trending_context = "\n".join(part for part in (trending_context, product_context) if part)
         with open("out/product_intelligence_report.json", "w", encoding="utf-8") as product_file:
             json.dump(product_intelligence_report, product_file, indent=2, ensure_ascii=False)
     else:
