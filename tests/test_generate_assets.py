@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 import urllib.parse
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from edge_tts.exceptions import NoAudioReceived
