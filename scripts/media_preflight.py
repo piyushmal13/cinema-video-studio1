@@ -20,7 +20,12 @@ CRITICAL_MARKERS = (
 )
 
 
-def inspect_media_admission(video_data_path: str | Path, public_dir: str | Path = "public") -> dict[str, Any]:
+def inspect_media_admission(
+    video_data_path: str | Path,
+    public_dir: str | Path = "public",
+    *,
+    allow_graphic_led: bool = False,
+) -> dict[str, Any]:
     try:
         data = json.loads(Path(video_data_path).read_text(encoding="utf-8"))
         scenes = data.get("scenes", [])
@@ -32,6 +37,21 @@ def inspect_media_admission(video_data_path: str | Path, public_dir: str | Path 
             if any(marker in warning for marker in CRITICAL_MARKERS)
         ]
         critical.extend(plan.get("critical_warnings") or [])
+        warnings = list(plan.get("warnings", []))
+        waived_video_requirement = False
+        if allow_graphic_led:
+            video_gate = "Real video footage coverage is below 25%"
+            retained: list[str] = []
+            for warning in critical:
+                if warning.startswith(video_gate):
+                    waived_video_requirement = True
+                    warnings.append(
+                        "Explicit graphic-led fallback: the 25% live-action video threshold is waived; "
+                        "the film must be presented as authored motion graphics and still-image-backed, not live-action footage."
+                    )
+                else:
+                    retained.append(warning)
+            critical = retained
         critical = list(dict.fromkeys(critical))
         return {
             "passed": bool(plan.get("passed")) and not critical,
@@ -45,7 +65,11 @@ def inspect_media_admission(video_data_path: str | Path, public_dir: str | Path 
             ),
             "media_coverage": plan.get("media_coverage", 0.0),
             "opening_media_backed": plan.get("opening_media_backed", False),
-            "warnings": plan.get("warnings", []),
+            "video_requirement": (
+                "waived_for_explicit_graphic_led_fallback"
+                if waived_video_requirement else "enforced"
+            ),
+            "warnings": warnings,
             "critical_warnings": critical,
             "errors": plan.get("errors", []),
         }
@@ -82,7 +106,11 @@ def main() -> int:
             rescue = rescue_unbacked_scenes(args.video_data, args.public_dir)
         except (OSError, ValueError, TypeError) as error:
             print(f"Motion-graphics rescue unavailable: {error}")
-    report = inspect_media_admission(args.video_data, args.public_dir)
+    report = inspect_media_admission(
+        args.video_data,
+        args.public_dir,
+        allow_graphic_led=bool(rescue and rescue.get("applied")),
+    )
     if rescue is not None:
         report["graphic_rescue"] = rescue
     target = Path(args.report)
