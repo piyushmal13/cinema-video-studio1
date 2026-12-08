@@ -593,7 +593,7 @@ def build_varied_storyboard(
         market_beats = _market_scene_plan(subject)
         if len(market_beats) > 2:
             inner = market_beats[1:-1]
-            offset = _digest_int(seed, "market-scenes") % len(inner)
+            offset = _digest_int(seed, "market-order") % len(inner)
             market_beats = [market_beats[0], *inner[offset:] + inner[:offset], market_beats[-1]]
         for scene, (kicker, headline, visual_query) in zip(scenes, market_beats):
             scene["kicker"] = kicker
