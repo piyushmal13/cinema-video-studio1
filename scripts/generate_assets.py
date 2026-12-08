@@ -47,6 +47,7 @@ if __package__:
         apply_master_direction, build_master_direction, direction_instruction,
     )
     from .agent_system import AgentCoordinator, build_department_plan, evidence_preflight
+    from .creative_intelligence import run_intelligence_sync
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
     from .comfyui_client import generate_from_environment
@@ -101,6 +102,7 @@ else:
         apply_master_direction, build_master_direction, direction_instruction,
     )
     from agent_system import AgentCoordinator, build_department_plan, evidence_preflight
+    from creative_intelligence import run_intelligence_sync
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
     from comfyui_client import generate_from_environment
@@ -2813,16 +2815,6 @@ def main():
         ),
     )
     if route.research_context:
-        active_research = any(
-            item["key"] == "research_librarian" and item["status"] == "planned"
-            for item in agent_coordinator.plan["departments"]
-        )
-        if active_research:
-            agent_coordinator.run(
-                "research_librarian",
-                lambda: {"context_characters": len(route.research_context), "research_mode": "bounded_public_sources"},
-            )
-    if route.research_context:
         trending_context = route.research_context
     if not offline_mode and re.search(r"(?<!\S)--trending(?!\S)", RAW_PROMPT, re.IGNORECASE):
         try:
@@ -2856,6 +2848,40 @@ def main():
     subject_text = intent.script_text if intent.input_mode == "script" else intent.prompt
     topic_kind = classify_topic(subject_text)
     set_active_topic_kind(topic_kind)
+
+    creative_intelligence_report = {
+        "enabled": False,
+        "sync": {"feeds_checked": 0, "new_entries": 0, "sources": []},
+        "summary": {"items": 0, "observations": 0, "sources": []},
+    }
+    if offline_mode:
+        agent_coordinator.mark_skipped("research_librarian", "offline mode: external feed access is disabled")
+    elif os.environ.get("CINEMA_INTELLIGENCE_ENABLED", "1").casefold() not in {"0", "false", "no"}:
+        intelligence = agent_coordinator.run(
+            "research_librarian",
+            lambda: run_intelligence_sync(subject_text, enabled=True),
+        )
+        intelligence_context = str(intelligence.get("context", "") or "")
+        if intelligence_context:
+            trending_context = "\\n".join(part for part in (trending_context, intelligence_context) if part)
+        creative_intelligence_report = {
+            "enabled": True,
+            "sync": intelligence.get("sync", {}),
+            "summary": intelligence.get("summary", {}),
+            "context_items": len([line for line in intelligence_context.splitlines() if line.strip()]),
+            "error": intelligence.get("error", ""),
+        }
+        with open("out/creative_intelligence_report.json", "w", encoding="utf-8") as intelligence_file:
+            json.dump(intelligence, intelligence_file, indent=2, ensure_ascii=False)
+    elif trending_context:
+        agent_coordinator.run(
+            "research_librarian",
+            lambda: {"context_characters": len(trending_context), "research_mode": "existing_market_research"},
+        )
+        creative_intelligence_report["enabled"] = False
+    else:
+        agent_coordinator.mark_skipped("research_librarian", "external intelligence disabled by configuration")
+
     evidence_review = agent_coordinator.run(
         "subject_fact_checker",
         lambda: evidence_preflight(subject_text, trending_context),
@@ -3316,6 +3342,7 @@ def main():
     production_diagnostics = {
         "jobId": JOB_ID,
         "evidencePreflight": evidence_review,
+        "creativeIntelligence": creative_intelligence_report,
         "agentManifest": "out/agent_manifest.json",
         "agentSummary": agent_manifest["summary"],
         "sceneCount": len(timed_scenes),
