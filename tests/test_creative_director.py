@@ -1,6 +1,7 @@
 import unittest
 
 from scripts.creative_director import (
+    build_creative_direction,
     choose_video_scene_indexes,
     classify_topic,
     detect_language,
@@ -50,9 +51,35 @@ class CreativeDirectorTests(unittest.TestCase):
         self.assertEqual(first, select_editing_style("job-2026-11-28-a"))
         self.assertIn(first[0], {
             "cinematic_documentary", "kinetic_editorial", "premium_minimal",
-            "newsroom_data", "photo_essay", "high_energy_social",
+            "newsroom_data", "photo_essay", "high_energy_social", "product_ecosystem_reveal",
         })
         self.assertTrue(first[1])
+
+    def test_commercial_director_uses_product_ecosystem_story_module(self):
+        brief = build_creative_direction(
+            "Create a product launch film for a brokerage technology platform",
+            topic_kind="commercial",
+            input_mode="brief",
+            production_style="cinematic_commercial",
+            seed="product-demo-test",
+        )
+        self.assertIn("COMMERCIAL STORY DIRECTOR", brief)
+        self.assertIn("operator pain", brief)
+        self.assertIn("visible evidence of fragmentation", brief)
+        self.assertIn("connected-workflow reveal", brief)
+        self.assertIn("never imply an unverified feature", brief)
+        self.assertIn("Narration and edit must be one argument", brief)
+
+    def test_non_commercial_films_do_not_inherit_product_ad_template(self):
+        brief = build_creative_direction(
+            "Explain why gold prices react to bond yields",
+            topic_kind="explainer",
+            input_mode="brief",
+            production_style="visual_explainer",
+            seed="gold-explainer-test",
+        )
+        self.assertNotIn("COMMERCIAL STORY DIRECTOR", brief)
+        self.assertNotIn("feature constellation", brief)
 
     def test_video_generation_positions_are_spread_across_story(self):
         scenes = [{"weight": 1.0} for _ in range(12)]
