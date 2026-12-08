@@ -54,6 +54,51 @@ def _default_runner(command: list[str], env: dict[str, str]) -> tuple[int, str]:
     return result.returncode, (result.stdout + "\n" + result.stderr)[-4000:]
 
 
+def verify_timing_contract(data: dict[str, Any]) -> tuple[bool, str]:
+    """Validate scene and word timing before captions/audio are rendered."""
+    try:
+        duration = float(data.get("totalDurationSec", 0) or 0)
+    except (TypeError, ValueError):
+        return False, "storyboard duration is not numeric"
+    if duration <= 0:
+        return False, "storyboard duration must be positive"
+    scenes = data.get("scenes", [])
+    timed_scenes = [
+        scene for scene in scenes
+        if isinstance(scene, dict) and ("startSec" in scene or "endSec" in scene)
+    ]
+    previous_end = 0.0
+    for index, scene in enumerate(timed_scenes):
+        try:
+            start = float(scene["startSec"])
+            end = float(scene["endSec"])
+        except (KeyError, TypeError, ValueError):
+            return False, f"scene {index + 1} has incomplete or invalid timing"
+        if start < 0 or end <= start or start + 0.05 < previous_end:
+            return False, f"scene {index + 1} has overlapping, reversed or negative timing"
+        if end > duration + 0.75:
+            return False, f"scene {index + 1} extends beyond the production duration"
+        previous_end = end
+    words = data.get("words", [])
+    timed_words = [
+        word for word in words
+        if isinstance(word, dict) and ("start" in word or "end" in word)
+    ]
+    previous_word_end = 0.0
+    for index, word in enumerate(timed_words):
+        try:
+            start = float(word["start"])
+            end = float(word["end"])
+        except (KeyError, TypeError, ValueError):
+            return False, f"caption word {index + 1} has incomplete or invalid timing"
+        if start < 0 or end <= start or start + 0.08 < previous_word_end:
+            return False, f"caption word {index + 1} has overlapping, reversed or negative timing"
+        if end > duration + 0.75:
+            return False, f"caption word {index + 1} extends beyond the production duration"
+        previous_word_end = end
+    return True, f"{len(timed_scenes)} timed scenes; {len(timed_words)} word-timed captions"
+
+
 def verify_video_data(root: Path) -> tuple[bool, str]:
     path = root / "public" / "video_data.json"
     try:
@@ -69,7 +114,10 @@ def verify_video_data(root: Path) -> tuple[bool, str]:
         return False, "a scene is missing its keyframe craft plan"
     if not data.get("words") or not data.get("totalDurationSec"):
         return False, "voice timings or duration are missing"
-    return True, f"{len(scenes)} scenes, craft present, duration {data['totalDurationSec']}s"
+    timing_ok, timing_detail = verify_timing_contract(data)
+    if not timing_ok:
+        return False, timing_detail
+    return True, f"{len(scenes)} scenes, craft present, duration {data['totalDurationSec']}s; {timing_detail}"
 
 
 def verify_agent_manifest(root: Path) -> tuple[bool, str]:
