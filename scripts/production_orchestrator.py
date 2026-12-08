@@ -170,12 +170,14 @@ class ProductionOrchestrator:
         max_repairs: int = 2,
         render_concurrency: str = "50%",
         stages: tuple[str, ...] = DEFAULT_STAGES,
+        output_format: str = "vertical",
     ) -> None:
         self.root = Path(root)
         self.runner = runner
         self.max_repairs = max(0, max_repairs)
         self.render_concurrency = render_concurrency
         self.stages = stages
+        self.output_format = output_format if output_format in {"vertical", "landscape"} else "vertical"
         self.report: dict[str, Any] = {
             "version": 1,
             "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -200,7 +202,7 @@ class ProductionOrchestrator:
                      "--public-dir", "public",
                      "--report", "out/media_preflight_report.json"]]
         if stage == "render":
-            return [["npm", "run", "build"]]
+            return [[python, "scripts/render_selected_format.py", "--format", self.output_format]]
         if stage == "quality_gate":
             return [[python, "scripts/render_quality_gate.py",
                      "--video", "out/final.mp4",
@@ -262,6 +264,7 @@ class ProductionOrchestrator:
                     if code == 0 and verified:
                         break
                 if attempts and attempts[-1]["exitCode"] == 0 and attempts[-1]["verified"]:
+                    self._notify(stage)
                     break
                 if repairs >= self.max_repairs:
                     self.report["errors"] = self.report.get("errors", []) + [
@@ -291,6 +294,31 @@ class ProductionOrchestrator:
         self.report["finishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.report["finalJobId"] = job_id
         return self.report
+
+    def _notify(self, stage: str) -> None:
+        """Best-effort user-visible stage telemetry; never fails the render."""
+        if os.environ.get("CINEMA_PROGRESS_ENABLED", "").casefold() not in {"1", "true", "yes"}:
+            return
+        messages = {
+            "generate": ("voice", "Narration, voice, music and scene assets are prepared."),
+            "media_preflight": ("assets", "Scene footage passed the media admission gate."),
+            "render": ("assembly", "The master video has rendered; running final quality checks."),
+            "quality_gate": ("quality", "Technical, visual and audio checks passed."),
+            "final_frame": ("quality", "The ending frame passed final inspection."),
+            "publish": ("delivery", "Captions, cover and publishing package are verified."),
+        }
+        stage_info = messages.get(stage)
+        if not stage_info:
+            return
+        status, message = stage_info
+        try:
+            subprocess.run(
+                [sys.executable, "scripts/telegram_status.py", "--stage", status, "--message", message],
+                cwd=self.root, env=os.environ.copy(), capture_output=True,
+                text=True, timeout=20, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     def _retry_from(self, stage: str, job_id: str) -> bool:
         """Replay downstream stages, stopping immediately on any failed contract."""
@@ -323,11 +351,13 @@ def main() -> int:
     parser.add_argument("--report", default="out/production_orchestration_report.json")
     parser.add_argument("--max-repairs", type=int, default=2)
     parser.add_argument("--render-concurrency", default="50%")
+    parser.add_argument("--format", choices=("vertical", "landscape"), default=os.environ.get("FORMAT", "vertical"))
     args = parser.parse_args()
     orchestrator = ProductionOrchestrator(
         Path(args.root),
         max_repairs=args.max_repairs,
         render_concurrency=args.render_concurrency,
+        output_format=args.format,
     )
     report = orchestrator.run()
     path = Path(args.report)
