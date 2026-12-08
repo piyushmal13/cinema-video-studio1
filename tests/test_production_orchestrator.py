@@ -91,6 +91,33 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertEqual(len(report["stages"]), 7)
 
 
+    def test_media_preflight_tries_explicit_graphic_rescue_after_real_media_gate_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            commands = []
+
+            def runner(command, env):
+                joined = " ".join(command)
+                commands.append(joined)
+                if "media_preflight.py" in joined and "--rescue-graphics" not in joined:
+                    _write(path, "out/media_preflight_report.json", {"passed": False})
+                    return 1, "real media coverage insufficient"
+                if "media_preflight.py" in joined and "--rescue-graphics" in joined:
+                    _write(path, "out/media_preflight_report.json", {
+                        "passed": True, "graphic_rescue": {"applied": True}
+                    })
+                    return 0, "unbacked scenes authored as motion graphics"
+                return _good_runner(path)(command, env)
+
+            report = ProductionOrchestrator(
+                path, runner=runner, stages=("generate", "media_preflight")
+            ).run()
+            self.assertTrue(report["passed"])
+            media_commands = [item for item in commands if "media_preflight.py" in item]
+            self.assertEqual(len(media_commands), 2)
+            self.assertNotIn("--rescue-graphics", media_commands[0])
+            self.assertIn("--rescue-graphics", media_commands[1])
+
     def test_timing_contract_rejects_overlapping_word_captions(self):
         ok, detail = verify_timing_contract({
             "totalDurationSec": 10,
