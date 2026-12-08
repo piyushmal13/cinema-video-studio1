@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -56,6 +57,24 @@ def _good_runner(root: Path):
                 "hashtags": ["#Test"],
             })
             (root / "out" / "telegram_caption.txt").write_text(caption, encoding="utf-8")
+            (root / "out" / "social_caption.md").write_text("# Test production", encoding="utf-8")
+            artifacts = {}
+            for key, relative in {
+                "video": "out/final.mp4",
+                "telegram_caption": "out/telegram_caption.txt",
+                "social_caption": "out/social_caption.md",
+                "social_package": "out/social_package.json",
+            }.items():
+                artifact = root / relative
+                artifacts[key] = {
+                    "path": relative,
+                    "size_bytes": artifact.stat().st_size,
+                    "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                    "verified": True,
+                }
+            _write(root, "out/delivery_manifest.json", {
+                "schema_version": 1, "delivery_ready": True, "artifacts": artifacts,
+            })
         return 0, ""
     return runner
 
