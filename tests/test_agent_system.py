@@ -22,6 +22,19 @@ class AgentSystemTests(unittest.TestCase):
         self.assertEqual(detect_production_mode("Gold Trading Day 1 beginner lesson"), "education_series")
         self.assertEqual(detect_production_mode("A fantasy short film"), "original_film")
 
+    def test_research_librarian_is_active_by_default_and_can_be_disabled(self):
+        import os
+        from unittest.mock import patch
+
+        with patch.dict(os.environ, {"CINEMA_INTELLIGENCE_ENABLED": "1"}):
+            enabled = build_department_plan("Create an original short film")
+        with patch.dict(os.environ, {"CINEMA_INTELLIGENCE_ENABLED": "0"}):
+            disabled = build_department_plan("Create an original short film")
+        enabled_status = {item["key"]: item["status"] for item in enabled["departments"]}
+        disabled_status = {item["key"]: item["status"] for item in disabled["departments"]}
+        self.assertEqual(enabled_status["research_librarian"], "planned")
+        self.assertEqual(disabled_status["research_librarian"], "not_configured")
+
     def test_optional_platform_capabilities_are_not_claimed_as_available(self):
         plan = build_department_plan("Make a general short film")
         by_key = {item["key"]: item for item in plan["departments"]}
