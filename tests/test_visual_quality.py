@@ -3,10 +3,28 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.visual_quality import audit_visual_plan, detect_cuts, measure_motion
+from scripts.visual_quality import audit_audio_timing, audit_visual_plan, detect_cuts, measure_motion
 
 
 class VisualQualityTests(unittest.TestCase):
+
+    def test_audio_timing_flags_large_narration_duration_mismatch(self):
+        report = audit_audio_timing([
+            {"codec_type": "video", "duration": "30.0"},
+            {"codec_type": "audio", "duration": "27.5", "sample_rate": "48000", "channels": 2},
+        ], 30.0)
+        self.assertTrue(report["available"])
+        self.assertFalse(report["passed"])
+        self.assertTrue(report["warnings"])
+
+    def test_audio_timing_accepts_aligned_streams(self):
+        report = audit_audio_timing([
+            {"codec_type": "video", "duration": "30.0"},
+            {"codec_type": "audio", "duration": "30.2"},
+        ], 30.0)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["audio_minus_video_sec"], 0.2)
+
     def test_detects_reused_media_across_scene_sequences(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
