@@ -337,7 +337,12 @@ class ProductionOrchestrator:
         index = list(self.stages).index(stage)
         for replay in self.stages[index:]:
             stage_passed = False
-            for command in self._commands(replay):
+            commands = self._commands(replay)
+            if replay == "render":
+                commands = [[sys.executable, "scripts/render_selected_format.py",
+                             "--format", self.output_format,
+                             "--concurrency", self.render_concurrency]]
+            for command in commands:
                 code, output = self.runner(command, self._environment(job_id))
                 verified, detail = self._verify(replay)
                 self.report["stages"].append({
