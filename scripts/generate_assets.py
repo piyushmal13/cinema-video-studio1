@@ -2863,7 +2863,7 @@ def main():
         )
         intelligence_context = str(intelligence.get("context", "") or "")
         if intelligence_context:
-            trending_context = "\\n".join(part for part in (trending_context, intelligence_context) if part)
+            trending_context = "\n".join(part for part in (trending_context, intelligence_context) if part)
         creative_intelligence_report = {
             "enabled": True,
             "sync": intelligence.get("sync", {}),
