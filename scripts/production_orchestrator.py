@@ -244,11 +244,9 @@ class ProductionOrchestrator:
             while True:
                 commands = self._commands(stage)
                 if stage == "render" and repairs:
-                    commands = [[
-                        "npx", "remotion", "render", "src/index.ts", "MainComp",
-                        "out/final.mp4", "--gl=swangle", "--crf=20",
-                        f"--concurrency={self.render_concurrency}",
-                    ]]
+                    commands = [[sys.executable, "scripts/render_selected_format.py",
+                                 "--format", self.output_format,
+                                 "--concurrency", self.render_concurrency]]
                 attempts = []
                 for command in commands:
                     code, output = self.runner(command, self._environment(job_id))
@@ -290,6 +288,10 @@ class ProductionOrchestrator:
                         ]
                         self.report["passed"] = False
                         return self.report
+                    self.report["passed"] = True
+                    self.report["finishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                    self.report["finalJobId"] = job_id
+                    return self.report
         self.report["passed"] = True
         self.report["finishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.report["finalJobId"] = job_id
@@ -339,6 +341,7 @@ class ProductionOrchestrator:
                 })
                 if code == 0 and verified:
                     stage_passed = True
+                    self._notify(replay)
                     break
             if not stage_passed:
                 return False
