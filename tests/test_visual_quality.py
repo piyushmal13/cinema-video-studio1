@@ -25,6 +25,35 @@ class VisualQualityTests(unittest.TestCase):
         self.assertTrue(report["passed"])
         self.assertEqual(report["audio_minus_video_sec"], 0.2)
 
+
+    def test_cinematic_plan_requires_a_minimum_share_of_real_video(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("a.jpg", "b.jpg", "c.jpg", "d.mp4"):
+                (root / name).write_bytes(name.encode())
+            scenes = [
+                {"mediaKind": "video", "mediaFile": "d.mp4"},
+                {"mediaKind": "image", "mediaFile": "a.jpg"},
+                {"mediaKind": "image", "mediaFile": "b.jpg"},
+                {"mediaKind": "image", "mediaFile": "c.jpg"},
+            ]
+            report = audit_visual_plan(scenes, root)
+            self.assertEqual(report["video_backed_scenes"], 1)
+            self.assertEqual(report["video_coverage"], 0.25)
+            self.assertFalse(report["critical_warnings"])
+
+    def test_cinematic_plan_blocks_zero_real_video(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("a.jpg", "b.jpg", "c.jpg"):
+                (root / name).write_bytes(name.encode())
+            scenes = [
+                {"mediaKind": "image", "mediaFile": name}
+                for name in ("a.jpg", "b.jpg", "c.jpg")
+            ]
+            report = audit_visual_plan(scenes, root)
+            self.assertTrue(any("Real video footage coverage" in item for item in report["critical_warnings"]))
+
     def test_detects_reused_media_across_scene_sequences(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -87,9 +116,9 @@ class VisualQualityTests(unittest.TestCase):
 
         report = audit_visual_plan(scenes, tempfile.gettempdir())
 
-        self.assertLess(report["media_coverage"], 0.5)
+        self.assertLess(report["media_coverage"], 0.75)
         self.assertTrue(
-            any("Media coverage is below 50%" in item for item in report["critical_warnings"])
+            any("Media coverage is below 75%" in item for item in report["critical_warnings"])
         )
 
     def test_cut_detection_parses_ffmpeg_scene_changes(self):
