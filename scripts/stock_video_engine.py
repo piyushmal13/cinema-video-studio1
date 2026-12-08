@@ -582,7 +582,7 @@ def fetch_wikimedia_commons_clip(
         ranked_pages.sort(key=lambda item: item[0], reverse=True)
         if not ranked_pages:
             print(f"[StockVideo] Commons found {len(candidates)} candidate(s) but none matched the subject '{query}'.")
-        for _, page in _rotated([item[1] for item in ranked_pages], variation):
+        for page in _rotated([item[1] for item in ranked_pages], variation):
             info_rows = page.get("imageinfo") or []
             if not isinstance(info_rows, list) or not info_rows or not isinstance(info_rows[0], dict):
                 continue
@@ -681,7 +681,6 @@ def fetch_wikimedia_commons_clip(
                     os.remove(tmp_path)
     except Exception as error:
         print(f"[StockVideo] Wikimedia Commons query error: {type(error).__name__}: {error}")
-        traceback.print_exc()
     return False
 
 
