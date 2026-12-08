@@ -37,6 +37,8 @@ def inspect_media_admission(video_data_path: str | Path, public_dir: str | Path 
             "passed": bool(plan.get("passed")) and not critical,
             "scene_count": len(scenes),
             "media_backed_scenes": plan.get("media_backed_scenes", 0),
+            "video_backed_scenes": plan.get("video_backed_scenes", 0),
+            "video_coverage": plan.get("video_coverage", 0.0),
             "live_action_scenes": max(
                 0,
                 len(scenes) - int(plan.get("animated_scenes", 0)) - int(plan.get("graphic_scenes", 0)),
@@ -52,6 +54,8 @@ def inspect_media_admission(video_data_path: str | Path, public_dir: str | Path 
             "passed": False,
             "scene_count": 0,
             "media_backed_scenes": 0,
+            "video_backed_scenes": 0,
+            "video_coverage": 0.0,
             "live_action_scenes": 0,
             "media_coverage": 0.0,
             "opening_media_backed": False,
