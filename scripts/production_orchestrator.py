@@ -335,9 +335,15 @@ class ProductionOrchestrator:
                 self._clear_stage_outputs(stage)
                 commands = self._commands(stage)
                 if stage == "render" and repairs:
-                    commands = [[sys.executable, "scripts/render_selected_format.py",
-                                 "--format", self.output_format,
-                                 "--concurrency", self.render_concurrency]]
+                    # Retry at reduced concurrency, then fall back to one worker
+                    # within the same render recovery budget.
+                    commands = [
+                        [sys.executable, "scripts/render_selected_format.py",
+                         "--format", self.output_format,
+                         "--concurrency", self.render_concurrency],
+                        [sys.executable, "scripts/render_selected_format.py",
+                         "--format", self.output_format, "--concurrency", "1"],
+                    ]
                 attempts = []
                 for command in commands:
                     code, output = self.runner(command, self._environment(job_id))
