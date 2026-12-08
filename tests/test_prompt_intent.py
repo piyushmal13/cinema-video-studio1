@@ -193,5 +193,84 @@ class PromptIntentTests(unittest.TestCase):
         self.assertEqual(intent.brand, "")
 
 
+    def test_rejects_voiceover_that_repeats_the_title_phrase(self):
+        narration = (
+            "Gold market pricing responds to rates. "
+            "The gold market also reflects currency demand. "
+            "Investors compare the gold market with bond yields. "
+            "Every gold market view needs a timestamp."
+        )
+        scenes = [{
+            "type": "cinema_hero",
+            "headline": "Gold prices",
+            "kicker": "MARKET",
+            "visualQuery": "gold bullion bars vault trading floor",
+            "cameraMotion": "zoom_in",
+            "sfxCue": "pulse",
+            "weight": 1.0,
+        }]
+        storyboard = {
+            "title": "Premium 30-Second Cinematic Hindi Gold-Market | Studio Production",
+            "narration": narration,
+            "scenes": scenes,
+        }
+
+        with self.assertRaisesRegex(ValueError, "repeats the title phrase"):
+            validate_storyboard(storyboard, 1)
+
+    def test_accepts_topic_specific_narration_with_natural_topic_mentions(self):
+        narration = (
+            "Gold market structure depends on more than one headline. "
+            "XAU/USD spot and COMEX futures are different instruments. "
+            "US real yields can change the opportunity cost of holding gold. "
+            "A useful analysis checks the quote timestamp and the source. "
+            "Liquidity and spreads matter during every trading session. "
+            "Without verified live data, avoid inventing a current price."
+        )
+        scenes = [{
+            "type": "cinema_hero",
+            "headline": "Gold price drivers",
+            "kicker": "MARKET",
+            "visualQuery": "gold bullion bars vault trading floor",
+            "cameraMotion": "zoom_in",
+            "sfxCue": "pulse",
+            "weight": 1.0,
+        }]
+        storyboard = {
+            "title": "Gold Market | Market Explainer",
+            "narration": narration,
+            "scenes": scenes,
+        }
+
+        result = validate_storyboard(storyboard, 1)
+        self.assertEqual(result["narration"], narration)
+
+    def test_user_supplied_script_is_not_rewritten_or_rejected_by_generated_script_gate(self):
+        narration = (
+            "Gold market, gold market: this is the script the user supplied. "
+            "The repeated phrase is intentional and must remain unchanged. "
+            "Gold market analysis needs source checks and careful context. "
+            "This exact wording belongs to the user, not the generated fallback."
+        )
+        scenes = [{
+            "type": "cinema_hero",
+            "headline": "Gold market",
+            "kicker": "OPEN",
+            "visualQuery": "gold bullion bars vault trading floor",
+            "cameraMotion": "zoom_in",
+            "sfxCue": "pulse",
+            "weight": 1.0,
+        }]
+        storyboard = {
+            "title": "Gold Market | User Script",
+            "narration": narration,
+            "scenes": scenes,
+        }
+
+        result = validate_storyboard(
+            storyboard, 1, editorial_quality_check=False
+        )
+        self.assertEqual(result["narration"], narration)
+
 if __name__ == "__main__":
     unittest.main()

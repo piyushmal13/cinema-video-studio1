@@ -18,6 +18,58 @@ except ImportError:
     from visual_quality import audit_render, audit_visual_plan
 
 
+
+GRAPHIC_LED_VIDEO_REQUIREMENT = "waived_for_explicit_graphic_led_fallback"
+
+
+def apply_media_preflight_policy(
+    plan: dict[str, Any], media_preflight: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Carry forward only an explicitly applied, verified graphic-led waiver.
+
+    The waiver applies solely to the live-action video-footage percentage. It
+    never overrides missing media, repeated assets, visual-plan defects or
+    render/OCR failures. Actual coverage remains visible in the report.
+    """
+    result = dict(plan)
+    critical = list(result.get("critical_warnings") or [])
+    preflight = media_preflight if isinstance(media_preflight, dict) else {}
+    rescue = preflight.get("graphic_rescue")
+    waiver_authorized = (
+        preflight.get("passed") is True
+        and preflight.get("video_requirement") == GRAPHIC_LED_VIDEO_REQUIREMENT
+        and isinstance(rescue, dict)
+        and rescue.get("applied") is True
+    )
+
+    waived: list[str] = []
+    retained: list[str] = []
+    video_gate = "Real video footage coverage is below 25%"
+    for warning in critical:
+        if waiver_authorized and isinstance(warning, str) and warning.startswith(video_gate):
+            waived.append(warning)
+        else:
+            retained.append(warning)
+
+    result["critical_warnings"] = retained
+    result["waived_critical_warnings"] = waived
+    result["video_requirement"] = (
+        GRAPHIC_LED_VIDEO_REQUIREMENT if waived else "enforced"
+    )
+    if waived:
+        warnings = list(result.get("warnings") or [])
+        note = (
+            "Explicit graphic-led fallback accepted: actual video coverage remains "
+            "reported; this output must not be described as live-action footage."
+        )
+        if note not in warnings:
+            warnings.append(note)
+        result["warnings"] = warnings
+    result["passed"] = bool(result.get("passed")) and not retained
+    return result
+
+
+
 def overlapping_boxes(rows: list[dict[str, Any]], threshold: float = 0.30) -> list[dict[str, Any]]:
     words = []
     for row in rows:
@@ -156,6 +208,8 @@ def main() -> int:
     parser.add_argument("--video", default="out/final.mp4")
     parser.add_argument("--report", default="out/render_quality_report.json")
     parser.add_argument("--video-data", default="public/video_data.json")
+    parser.add_argument("--media-preflight-report", default="out/media_preflight_report.json",
+                        help="Admission report used to verify any explicit graphic-led video waiver.")
     parser.add_argument("--ocr", action="store_true", help="Require OCR-based text-overlap inspection.")
     args = parser.parse_args()
 
@@ -163,6 +217,12 @@ def main() -> int:
     plan_scenes: list = []
     critical: list[str] = []
     report: dict = {}
+    try:
+        media_preflight = json.loads(
+            Path(args.media_preflight_report).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError, TypeError):
+        media_preflight = {}
     try:
         video_data = json.loads(Path(args.video_data).read_text(encoding="utf-8"))
         plan_scenes = video_data.get("scenes", [])
@@ -188,6 +248,16 @@ def main() -> int:
         }
     except (OSError, ValueError, TypeError) as error:
         report["plan"] = {"passed": False, "errors": [f"Could not inspect storyboard data: {error}"]}
+    report["plan"] = apply_media_preflight_policy(report["plan"], media_preflight)
+    critical = list(report["plan"].get("critical_warnings") or [])
+    report["media_requirement"] = {
+        "video_requirement": report["plan"].get("video_requirement", "enforced"),
+        "video_coverage": media_preflight.get("video_coverage"),
+        "graphic_rescue_applied": bool(
+            isinstance(media_preflight.get("graphic_rescue"), dict)
+            and media_preflight["graphic_rescue"].get("applied") is True
+        ),
+    }
     report["render"] = audit_render(args.video, expected_scenes=expected_scenes)
 
     # A hard-cut edit must actually show the cuts. If most planned boundaries

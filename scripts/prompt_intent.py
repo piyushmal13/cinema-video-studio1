@@ -317,9 +317,68 @@ def repair_storyboard_scene(scene: dict, index: int, narration: str) -> dict:
     return scene
 
 
+
+_SCRIPT_TITLE_NOISE = frozenset({
+    "a", "an", "and", "the", "for", "to", "of", "in", "on", "with",
+    "premium", "cinematic", "cinema", "hindi", "english", "video", "film",
+    "reel", "short", "shorts", "studio", "production", "explainer",
+    "documentary", "professional", "high", "quality", "realistic", "ultra",
+    "hd", "4k", "8k", "seconds", "second", "minutes", "minute", "sec",
+    "ifxtrades", "ifx", "trades", "test", "prompt", "topic",
+    "requested", "subject", "today", "daily", "brief", "update",
+})
+
+
+def narration_quality_issue(narration: str, title: str = "") -> str:
+    """Reject title-pasted and mechanically repeated voiceover before rendering."""
+    words = [
+        token.casefold()
+        for token in re.findall(r"[^\W_]+", narration, flags=re.UNICODE)
+    ]
+    # The normal minimum-length contract handles short scripts. Keep this
+    # editorial check focused on phrase repetition in a real voiceover.
+    if len(words) < 20:
+        return ""
+
+    sentence_forms = [
+        re.sub(r"[^\w]+", " ", sentence.casefold()).strip()
+        for sentence in re.split(r"(?<=[.!?।])\s+", narration)
+    ]
+    sentence_forms = [sentence for sentence in sentence_forms if sentence]
+    if len(sentence_forms) != len(set(sentence_forms)):
+        return "Narration repeats a complete sentence."
+
+    fourgrams: dict[tuple[str, ...], int] = {}
+    for index in range(max(0, len(words) - 3)):
+        phrase = tuple(words[index:index + 4])
+        fourgrams[phrase] = fourgrams.get(phrase, 0) + 1
+    repeated = next((phrase for phrase, count in fourgrams.items() if count >= 3), None)
+    if repeated:
+        return "Narration repeats the same four-word phrase multiple times."
+
+    title_words = [
+        token.casefold()
+        for token in re.findall(r"[^\W_]+", title, flags=re.UNICODE)
+        if token.casefold() not in _SCRIPT_TITLE_NOISE and not token.isdigit()
+    ]
+    for size in (3, 2):
+        for start in range(0, len(title_words) - size + 1):
+            phrase = tuple(title_words[start:start + size])
+            count = sum(
+                tuple(words[index:index + size]) == phrase
+                for index in range(0, len(words) - size + 1)
+            )
+            if count >= 4:
+                return "Narration repeats the title phrase instead of developing the subject."
+    return ""
+
+
+
 def validate_storyboard(
     storyboard: dict,
     min_narration_words: int,
+    *,
+    editorial_quality_check: bool = True,
 ) -> dict:
     if not isinstance(storyboard, dict):
         raise ValueError("The AI response must be a JSON object.")
@@ -334,6 +393,12 @@ def validate_storyboard(
             f"Narration is too short: {word_count} words; "
             f"at least {min_narration_words} are required."
         )
+    if editorial_quality_check:
+        quality_issue = narration_quality_issue(
+            narration, str(storyboard.get("title", ""))
+        )
+        if quality_issue:
+            raise ValueError(quality_issue)
     if not isinstance(scenes, list) or not scenes:
         raise ValueError("The AI response must contain at least one scene.")
     scenes = [
