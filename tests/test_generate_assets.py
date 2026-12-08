@@ -303,7 +303,9 @@ class GenerateAssetsTests(unittest.TestCase):
         self.assertGreaterEqual(len(result["scenes"]), 5)
         self.assertLessEqual(len(result["scenes"]), 6)
         self.assertAlmostEqual(sum(scene["weight"] for scene in result["scenes"]), 1.0)
-        self.assertIn("gold-market liquidity", result["narration"].lower())
+        self.assertIn("XAU/USD", result["narration"])
+        self.assertIn("COMEX futures", result["narration"])
+        self.assertIn("US real yields", result["narration"])
         self.assertTrue(result.get("degradedMode"))
         self.assertEqual(len({scene["visualQuery"] for scene in result["scenes"]}), len(result["scenes"]))
 
