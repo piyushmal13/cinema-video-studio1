@@ -427,6 +427,142 @@ def fetch_archive_org_clip(
     return False
 
 
+
+
+def fetch_wikimedia_commons_clip(
+    query: str,
+    output_path: str,
+    orientation: str = "portrait",
+    variation: str = "",
+    job_id: str = "",
+    ledger=None,
+) -> bool:
+    """Retrieve a commercially reusable Commons video and preserve its attribution.
+
+    Only public-domain, CC0, CC-BY and CC-BY-SA assets are accepted. Non-commercial
+    and no-derivatives licenses are deliberately excluded for brand campaigns.
+    """
+    concrete = resolve_concrete_subject(query)
+    terms = [term for term in re.findall(r"[\\w-]+", concrete) if len(term) > 2][:5]
+    if not terms:
+        return False
+
+    params = {
+        "action": "query",
+        "format": "json",
+        "generator": "search",
+        "gsrsearch": "filetype:video " + " ".join(terms),
+        "gsrnamespace": 6,
+        "gsrlimit": 10,
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata|size|mime",
+    }
+    try:
+        response = requests.get(
+            "https://commons.wikimedia.org/w/api.php",
+            params=params,
+            headers={"User-Agent": _USER_AGENT},
+            timeout=(5, 12),
+        )
+        if response.status_code != 200:
+            return False
+        pages = response.json().get("query", {}).get("pages", {})
+        candidates = list(pages.values()) if isinstance(pages, dict) else []
+        candidates = _rotated(candidates, variation)
+        for page in candidates:
+            info_rows = page.get("imageinfo") or []
+            if not info_rows:
+                continue
+            info = info_rows[0]
+            mime = str(info.get("mime", "")).lower()
+            source_url = str(info.get("url", ""))
+            if not mime.startswith("video/") or not source_url.startswith("https://upload.wikimedia.org/"):
+                continue
+            try:
+                size = int(info.get("size", 0) or 0)
+            except (TypeError, ValueError):
+                size = 0
+            if size <= 0 or size > 100 * 1024 * 1024:
+                continue
+
+            metadata = info.get("extmetadata") or {}
+            def meta_value(key: str) -> str:
+                value = metadata.get(key, {})
+                if isinstance(value, dict):
+                    return re.sub(r"<[^>]+>", "", html.unescape(str(value.get("value", "")))).strip()
+                return str(value or "").strip()
+
+            license_name = meta_value("LicenseShortName")
+            license_url = meta_value("LicenseUrl")
+            normalized = re.sub(r"[^a-z0-9]+", "", license_name.casefold())
+            allowed = (
+                normalized in {"cc0", "cc01", "publicdomain", "pd"}
+                or normalized.startswith("ccby")
+                or normalized.startswith("ccbysa")
+            )
+            if not allowed or "nc" in normalized or "nd" in normalized:
+                continue
+
+            title = str(page.get("title", ""))
+            artist = meta_value("Artist")
+            credit = meta_value("Credit")
+            attribution = artist or credit or "Wikimedia Commons contributor"
+            description = meta_value("ImageDescription")
+            fingerprint = hashlib.sha256(source_url.encode("utf-8")).hexdigest()
+            if _recently_used(ledger, fingerprint, job_id):
+                continue
+
+            with tempfile.NamedTemporaryFile(suffix=Path(source_url).suffix or ".video", delete=False) as tmp:
+                tmp_path = tmp.name
+            try:
+                download = requests.get(
+                    source_url,
+                    headers={"User-Agent": _USER_AGENT},
+                    stream=True,
+                    timeout=(5, 30),
+                )
+                if download.status_code != 200:
+                    continue
+                total = 0
+                with open(tmp_path, "wb") as target:
+                    for chunk in download.iter_content(chunk_size=65536):
+                        if not chunk:
+                            continue
+                        total += len(chunk)
+                        if total > 100 * 1024 * 1024:
+                            break
+                        target.write(chunk)
+                if total <= 0 or total > 100 * 1024 * 1024:
+                    continue
+                if not trim_and_scale_clip(tmp_path, output_path, orientation):
+                    continue
+
+                provenance = {
+                    "provider": "Wikimedia Commons",
+                    "source_url": source_url,
+                    "file_page": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"), safe=":/"),
+                    "title": title,
+                    "license": license_name,
+                    "license_url": license_url,
+                    "attribution": attribution,
+                    "description": description,
+                    "commercial_use_screened": True,
+                }
+                Path(output_path + ".license.json").write_text(
+                    json.dumps(provenance, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+                _remember(ledger, fingerprint, job_id, concrete, "wikimedia-commons")
+                print(f"[StockVideo] Licensed Wikimedia Commons footage retrieved for '{concrete}' ({license_name})")
+                return True
+            finally:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+    except Exception as error:
+        print(f"[StockVideo] Wikimedia Commons query error: {error}")
+    return False
+
+
 def fetch_best_real_video(
     query: str,
     output_path: str,
@@ -435,7 +571,7 @@ def fetch_best_real_video(
     job_id: str = "",
     ledger=None,
 ) -> bool:
-    """Waterfall search across Pexels, Pixabay, and Archive.org to retrieve a genuine video."""
+    """Waterfall across paid-key-free and configured providers for genuine video footage."""
     options = {
         "variation": variation,
         "job_id": job_id,
@@ -447,7 +583,10 @@ def fetch_best_real_video(
     # 2. Pixabay
     if fetch_pixabay_video(query, output_path, orientation, **options):
         return True
-    # 3. Archive.org
+    # 3. Wikimedia Commons: public API, license screened, attribution preserved.
+    if fetch_wikimedia_commons_clip(query, output_path, orientation, **options):
+        return True
+    # 4. Internet Archive: last-resort historical/public-domain footage.
     if fetch_archive_org_clip(query, output_path, orientation, **options):
         return True
     return False
