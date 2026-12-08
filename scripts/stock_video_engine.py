@@ -573,6 +573,10 @@ def fetch_wikimedia_commons_clip(
             # Commons search already constrains results with the concrete query.
             # Retain a candidate with an exact subject-token match even when its
             # long descriptive metadata lowers the blended precision score.
+            print(
+                f"[StockVideo] Commons relevance {relevance['score']:.3f} "
+                f"for {page.get('title', 'untitled')}: matched={relevance['matched_terms']}"
+            )
             if relevance["accepted"] or relevance["matched_terms"]:
                 ranked_pages.append((relevance["score"], page))
         ranked_pages.sort(key=lambda item: item[0], reverse=True)
