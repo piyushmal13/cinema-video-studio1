@@ -7,6 +7,7 @@ from scripts.agent_system import (
     DEPARTMENTS,
     build_department_plan,
     detect_production_mode,
+    evidence_preflight,
 )
 
 
@@ -38,6 +39,26 @@ class AgentSystemTests(unittest.TestCase):
         self.assertEqual(manifest["summary"]["completed"], 1)
         self.assertEqual(manifest["summary"]["failed"], 1)
         self.assertEqual(manifest["execution"][1]["error_type"], "ValueError")
+
+    def test_dependencies_must_complete_before_downstream_agent_runs(self):
+        plan = build_department_plan("Create a short film")
+        coordinator = AgentCoordinator("job-deps", plan)
+        with self.assertRaisesRegex(RuntimeError, "dependencies"):
+            coordinator.run("story_architect", lambda: "should not run")
+        coordinator.run("executive_producer", lambda: "brief accepted")
+        coordinator.run("story_architect", lambda: "story shape")
+        coordinator.run("subject_fact_checker", lambda: "evidence preflight")
+        self.assertEqual(coordinator.run("scriptwriter", lambda: "script"), "script")
+
+    def test_evidence_preflight_never_claims_truth_validation(self):
+        report = evidence_preflight(
+            "Gold rose 2.5% today",
+            "Source: https://example.com/market/gold",
+        )
+        self.assertEqual(report["review_type"], "evidence_preflight")
+        self.assertEqual(report["source_urls_seen"], 1)
+        self.assertEqual(report["specific_numeric_claims_in_brief"], 1)
+        self.assertIn("require_primary_source_validation", report["decision"])
 
     def test_manifest_is_written_atomically(self):
         plan = build_department_plan("Create a general short film")
