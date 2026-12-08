@@ -36,7 +36,7 @@ except ImportError:
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
 
 DEFAULT_STAGES = (
-    "generate", "render", "quality_gate", "final_frame", "publish"
+    "generate", "media_preflight", "render", "quality_gate", "final_frame", "publish"
 )
 
 
@@ -108,16 +108,38 @@ def verify_mp4(root: Path) -> tuple[bool, str]:
 
 
 def verify_report(name: str) -> Callable[[Path], tuple[bool, str]]:
+    """Require an explicit positive QA verdict; missing passed is not success."""
     def check(root: Path) -> tuple[bool, str]:
         path = root / "out" / name
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
             return False, f"{name} missing or invalid: {error}"
-        if payload.get("passed") is False:
-            return False, f"{name} did not pass"
-        return True, f"{name} passed"
+        if not isinstance(payload, dict) or payload.get("passed") is not True:
+            return False, f"{name} did not explicitly pass"
+        return True, f"{name} explicitly passed"
     return check
+
+
+def verify_social_package(root: Path) -> tuple[bool, str]:
+    """Verify the real post-production contract, not a QA passed flag."""
+    package_path = root / "out" / "social_package.json"
+    caption_path = root / "out" / "telegram_caption.txt"
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return False, f"social_package.json missing or invalid: {error}"
+    required = ("title", "caption", "platform_copy", "hashtags")
+    missing = [key for key in required if not package.get(key)]
+    if missing:
+        return False, "social package missing required fields: " + ", ".join(missing)
+    try:
+        caption = caption_path.read_text(encoding="utf-8").strip()
+    except OSError as error:
+        return False, f"Telegram caption missing: {error}"
+    if not caption or caption != str(package["caption"]).strip():
+        return False, "Telegram caption is empty or does not match the publishing package"
+    return True, "social package and Telegram caption verified"
 
 
 class ProductionOrchestrator:
@@ -153,6 +175,11 @@ class ProductionOrchestrator:
         python = sys.executable
         if stage == "generate":
             return [[python, "scripts/generate_assets.py"]]
+        if stage == "media_preflight":
+            return [[python, "scripts/media_preflight.py",
+                     "--video-data", "public/video_data.json",
+                     "--public-dir", "public",
+                     "--report", "out/media_preflight_report.json"]]
         if stage == "render":
             return [["npm", "run", "build"]]
         if stage == "quality_gate":
@@ -165,9 +192,9 @@ class ProductionOrchestrator:
                      "--report", "out/final_frame_report.json"]]
         if stage == "publish":
             return [[python, "scripts/post_production.py",
-                     "--video-data", "public/video_data.json",
+                     "--data", "public/video_data.json",
                      "--video", "out/final.mp4",
-                     "--report", "out/social_package.json"]]
+                     "--output-dir", "out"]]
         raise ValueError(f"Unknown stage: {stage}")
 
     def _verify(self, stage: str) -> tuple[bool, str]:
@@ -177,6 +204,8 @@ class ProductionOrchestrator:
                 return video_ok, video_detail
             agents_ok, agents_detail = verify_agent_manifest(self.root)
             return agents_ok, f"{video_detail}; {agents_detail}"
+        if stage == "media_preflight":
+            return verify_report("media_preflight_report.json")(self.root)
         if stage == "render":
             return verify_mp4(self.root)
         if stage == "quality_gate":
@@ -184,7 +213,7 @@ class ProductionOrchestrator:
         if stage == "final_frame":
             return verify_report("final_frame_report.json")(self.root)
         if stage == "publish":
-            return verify_report("social_package.json")(self.root)
+            return verify_social_package(self.root)
         return False, f"Unknown stage: {stage}"
 
     def run(self) -> dict[str, Any]:
