@@ -1,5 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { SceneItem } from '../types';
 import { Hybrid3DStage } from './Hybrid3DStage';
 import { ThreeDCharacterWorld } from './ThreeDCharacterWorld';
@@ -52,15 +52,20 @@ const Headline: React.FC<{
     <div style={{
       display: 'flex',
       flexWrap: 'wrap',
+      // Without this the column flexbox shrinks the headline to one row height
+      // and the remaining rows paint over the subline below.
+      flexShrink: 0,
       justifyContent: 'center',
       alignItems: 'baseline',
       columnGap: size * 0.24,
-      rowGap: size * 0.02,
+      // A wrapped headline needs real leading. At 0.98 the second row's caps
+      // grew past the box and collided with the subline underneath it.
+      rowGap: size * 0.12,
       width: '100%',
       fontFamily: '"Montserrat", "Arial Black", system-ui, sans-serif',
       fontWeight: 900,
       fontSize: size,
-      lineHeight: 0.98,
+      lineHeight: 1.08,
       letterSpacing: '-0.035em',
       textAlign: 'center',
       textTransform: 'uppercase',
@@ -501,6 +506,18 @@ export const ViralScene: React.FC<{
 
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: portrait ? '0 6%' : '0 10%' }}>
+      {/* A real photograph, when the production has one, sits under the type
+          behind a scrim. The full-frame layout used to drop every downloaded
+          frame and render only gradients, which read as a slide deck. */}
+      {scene.mediaKind === 'image' && scene.mediaFile ? (
+        <>
+          <Img
+            src={staticFile(scene.mediaFile)}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.68 }}
+          />
+          <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(3,7,13,0.78) 0%, rgba(3,7,13,0.44) 40%, rgba(3,7,13,0.88) 100%)' }} />
+        </>
+      ) : null}
       {/* Static depth field: no transforms, so the type can never shake. */}
       <Backdrop themeColor={themeColor} seed={artSeed} />
       {/* The 3D figure is a fallback presence, not the default hero. A hook
@@ -538,6 +555,7 @@ export const ViralScene: React.FC<{
         />
         {subline && (
           <div style={{
+            flexShrink: 0,
             maxWidth: 820,
             textAlign: 'center',
             fontFamily: '"Inter", system-ui, sans-serif',

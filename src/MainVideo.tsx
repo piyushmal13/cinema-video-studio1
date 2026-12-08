@@ -364,12 +364,12 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     effects={scene.effects}
                   >
                   <CinemaBackdrop
-                    mediaFile={graphicMode ? '' : cleanMedia}
-                    mediaKind={graphicMode || textOnly || animated ? 'none' : scene.mediaKind}
+                    mediaFile={textOnly || animated ? '' : cleanMedia}
+                    mediaKind={textOnly || animated ? 'none' : scene.mediaKind}
                     cameraMotion={scene.cameraMotion}
                     sceneType={scene.type}
                     visualTreatment={scene.visualTreatment}
-                    mediaFiles={graphicMode || textOnly || animated ? [] : scene.mediaFiles}
+                    mediaFiles={textOnly || animated ? [] : scene.mediaFiles}
                     sceneIndex={index}
                     motionDurationInFrames={durationFrames}
                     beatSync={videoData.beatSync}
@@ -423,11 +423,15 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       />
                     )}
                   </ShotMotion>
-                  <CaptionInterrupt
-                    sceneStartSec={scene.startSec}
-                    themeColor={themeColor}
-                    craft={scene.craft}
-                  />
+                  {/* The interrupt line is a landscape/lower-third device. In the
+                      full-frame vertical layout it painted over the headline. */}
+                  {!graphicMode && !animated && (
+                    <CaptionInterrupt
+                      sceneStartSec={scene.startSec}
+                      themeColor={themeColor}
+                      craft={scene.craft}
+                    />
+                  )}
                   {index === scenes.length - 1 && scene.sourceNote && (
                     <div style={{
                       position: 'absolute', left: '8%', right: '8%', bottom: '13%',
