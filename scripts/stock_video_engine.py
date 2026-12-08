@@ -13,6 +13,7 @@ instead of defaulting to static still photos.
 from __future__ import annotations
 
 import hashlib
+import html
 import os
 import re
 import shutil
