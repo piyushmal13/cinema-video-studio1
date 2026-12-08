@@ -301,12 +301,20 @@ const Orbit: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> =
   );
 };
 
-const Backdrop: React.FC<{ themeColor: string; seed: number }> = ({ themeColor, seed }) => {
+const Backdrop: React.FC<{ themeColor: string; seed: number; hasMedia: boolean }> = ({ themeColor, seed, hasMedia }) => {
   const originX = [28, 50, 72][seed % 3];
   const originY = [24, 36, 52][Math.floor(seed / 3) % 3];
   const ringLeft = seed % 2 === 0;
+  const editorialPalettes = [
+    "linear-gradient(145deg, #164E63 0%, #0F766E 46%, #172554 100%)",
+    "linear-gradient(145deg, #7C2D12 0%, #9A3412 48%, #3F1D2E 100%)",
+    "linear-gradient(145deg, #1E3A8A 0%, #2563EB 48%, #312E81 100%)",
+    "linear-gradient(145deg, #365314 0%, #4D7C0F 48%, #164E63 100%)",
+    "linear-gradient(145deg, #713F12 0%, #A16207 48%, #7C2D12 100%)",
+    "linear-gradient(145deg, #334155 0%, #475569 48%, #155E75 100%)",
+  ];
   return (
-    <AbsoluteFill>
+    <AbsoluteFill style={{ background: hasMedia ? "transparent" : editorialPalettes[seed % editorialPalettes.length] }}>
       <AbsoluteFill style={{ background: `radial-gradient(ellipse at ${originX}% ${originY}%, ${themeColor}2b 0%, transparent 62%)` }} />
       <AbsoluteFill style={{
         backgroundImage: 'radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px)',
@@ -519,7 +527,7 @@ export const ViralScene: React.FC<{
         </>
       ) : null}
       {/* Static depth field: no transforms, so the type can never shake. */}
-      <Backdrop themeColor={themeColor} seed={artSeed} />
+      <Backdrop themeColor={themeColor} seed={artSeed} hasMedia={scene.mediaKind === "image" || scene.mediaKind === "video"} />
       {/* The 3D figure is a fallback presence, not the default hero. A hook
           scene that actually has a photograph shows the photograph. */}
       {!character && craft?.role === 'hook' && scene.mediaKind === 'none' && (
