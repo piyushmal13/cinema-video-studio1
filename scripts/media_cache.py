@@ -103,6 +103,12 @@ class MediaAssetCache:
         self.root.mkdir(parents=True, exist_ok=True)
         destination = self.root / f"{self._key(query, orientation, variation)}{extension}"
         shutil.copyfile(source_path, destination)
+        source_license = Path(str(source_path) + ".license.json")
+        destination_license = Path(str(destination) + ".license.json")
+        if source_license.is_file():
+            shutil.copyfile(source_license, destination_license)
+        else:
+            destination_license.unlink(missing_ok=True)
         self._prune()
         return destination
 
