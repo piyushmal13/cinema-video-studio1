@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -89,6 +90,11 @@ class PostProductionTests(unittest.TestCase):
             self.assertEqual(package["render_quality"], quality)
             saved = json.loads((root / "out" / "social_package.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["render_quality"]["duration_sec"], 42.0)
+            manifest = json.loads((root / "out" / "delivery_manifest.json").read_text(encoding="utf-8"))
+            self.assertTrue(manifest["delivery_ready"])
+            digest = hashlib.sha256((root / "out" / "social_package.json").read_bytes()).hexdigest()
+            self.assertEqual(manifest["artifacts"]["social_package"]["sha256"], digest)
+            self.assertTrue(manifest["artifacts"]["telegram_caption"]["verified"])
 
     def test_degraded_mode_is_disclosed_in_package_metadata(self):
         package = build_social_package({
