@@ -90,9 +90,14 @@ def main() -> int:
     parser.add_argument("--output-dir", default="out/reference_media")
     parser.add_argument("--manifest", default="out/reference_manifest.json")
     args = parser.parse_args()
-    token = os.environ.get("BOT_TOKEN", "").strip()
+    # Support both naming conventions: render-video.yml sets BOT_TOKEN
+    # while other callers may set TELEGRAM_BOT_TOKEN.
+    token = (
+        os.environ.get("BOT_TOKEN", "").strip()
+        or os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    )
     if not token:
-        parser.error("BOT_TOKEN environment variable is required")
+        parser.error("BOT_TOKEN (or TELEGRAM_BOT_TOKEN) environment variable is required")
     manifest = fetch_reference(args.file_id, args.kind, args.mime_type, args.output_dir, token)
     target = Path(args.manifest)
     target.parent.mkdir(parents=True, exist_ok=True)

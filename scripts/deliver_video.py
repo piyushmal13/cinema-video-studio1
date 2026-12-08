@@ -275,10 +275,20 @@ def main() -> None:
         if caption_path.is_file():
             caption = caption_path.read_text(encoding="utf-8").strip() or caption
     thumbnail = Path(args.thumbnail)
+    # Support both naming conventions: render-video.yml sets BOT_TOKEN/CHAT_ID
+    # while full-production.yml sets TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID.
+    bot_token = (
+        os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+        or os.environ.get("BOT_TOKEN", "").strip()
+    )
+    chat_id = (
+        os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+        or os.environ.get("CHAT_ID", "").strip()
+    )
     deliver_video(
         args.video,
-        os.environ.get("BOT_TOKEN", ""),
-        os.environ.get("CHAT_ID", ""),
+        bot_token,
+        chat_id,
         caption=caption,
         thumbnail_path=thumbnail if thumbnail.is_file() else None,
     )

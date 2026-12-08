@@ -24,6 +24,17 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Telegram progress - runner accepted
+        if: always()
+        continue-on-error: true
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ github.event.client_payload.chat_id || secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/telegram_status.py --stage planning --message "Production runner picked up the job; starting setup."
+
       - name: Restore reusable media cache
         uses: actions/cache@v4
         with:

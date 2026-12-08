@@ -49,6 +49,10 @@ def main() -> int:
     request_id = os.environ.get("CINEMA_JOB_ID", "").strip()
     if not base or not secret or not request_id:
         print("Progress callback skipped: set CINEMA_WORKER_URL, PIPELINE_CALLBACK_SECRET and CINEMA_JOB_ID.")
+        # Fall back to a direct Telegram message so progress is never silently
+        # dropped (which would leave /status stuck on "queued").
+        if not args.quiet:
+            send_direct(args.message)
         return 0
 
     payload = json.dumps({
