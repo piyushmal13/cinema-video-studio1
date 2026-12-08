@@ -93,7 +93,7 @@ jobs:
           import auto_editor, edge_tts, gradio_client, gtts, librosa, mutagen, PIL, soundfile
           print("All required Python production dependencies imported successfully.")
           PY
-          npx remotion --version
+          npm ls remotion @remotion/cli --depth=0
 
       - name: Inspect runner compute and model admission
         run: |
