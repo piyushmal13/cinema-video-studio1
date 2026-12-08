@@ -261,15 +261,23 @@ class ProductionOrchestrator:
                 })
                 if stage in {"quality_gate", "final_frame"}:
                     # A visual/QA failure means regenerate and re-render.
-                    self._retry_from("generate", job_id)
+                    recovered = self._retry_from("generate", job_id)
+                    if not recovered:
+                        self.report["errors"] = self.report.get("errors", []) + [
+                            "Repair replay stopped because an upstream stage failed verification"
+                        ]
+                        self.report["passed"] = False
+                        return self.report
         self.report["passed"] = True
         self.report["finishedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.report["finalJobId"] = job_id
         return self.report
 
-    def _retry_from(self, stage: str, job_id: str) -> None:
+    def _retry_from(self, stage: str, job_id: str) -> bool:
+        """Replay downstream stages, stopping immediately on any failed contract."""
         index = list(self.stages).index(stage)
         for replay in self.stages[index:]:
+            stage_passed = False
             for command in self._commands(replay):
                 code, output = self.runner(command, self._environment(job_id))
                 verified, detail = self._verify(replay)
@@ -283,7 +291,11 @@ class ProductionOrchestrator:
                     "repairPass": True,
                 })
                 if code == 0 and verified:
+                    stage_passed = True
                     break
+            if not stage_passed:
+                return False
+        return True
 
 
 def main() -> int:
