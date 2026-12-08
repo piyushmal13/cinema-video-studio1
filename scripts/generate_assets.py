@@ -2798,7 +2798,11 @@ def enforce_explainer_visuals(
 def main():
     offline_mode = os.environ.get("CINEMA_OFFLINE") == "1"
     trending_context = ""
-    agent_coordinator = AgentCoordinator(JOB_ID, build_department_plan(RAW_PROMPT))
+    agent_coordinator = AgentCoordinator(
+        JOB_ID,
+        build_department_plan(RAW_PROMPT),
+        auto_flush=True,
+    )
 
     route = agent_coordinator.run(
         "executive_producer",
