@@ -38,7 +38,8 @@ except ImportError:
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
 
 DEFAULT_STAGES = (
-    "generate", "media_preflight", "render", "enhance", "quality_gate", "final_frame", "publish"
+    "generate", "media_preflight", "render", "enhance", "quality_gate",
+    "frame_qa", "final_frame", "publish",
 )
 
 
@@ -124,6 +125,17 @@ def verify_video_data(root: Path) -> tuple[bool, str]:
         return False, "a scene is missing its keyframe craft plan"
     if not data.get("words") or not data.get("totalDurationSec"):
         return False, "voice timings or duration are missing"
+    # Provenance guard: the checked-in sample storyboard has no production id.
+    # A real job always stamps one. Without this, a failed generation could fall
+    # through to the sample file and be delivered as if it were the brief.
+    job_id = str(data.get("jobId") or "").strip()
+    if not job_id:
+        return False, (
+            "storyboard has no production id; the repository sample is not a "
+            "deliverable production"
+        )
+    if data.get("sample") is True or str(data.get("productionKind", "")).casefold() == "sample":
+        return False, "storyboard is marked as a sample; a real production is required"
     timing_ok, timing_detail = verify_timing_contract(data)
     if not timing_ok:
         return False, timing_detail
@@ -253,6 +265,7 @@ class ProductionOrchestrator:
             "render": ("out/final.mp4", "out/final_16x9.mp4"),
             "enhance": ("out/enhancement_report.json",),
             "quality_gate": ("out/render_quality_report.json",),
+            "frame_qa": ("out/frame_qa_report.json", "out/qc_team_report.json"),
             "final_frame": ("out/final_frame_report.json",),
             "publish": ("out/social_package.json", "out/telegram_caption.txt",
                         "out/social_caption.md", "out/cover.jpg", "out/delivery_manifest.json"),
@@ -291,6 +304,13 @@ class ProductionOrchestrator:
             return [[python, "scripts/render_quality_gate.py",
                      "--video", "out/final.mp4",
                      "--report", "out/render_quality_report.json", "--ocr"]]
+        if stage == "frame_qa":
+            return [[python, "scripts/qc_team.py",
+                     "--video", "out/final.mp4",
+                     "--video-data", "public/video_data.json",
+                     "--quality-report", "out/render_quality_report.json",
+                     "--frame-report", "out/frame_qa_report.json",
+                     "--report", "out/qc_team_report.json"]]
         if stage == "final_frame":
             return [[python, "scripts/final_frame_verification.py",
                      "--video", "out/final.mp4",
@@ -321,6 +341,18 @@ class ProductionOrchestrator:
             return True, f"optional finishing pass reported: {payload.get('reason', payload.get('status', 'completed'))}"
         if stage == "quality_gate":
             return verify_report("render_quality_report.json")(self.root)
+        if stage == "frame_qa":
+            verified, detail = verify_report("qc_team_report.json")(self.root)
+            if not verified:
+                return verified, detail
+            try:
+                payload = json.loads((self.root / "out" / "qc_team_report.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError) as error:
+                return False, f"qc_team_report.json missing or invalid: {error}"
+            failed = payload.get("failed")
+            if failed:
+                return False, "QC specialists failed: " + ", ".join(str(item) for item in failed)
+            return True, f"{payload.get('specialists', 0)} QC specialists passed every frame check"
         if stage == "final_frame":
             return verify_report("final_frame_report.json")(self.root)
         if stage == "publish":
@@ -328,6 +360,48 @@ class ProductionOrchestrator:
         return False, f"Unknown stage: {stage}"
 
     def run(self) -> dict[str, Any]:
+        report = self._run_stages()
+        return self._write_gate_summary(report)
+
+    def _write_gate_summary(self, report: dict[str, Any]) -> dict[str, Any]:
+        """Write one synchronized list of every gate and its verdict.
+
+        The workflow verifies this file instead of re-reading each report, so a
+        gate can not pass in one place and be ignored in another.
+        """
+        gates: list[dict[str, Any]] = []
+        for stage in self.stages:
+            attempts = [item for item in report.get("stages", []) if item.get("stage") == stage]
+            final = attempts[-1] if attempts else None
+            gates.append({
+                "stage": stage,
+                "passed": bool(final and final.get("exitCode") == 0 and final.get("verified") is True),
+                "attempts": len(attempts),
+                "detail": (final or {}).get("detail", "stage did not run"),
+            })
+        summary = {
+            "schema_version": 1,
+            "job_id": report.get("finalJobId"),
+            "passed": bool(report.get("passed")) and all(gate["passed"] for gate in gates),
+            "repairs": len(report.get("repairs", [])),
+            "gates": gates,
+            "failed_gates": [gate["stage"] for gate in gates if not gate["passed"]],
+            "errors": report.get("errors", []),
+            "finished_at": report.get("finishedAt"),
+        }
+        report["gate_summary"] = summary
+        try:
+            target = self.root / "out" / "production_gate_summary.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temporary = target.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+            temporary.replace(target)
+        except OSError as error:
+            report["errors"] = report.get("errors", []) + [f"Could not write gate summary: {error}"]
+            report["passed"] = False
+        return report
+
+    def _run_stages(self) -> dict[str, Any]:
         job_id = os.environ.get("CINEMA_JOB_ID") or uuid.uuid4().hex
         repairs = 0
         for stage in self.stages:
@@ -376,7 +450,7 @@ class ProductionOrchestrator:
                     "jobId": job_id,
                     "reason": attempts[-1]["detail"] if attempts else "unknown",
                 })
-                if stage in {"media_preflight", "quality_gate", "final_frame"}:
+                if stage in {"media_preflight", "quality_gate", "frame_qa", "final_frame"}:
                     # A visual/QA failure means regenerate and re-render.
                     recovered = self._retry_from("generate", job_id)
                     if not recovered:
@@ -404,6 +478,7 @@ class ProductionOrchestrator:
             "render": ("assembly", "The master video has rendered; running final quality checks."),
             "enhance": ("assembly", "Optional finishing pass complete; running final quality checks."),
             "quality_gate": ("quality", "Technical, visual and audio checks passed."),
+            "frame_qa": ("quality", "Every frame passed the pixel, motion, colour, text and audio inspection."),
             "final_frame": ("quality", "The ending frame passed final inspection."),
             "publish": ("delivery", "Captions, cover and publishing package are verified."),
         }

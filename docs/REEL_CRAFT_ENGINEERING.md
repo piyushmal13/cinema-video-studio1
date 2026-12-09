@@ -69,8 +69,23 @@ The plan is consumed on the render side by:
   word-by-word reveals use the authored `typography.wordHits` and accent word;
 - `src/MainVideo.tsx` — threads `scene.craft` into all of the above.
 
-Static sample data without `craft` still renders through the original springs,
-so the change is backward compatible.
+Static sample data without `craft` no longer renders as a frozen card.
+`resolveSceneCraft()` in `src/choreography/keyframes.ts` returns a valid
+plan for every scene: the authored one when it exists, otherwise a plan with
+the same grammar (entry, reveal, camera drift, beat punch, exit) derived from
+the scene's own timing, camera motion and headline. The same function drops
+unrenderable keyframes (NaN time, zero duration, wrong property) and clamps
+scale, rotation and opacity, so a damaged plan can not black out a frame.
+
+The renderer also honours all three `typography.mode` values now:
+`stagger_burst` for the hook, `word_by_word` for body scenes and `resolve`
+for the payoff, where the line converges from a spread with a short blur. A
+`loopRhyme` payoff skips the exit rise so the last frame matches the opening
+framing.
+
+`scripts/viral_craft.py` exposes `validate_edit_plan()`, which reports missing
+entry/reveal keyframes, unknown easings, non-positive durations and out-of-range
+opacity before a plan reaches the renderer.
 
 ## Data contract
 

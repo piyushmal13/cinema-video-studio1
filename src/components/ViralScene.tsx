@@ -44,7 +44,8 @@ const Headline: React.FC<{
   delays?: number[];
   accent?: number;
   stagger?: boolean;
-}> = ({ text, themeColor, frame, size, delay = 2, delays, accent, stagger = false }) => {
+  resolve?: boolean;
+}> = ({ text, themeColor, frame, size, delay = 2, delays, accent, stagger = false, resolve = false }) => {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return null;
   const longest = accent === undefined ? accentWordIndex(words) : Math.min(accent, words.length - 1);
@@ -72,11 +73,26 @@ const Headline: React.FC<{
       color: '#FFFFFF',
     }}>
       {words.map((word, index) => {
-        const hit = delays && index < delays.length ? delays[index] : delay + index * 2.2;
-        const p = enter(frame, hit, stagger ? 9 : 14);
+        const baseHit = delays && delays.length ? delays[0] : delay;
+        const hit = resolve
+          ? baseHit + index * 0.8
+          : delays && index < delays.length
+            ? delays[index]
+            : delay + index * 2.2;
+        const p = enter(frame, hit, stagger ? 9 : resolve ? 18 : 14);
         const marked = index === longest || accentWords.has(word.toLowerCase().replace(/[^a-z]/g, ''));
+        // A payoff line resolves as a block: words converge from a spread with
+        // a short blur, which reads as a designed lock-up, not a title card.
+        const spread = resolve ? (1 - p) * (index - (words.length - 1) / 2) * size * 0.24 : 0;
+        const settle = resolve ? 0.9 + p * 0.1 : 1;
         return (
-          <span key={`${word}-${index}`} style={{ position: 'relative', display: 'inline-block', opacity: p, transform: `translateY(${(1 - p) * size * 0.32}px)` }}>
+          <span key={`${word}-${index}`} style={{
+            position: 'relative',
+            display: 'inline-block',
+            opacity: p,
+            transform: `translate(${spread}px, ${(1 - p) * size * (resolve ? 0.2 : 0.32)}px) scale(${settle})`,
+            filter: resolve && p < 0.99 ? `blur(${(1 - p) * 5}px)` : undefined,
+          }}>
             {marked && (
               <span style={{
                 position: 'absolute',
@@ -560,6 +576,7 @@ export const ViralScene: React.FC<{
           delays={wordDelays}
           accent={craft?.typography?.accentWord}
           stagger={craft?.typography?.mode === 'stagger_burst'}
+          resolve={craft?.typography?.mode === 'resolve'}
         />
         {subline && (
           <div style={{

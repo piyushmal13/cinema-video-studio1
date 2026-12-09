@@ -5,6 +5,7 @@ from pathlib import Path
 from scripts.agent_system import (
     AgentCoordinator,
     DEPARTMENTS,
+    QC_DEPARTMENTS,
     build_department_plan,
     detect_production_mode,
     evidence_preflight,
@@ -12,9 +13,14 @@ from scripts.agent_system import (
 
 
 class AgentSystemTests(unittest.TestCase):
-    def test_registry_has_twenty_named_departments(self):
-        self.assertEqual(len(DEPARTMENTS), 20)
-        self.assertEqual(len({item.key for item in DEPARTMENTS}), 20)
+    def test_registry_has_unique_named_departments(self):
+        self.assertEqual(len(DEPARTMENTS), 26)
+        self.assertEqual(len({item.key for item in DEPARTMENTS}), 26)
+
+    def test_qc_team_keys_exist_in_the_registry(self):
+        keys = {item.key for item in DEPARTMENTS}
+        self.assertEqual(len(QC_DEPARTMENTS), 6)
+        self.assertTrue(set(QC_DEPARTMENTS) <= keys)
 
     def test_production_modes_are_selected_from_the_brief(self):
         self.assertEqual(detect_production_mode("Today's forex market update"), "market_update")
@@ -63,7 +69,7 @@ class AgentSystemTests(unittest.TestCase):
         self.assertEqual(manifest["summary"]["completed_invocations"], 2)
         producer = next(item for item in manifest["departments"] if item["key"] == "executive_producer")
         self.assertEqual(producer["status"], "completed")
-        self.assertEqual(manifest["summary"]["unique_departments_total"], 20)
+        self.assertEqual(manifest["summary"]["unique_departments_total"], 26)
 
     def test_dependencies_must_complete_before_downstream_agent_runs(self):
         plan = build_department_plan("Create a short film")

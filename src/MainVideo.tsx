@@ -39,6 +39,7 @@ import { EditorialAtmosphere } from './components/EditorialAtmosphere';
 import { ProductionSignature } from './components/ProductionSignature';
 import { VideoProps, SceneItem } from './types';
 import { readableTextColor } from './utils/color';
+import { resolveSceneCraft } from './choreography/keyframes';
 
 const defaultVideoData = rawVideoData as VideoProps;
 
@@ -317,6 +318,9 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
       <TransitionSeries>
         {scenes.map((scene, index) => {
           const durationFrames = paddedDurations[index];
+          // Every scene animates. A production without an authored edit plan
+          // gets the same keyframe grammar derived from its own timing.
+          const craft = resolveSceneCraft(scene, index, scenes.length);
           const textOnly = scene.visualTreatment === 'kinetic_typography'
             || scene.visualTreatment === 'minimal_kinetic'
             || scene.type === 'kinetic_type';
@@ -358,7 +362,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     durationInFrames={durationFrames}
                     cameraMotion={scene.cameraMotion}
                     beatTimestamps={videoData.beatTimestamps}
-                    craft={scene.craft}
+                    craft={craft}
                     accentColor={themeColor}
                     mood={scene.mood}
                     effects={scene.effects}
@@ -400,7 +404,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     durationInFrames={durationFrames}
                     cameraMotion={scene.cameraMotion}
                     accent={textOnly}
-                    craft={scene.craft}
+                    craft={craft}
                   >
                     {graphicMode || animated ? (
                       <ViralScene
@@ -410,11 +414,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                         count={scenes.length}
                         character={showCast}
                         seed={videoSeed}
-                        craft={scene.craft}
+                        craft={craft}
                       />
                     ) : (
                       <SceneDirector
-                        scene={scene}
+                        scene={{ ...scene, craft }}
                         themeColor={themeColor}
                         sceneIndex={index}
                         sceneCount={scenes.length}
@@ -429,7 +433,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     <CaptionInterrupt
                       sceneStartSec={scene.startSec}
                       themeColor={themeColor}
-                      craft={scene.craft}
+                      craft={craft}
                     />
                   )}
                   {index === scenes.length - 1 && scene.sourceNote && (

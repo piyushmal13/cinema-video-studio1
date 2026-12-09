@@ -45,8 +45,25 @@ DEPARTMENTS: tuple[Department, ...] = (
     Department("audio_director", "Voice & Sound Director", "Direct voice, timing, score, sound effects and loudness.", ("scriptwriter",)),
     Department("editor", "Senior Film Editor", "Assemble pace, continuity, transitions, captions and finishing.", ("visual_art_director", "audio_director")),
     Department("film_critic", "Independent Film Critic", "Review pre-render visual coverage, repetition and known technical risks.", ("visual_art_director", "audio_director")),
+    Department("frame_pixel_inspector", "Frame Pixel Inspector", "Measure every rendered frame for black, clipped and flat images.", ("editor",)),
+    Department("motion_continuity_supervisor", "Motion Continuity Supervisor", "Confirm every scene moves and no shot freezes on the delivered file.", ("frame_pixel_inspector",)),
+    Department("colour_exposure_supervisor", "Colour & Exposure Supervisor", "Check per-scene luma and visible detail on the rendered frames.", ("frame_pixel_inspector",)),
+    Department("typography_guardian", "Typography & Safe-Zone Guardian", "Check headline fit, bullet counts and measured text collisions.", ("editor",)),
+    Department("loudness_engineer", "Voice & Loudness Engineer", "Measure the delivered audio stream for presence, level and clipping.", ("audio_director",)),
     Department("publisher", "Publishing & Distribution", "Prepare platform-specific cover, captions, metadata and delivery.", ("film_critic",)),
+    Department("delivery_operator", "Delivery Operator", "Verify the delivered file, caption, cover and receipt match the package.", ("publisher",)),
     Department("performance_analyst", "Performance Learning Analyst", "Learn from authorized retention, shares, saves and conversion analytics.", ("publisher",), "platform_analytics", True),
+)
+
+# Post-render inspection team. Each key matches a specialist in
+# scripts/qc_team.py, so the manifest and the QC report use the same names.
+QC_DEPARTMENTS: tuple[str, ...] = (
+    "frame_pixel_inspector",
+    "motion_continuity_supervisor",
+    "colour_exposure_supervisor",
+    "typography_guardian",
+    "loudness_engineer",
+    "delivery_operator",
 )
 
 DEPARTMENT_BY_KEY = {department.key: department for department in DEPARTMENTS}

@@ -37,7 +37,18 @@ export const SceneChoreography: React.FC<{
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const atSec = sceneStartSec + frame / fps;
-  const motion = craftTransform(craft, atSec);
+  // The closing shot rhymes with the hook: its exit rise is removed, so the
+  // final frame is the same framing the viewer started on.
+  const loopReturn = Boolean(craft?.loopRhyme);
+  const motionCraft = loopReturn && craft
+    ? {
+      ...craft,
+      keyframes: craft.keyframes.filter(
+        (item) => item.label !== 'exit' && item.label !== 'loop_return'
+      ),
+    }
+    : craft;
+  const motion = craftTransform(motionCraft, atSec);
 
   // The authored punch beat is also the two-shot boundary: a hard cut in
   // transform, with a small grade shift so the cut is legible on similar media.
@@ -60,7 +71,7 @@ export const SceneChoreography: React.FC<{
   else if (/warm|documentary/.test(moodText)) grade = 'sepia(0.08) contrast(1.05)';
   if (effects.some((item) => /grain|film/i.test(item))) grade += ' brightness(0.99)';
 
-  const scale = (1 + (motion.scale - 1) * 0.55) * (afterCut ? 1.035 : 1);
+  const scale = (1 + (motion.scale - 1) * 0.55) * (afterCut && !loopReturn ? 1.035 : 1);
   const translateX = motion.x * width * 0.28 + (afterCut ? width * 0.012 : 0);
   const translateY = motion.y * height * 0.28;
   const rawRotate = keyframeValue(craft?.keyframes, 'rotate', atSec, 0);

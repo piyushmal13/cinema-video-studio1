@@ -362,6 +362,68 @@ def build_edit_plan(
     }
 
 
+_KEYFRAME_PROPERTIES = ("scale", "opacity", "x", "y", "rotate")
+
+
+def validate_edit_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    """Check an edit plan before it reaches the renderer.
+
+    The renderer now tolerates a missing or damaged plan, but a production
+    should still be told when its own keyframe data is incomplete. This returns
+    a report instead of raising, so a caller can log it or repair the plan.
+    """
+    problems: list[str] = []
+    scenes = plan.get("scenes")
+    if not isinstance(scenes, list) or not scenes:
+        return {"passed": False, "problems": ["edit plan has no scenes"]}
+    for index, craft in enumerate(scenes):
+        prefix = f"scene {index}"
+        if not isinstance(craft, dict):
+            problems.append(f"{prefix}: craft is not an object")
+            continue
+        if craft.get("role") not in {"hook", "setup", "turn", "proof", "payoff"}:
+            problems.append(f"{prefix}: invalid role {craft.get('role')!r}")
+        keyframes = craft.get("keyframes")
+        if not isinstance(keyframes, list) or not keyframes:
+            problems.append(f"{prefix}: no keyframes")
+            continue
+        labels = set()
+        for kf_index, item in enumerate(keyframes):
+            where = f"{prefix} keyframe {kf_index}"
+            if not isinstance(item, dict):
+                problems.append(f"{where}: not an object")
+                continue
+            for field in ("atSec", "durationSec", "from", "to"):
+                value = item.get(field)
+                if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+                    problems.append(f"{where}: {field} is not a finite number")
+            if item.get("property") not in _KEYFRAME_PROPERTIES:
+                problems.append(f"{where}: invalid property {item.get('property')!r}")
+            if item.get("easing") not in EASINGS:
+                problems.append(f"{where}: unknown easing {item.get('easing')!r}")
+            duration = item.get("durationSec")
+            if isinstance(duration, (int, float)) and float(duration) <= 0:
+                problems.append(f"{where}: duration must be positive")
+            at = item.get("atSec")
+            if isinstance(at, (int, float)) and float(at) < 0:
+                problems.append(f"{where}: negative start time")
+            if item.get("property") == "opacity":
+                for field in ("from", "to"):
+                    value = item.get(field)
+                    if isinstance(value, (int, float)) and not 0.0 <= float(value) <= 1.0:
+                        problems.append(f"{where}: opacity {field} is outside 0..1")
+            labels.add(str(item.get("label", "")))
+        for required in ("entry", "reveal"):
+            if required not in labels:
+                problems.append(f"{prefix}: missing {required} keyframe")
+        typography = craft.get("typography")
+        if not isinstance(typography, dict) or not typography.get("wordHits"):
+            problems.append(f"{prefix}: typography has no wordHits")
+        elif typography.get("mode") not in {"word_by_word", "stagger_burst", "resolve"}:
+            problems.append(f"{prefix}: invalid typography mode {typography.get('mode')!r}")
+    return {"passed": not problems, "problems": problems}
+
+
 def keyframe_value(
     craft: dict[str, Any],
     prop: str,
@@ -418,6 +480,6 @@ def _ease(progress: float, easing: str) -> float:
 
 
 __all__ = [
-    "EASINGS", "build_edit_plan", "build_scene_craft",
+    "EASINGS", "build_edit_plan", "build_scene_craft", "validate_edit_plan",
     "keyframe_value", "_ease",
 ]

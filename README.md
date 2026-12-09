@@ -199,6 +199,25 @@ Before Telegram delivery, the workflow now runs \`scripts/render_quality_gate.py
 OCR is a practical automated screen, not a substitute for a human creative review. The report is saved as \`out/render_quality_report.json\` with the production telemetry artifact.
 
 
+## Frame-by-frame QC team
+
+After the normal quality gate, `scripts/qc_team.py` runs six named specialists on the rendered film and writes `out/qc_team_report.json`:
+
+- Frame Pixel Inspector decodes the whole video (`scripts/frame_qa.py`), measures every analysed pixel of every frame, and reports black, blown-out and flat frames with timestamps.
+- Motion Continuity Supervisor fails a scene with no visible motion or a freeze longer than one second.
+- Colour & Exposure Supervisor fails an almost-dark or featureless scene.
+- Typography & Safe-Zone Guardian checks headline fit, bullet counts and the measured OCR collision report.
+- Voice & Loudness Engineer requires an audio stream, a sane mean level and no clipping.
+- Storyboard Contract Auditor re-validates the keyframe plan with `validate_edit_plan()`.
+
+The production orchestrator runs this team as the `frame_qa` stage, before the final-frame gate. The stage passes only when every specialist passes, so a failed frame check stops delivery and triggers the bounded repair loop. The report and the raw frame report (`out/frame_qa_report.json`) are uploaded with the production artifacts.
+
+## One gate summary and production provenance
+
+The orchestrator writes `out/production_gate_summary.json` at the end of every run, pass or fail. It lists each stage (`generate`, `media_preflight`, `render`, `enhance`, `quality_gate`, `frame_qa`, `final_frame`, `publish`), its final verdict and the repair count. The render workflow and the smoke workflow read this one file before delivery, so a gate can not pass in one place and be ignored in another.
+
+`verify_video_data()` rejects a storyboard with no `jobId`, and a storyboard marked `sample: true` or `productionKind: sample`. The committed `public/video_data.json` is a sample with no production id, so a failed generation can not fall through to it and be delivered as the real brief. Every generated production stamps its own job id.
+
 ## Telegram-first production machine: deployment and operation
 
 **The Telegram bot is the production trigger.** A message sent to the bot's private chat (or an authorized group where bot privacy settings permit it) is received by the Cloudflare Worker webhook. The Worker validates the request, creates a unique request ID and dispatches the `telegram_video_request` event to GitHub Actions. The workflow researches/directs the brief, generates media and voice, renders the MP4, runs quality gates, and sends the finished video or a failure notice back to the originating Telegram chat.

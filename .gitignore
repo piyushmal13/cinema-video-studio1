@@ -17,3 +17,8 @@ public/*.mp3
 public/voiceover.mp3
 public/ambient_score.mp3
 assets/audio/*.tmp
+
+# Installed agent skills (npx remotion skills add)
+.agents/
+.claude/skills/
+agent/

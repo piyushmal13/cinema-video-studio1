@@ -5,6 +5,7 @@ from scripts.viral_craft import (
     build_edit_plan,
     build_scene_craft,
     keyframe_value,
+    validate_edit_plan,
 )
 
 
@@ -112,6 +113,36 @@ class ViralCraftTests(unittest.TestCase):
         self.assertGreater(middle, 1.0)
         self.assertLess(middle, 1.05)
         self.assertEqual(keyframe_value(craft, "x", 0.5, default=0.25), 0.25)
+
+    def test_generated_plan_passes_its_own_validation(self):
+        plan = build_edit_plan(
+            _scenes(6), job_id="valid-job", beats=[2, 6, 10], total_duration=24
+        )
+        report = validate_edit_plan(plan)
+        self.assertTrue(report["passed"], report["problems"])
+        self.assertEqual(report["problems"], [])
+
+    def test_validation_reports_broken_keyframes(self):
+        plan = build_edit_plan(_scenes(4), job_id="broken-job")
+        plan["scenes"][1]["keyframes"][0]["durationSec"] = 0
+        plan["scenes"][1]["keyframes"][1]["easing"] = "wobble"
+        plan["scenes"][1]["keyframes"].append({
+            "atSec": 5.0, "durationSec": 0.2, "property": "opacity",
+            "from": 0.0, "to": 3.0, "easing": "linear", "label": "bad_opacity",
+        })
+        plan["scenes"][2]["typography"]["mode"] = "explode"
+        report = validate_edit_plan(plan)
+        self.assertFalse(report["passed"])
+        joined = " | ".join(report["problems"])
+        self.assertIn("duration must be positive", joined)
+        self.assertIn("unknown easing", joined)
+        self.assertIn("opacity to is outside 0..1", joined)
+        self.assertIn("invalid typography mode", joined)
+
+    def test_validation_rejects_an_empty_plan(self):
+        report = validate_edit_plan({"scenes": []})
+        self.assertFalse(report["passed"])
+        self.assertTrue(report["problems"])
 
     def test_easing_helpers_are_bounded(self):
         for easing in ("easeOutCubic", "easeInCubic", "easeInOutCubic",

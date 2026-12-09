@@ -48,6 +48,11 @@ def _good_runner(root: Path):
             _write(root, "out/enhancement_report.json", {"available": False, "reason": "disabled"})
         elif "render_quality_gate" in joined:
             _write(root, "out/render_quality_report.json", {"passed": True})
+        elif "qc_team.py" in joined:
+            _write(root, "out/frame_qa_report.json", {"passed": True})
+            _write(root, "out/qc_team_report.json", {
+                "passed": True, "specialists": 6, "failed": [],
+            })
         elif "final_frame_verification" in joined:
             _write(root, "out/final_frame_report.json", {"passed": True})
         elif "post_production" in joined:
@@ -88,8 +93,35 @@ class ProductionOrchestratorTests(unittest.TestCase):
             report = ProductionOrchestrator(path, runner=_good_runner(path)).run()
             self.assertTrue(report["passed"])
             self.assertEqual(report["repairs"], [])
-            self.assertEqual(len(report["stages"]), 7)
+            self.assertEqual(len(report["stages"]), 8)
+            summary = report["gate_summary"]
+            self.assertTrue(summary["passed"])
+            self.assertEqual(summary["failed_gates"], [])
+            self.assertEqual(len(summary["gates"]), 8)
+            self.assertTrue((path / "out" / "production_gate_summary.json").is_file())
 
+
+    def test_a_failed_qc_team_blocks_delivery(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            good = _good_runner(path)
+
+            def runner(command, env):
+                code, output = good(command, env)
+                if "qc_team.py" in " ".join(command):
+                    _write(path, "out/qc_team_report.json", {
+                        "passed": False, "specialists": 6,
+                        "failed": ["motion_continuity"],
+                    })
+                    return 1, "QC team failed"
+                return code, output
+
+            report = ProductionOrchestrator(
+                path, runner=runner, max_repairs=0,
+                stages=("generate", "render", "quality_gate", "frame_qa"),
+            ).run()
+            self.assertFalse(report["passed"])
+            self.assertTrue(any("frame_qa" in error for error in report.get("errors", [])))
 
     def test_media_preflight_tries_explicit_graphic_rescue_after_real_media_gate_fails(self):
         with tempfile.TemporaryDirectory() as root:
@@ -176,6 +208,41 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn("craft", detail)
 
+
+    def test_verify_rejects_the_repository_sample_storyboard(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            _write(path, "public/video_data.json", {
+                "scenes": _scenes(), "words": [{"word": "x", "start": 0, "end": 0.4}],
+                "totalDurationSec": 12,
+            })
+            ok, detail = verify_video_data(path)
+            self.assertFalse(ok)
+            self.assertIn("production id", detail)
+
+    def test_verify_accepts_a_stamped_production(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            _write(path, "public/video_data.json", {
+                "jobId": "job-real-1", "scenes": _scenes(),
+                "words": [{"word": "x", "start": 0, "end": 0.4}],
+                "totalDurationSec": 12,
+            })
+            ok, detail = verify_video_data(path)
+            self.assertTrue(ok, detail)
+            self.assertIn("craft present", detail)
+
+    def test_verify_rejects_a_storyboard_marked_as_sample(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            _write(path, "public/video_data.json", {
+                "jobId": "job-real-1", "sample": True, "scenes": _scenes(),
+                "words": [{"word": "x", "start": 0, "end": 0.4}],
+                "totalDurationSec": 12,
+            })
+            ok, detail = verify_video_data(path)
+            self.assertFalse(ok)
+            self.assertIn("sample", detail)
 
     def test_qa_report_requires_explicit_pass_true(self):
         with tempfile.TemporaryDirectory() as root:

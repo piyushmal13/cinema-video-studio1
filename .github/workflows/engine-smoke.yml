@@ -82,15 +82,29 @@ jobs:
       - name: Verify every required media and render dependency
         run: |
           set -euo pipefail
-          node --version
-          npm --version
-          python --version
-          ffmpeg -version | head -n 1
-          ffprobe -version | head -n 1
-          tesseract --version | head -n 1
-          fc-match Inter | head -n 1
+          mkdir -p out
+          # A version banner piped into head can raise SIGPIPE under pipefail
+          # and fail this gate at random. Capture the output, then print it.
+          node --version > out/node_version.txt
+          npm --version >> out/node_version.txt
+          python --version >> out/node_version.txt
+          ffmpeg -version > out/ffmpeg_version.txt 2>&1
+          ffprobe -version > out/ffprobe_version.txt 2>&1
+          tesseract --version > out/tesseract_version.txt 2>&1
+          fc-match Inter > out/font_match.txt 2>&1
+          sed -n '1p' out/node_version.txt out/ffmpeg_version.txt out/ffprobe_version.txt out/tesseract_version.txt out/font_match.txt
           python - <<'PY'
-          import auto_editor, edge_tts, gradio_client, gtts, librosa, mutagen, PIL, soundfile
+          import importlib
+          required = ["auto_editor", "edge_tts", "gradio_client", "gtts",
+                      "librosa", "mutagen", "PIL", "soundfile", "cv2"]
+          missing = []
+          for module in required:
+              try:
+                  importlib.import_module(module)
+              except Exception as error:
+                  missing.append(f"{module} ({type(error).__name__}: {error})")
+          if missing:
+              raise SystemExit("Missing production modules: " + "; ".join(missing))
           print("All required Python production dependencies imported successfully.")
           PY
           npm ls remotion @remotion/cli --depth=0
@@ -134,11 +148,22 @@ jobs:
               raise SystemExit("Smoke MP4 must contain decodable video, audio and a meaningful duration.")
           orchestration = json.loads(Path("out/production_orchestration_report.json").read_text())
           quality = json.loads(Path("out/render_quality_report.json").read_text())
+          qc_team = json.loads(Path("out/qc_team_report.json").read_text())
+          frame_qa = json.loads(Path("out/frame_qa_report.json").read_text())
           final_frame = json.loads(Path("out/final_frame_report.json").read_text())
           if orchestration.get("passed") is not True:
               raise SystemExit("Production orchestrator did not explicitly pass.")
           if quality.get("passed") is not True:
               raise SystemExit("Render quality gate did not explicitly pass.")
+          if frame_qa.get("passed") is not True:
+              raise SystemExit("Per-frame pixel inspection did not pass.")
+          if qc_team.get("passed") is not True:
+              raise SystemExit("QC team did not pass every specialist check.")
+          gate_summary = json.loads(Path("out/production_gate_summary.json").read_text())
+          if gate_summary.get("passed") is not True or gate_summary.get("failed_gates"):
+              raise SystemExit(
+                  "Gate summary is not fully green: " + ", ".join(gate_summary.get("failed_gates", []))
+              )
           if final_frame.get("passed") is not True:
               raise SystemExit("Final-frame gate did not explicitly pass.")
           print(json.dumps({
@@ -149,6 +174,11 @@ jobs:
               "has_audio": True,
               "orchestrator_passed": True,
               "quality_gate_passed": True,
+              "frame_qa_passed": True,
+              "qc_team_passed": True,
+              "all_gates_passed": gate_summary.get("passed"),
+              "gate_count": len(gate_summary.get("gates", [])),
+              "frames_inspected": frame_qa.get("analysis", {}).get("framesInspected"),
               "final_frame_passed": True,
               "delivery": "not attempted by smoke workflow",
           }, indent=2))
@@ -163,12 +193,15 @@ jobs:
             out/final.mp4
             out/cover.jpg
             out/production_orchestration_report.json
+            out/production_gate_summary.json
             out/production_report.json
             out/agent_manifest.json
             out/creative_intelligence_report.json
             out/product_intelligence_report.json
             out/media_preflight_report.json
             out/render_quality_report.json
+            out/frame_qa_report.json
+            out/qc_team_report.json
             out/final_frame_report.json
             out/social_package.json
             out/telegram_caption.txt

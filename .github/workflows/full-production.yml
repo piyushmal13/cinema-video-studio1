@@ -83,6 +83,8 @@ jobs:
             out/production_report.json
             public/video_data.json
             out/render_quality_report.json
+            out/frame_qa_report.json
+            out/qc_team_report.json
             out/final_frame_report.json
             out/social_package.json
           if-no-files-found: warn
