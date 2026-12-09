@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.render_quality_gate import apply_media_preflight_policy, overlapping_boxes
+from scripts.render_quality_gate import OCR_SAMPLE_WIDTH, apply_media_preflight_policy, overlapping_boxes
 
 
 class RenderQualityGateTests(unittest.TestCase):
@@ -113,6 +113,12 @@ class RenderQualityGateTests(unittest.TestCase):
             {"level": "5", "text": "SUBTITLE", "left": "140", "top": "485", "width": "100", "height": "40", "conf": "95"},
         ]
         self.assertEqual(len(overlapping_boxes(rows)), 1)
+
+    def test_ocr_samples_at_native_render_width(self):
+        # Run 48305207508: at 540 px Tesseract merged the kicker "THE REVERSAL"
+        # and the headline "THE OPPOSITE" into one tall word box, so the frame
+        # looked like a text collision. The same frame is clean from 900 px up.
+        self.assertGreaterEqual(OCR_SAMPLE_WIDTH, 900)
 
     def test_explicit_graphic_rescue_waives_only_the_video_footage_warning(self):
         video_warning = "Real video footage coverage is below 25% (0/4 live-action scenes)."
