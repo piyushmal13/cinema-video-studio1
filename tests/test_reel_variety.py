@@ -49,7 +49,10 @@ class FallbackVarietyTests(unittest.TestCase):
         )
         for scene in scenes:
             self.assertTrue(4 <= len(scene["visualQuery"].split()) <= 7)
-            self.assertIn(scene["mediaMode"], {"video", "image"})
+            # The degraded fallback is intentionally graphic-only: stock search
+            # cannot vouch for an arbitrary sentence, and a designed graphic
+            # always matches the line it illustrates.
+            self.assertEqual(scene["mediaMode"], "graphic")
 
 
 class ProductionIdentityTests(unittest.TestCase):

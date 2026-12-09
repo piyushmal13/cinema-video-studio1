@@ -251,10 +251,19 @@ const Steps: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> =
 };
 
 const Compare: React.FC<{ scene: SceneItem; themeColor: string; frame: number }> = ({ scene, themeColor, frame }) => {
-  const left = scene.leftLabel || 'Without time';
-  const right = scene.rightLabel || 'With time';
-  const leftBody = scene.subline || 'Money sits still';
-  const rightBody = scene.bullets?.[0] || 'Money keeps compounding';
+  // A compare card must never invent a financial example. Use the scene's own
+  // copy, and fall back to neutral editorial framing only when it is absent.
+  const left = scene.leftLabel || 'THE CLAIM';
+  const right = scene.rightLabel || 'THE EVIDENCE';
+  const leftBody = scene.subline || scene.kicker || 'What is being claimed';
+  const rightBody = scene.bullets?.[0] || scene.headline || 'What the evidence shows';
+  const supplied = (scene.barValues || []).filter((bar) => Number.isFinite(bar.value) && bar.value >= 0);
+  // Unsupplied bars are a value-free shape rhythm, never a data claim.
+  const hasData = supplied.length >= 2;
+  const bars = hasData
+    ? supplied.slice(0, 2)
+    : [{ label: '', value: 34 }, { label: '', value: 100 }];
+  const max = Math.max(1, ...bars.map((bar) => bar.value));
   const pA = enter(frame, 6, 16);
   const pB = enter(frame, 14, 16);
   return (
@@ -268,20 +277,26 @@ const Compare: React.FC<{ scene: SceneItem; themeColor: string; frame: number }>
         <div style={{ fontFamily: '"Montserrat", sans-serif', fontSize: 30, fontWeight: 800, color: '#FFFFFF' }}>{rightBody}</div>
       </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 40, width: '86%', height: 280, marginTop: 14 }}>
-        {[{ p: pA, h: 34, color: '#F87171' }, { p: pB, h: 100, color: themeColor }].map((bar, index) => (
-          <div key={index} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: '100%',
-              height: `${bar.h * bar.p}%`,
-              borderRadius: '10px 10px 4px 4px',
-              background: `linear-gradient(180deg, ${bar.color}, ${bar.color}44)`,
-              opacity: bar.p,
-            }} />
-            <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 18, letterSpacing: '0.12em', color: '#94A3B8', opacity: bar.p }}>
-              {index === 0 ? 'FLAT' : 'COMPOUNDED'}
+        {bars.map((bar, index) => {
+          const p = index === 0 ? pA : pB;
+          const color = index === 0 ? '#F87171' : themeColor;
+          return (
+            <div key={`${bar.label}-${index}`} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
+              <div style={{
+                width: '100%',
+                height: `${Math.max(8, (bar.value / max) * 100) * p}%`,
+                borderRadius: '10px 10px 4px 4px',
+                background: `linear-gradient(180deg, ${color}, ${color}44)`,
+                opacity: p,
+              }} />
+              {hasData && bar.label ? (
+                <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 18, letterSpacing: '0.12em', color: '#94A3B8', opacity: p, textAlign: 'center' }}>
+                  {bar.label}
+                </div>
+              ) : null}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

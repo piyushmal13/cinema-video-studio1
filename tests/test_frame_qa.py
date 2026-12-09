@@ -55,8 +55,6 @@ def _scenes(count: int = 3, seconds: float = 1.0) -> dict:
                     "keyframes": [
                         {"atSec": index * seconds, "durationSec": 0.3, "property": "scale",
                          "from": 1.1, "to": 1.0, "easing": "easeOutCubic", "label": "entry"},
-                        {"atSec": index * seconds, "durationSec": 0.18, "property": "opacity",
-                         "from": 0, "to": 1, "easing": "easeOutCubic", "label": "reveal"},
                     ],
                     "typography": {"mode": "word_by_word", "accentWord": 0,
                                    "wordHits": [index * seconds + 0.1] * 3},
