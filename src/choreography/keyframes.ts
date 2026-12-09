@@ -218,6 +218,10 @@ export function sanitizeKeyframes(
       && isFiniteNumber(item.to)
       && isFiniteNumber(item.durationSec) && item.durationSec > 0,
     )
+    // An authored plan may still contain a whole-scene fade from black. Drop
+    // that tween rather than render a black frame at the cut; the scene then
+    // starts at full opacity.
+    .filter((item) => !(item.property === 'opacity' && item.from <= 0))
     .map((item) => ({
       atSec: item.atSec,
       durationSec: Math.min(10, Math.max(0.02, item.durationSec)),
@@ -302,7 +306,8 @@ export function authoredCraft(
 
   add(start, 'scale', role === 'hook' ? entryScale + 0.04 : entryScale, 1,
     role === 'hook' ? 'easeOutBack' : 'easeOutCubic', 'entry', role === 'hook' ? 0.3 : 0.42);
-  add(start, 'opacity', 0, 1, 'easeOutCubic', 'reveal', 0.18);
+  // No opacity reveal: it would open every scene on a fully black frame.
+  // Entry motion comes from the scale overshoot; cuts stay hard.
 
   let driftX = 0;
   let driftY = 0;

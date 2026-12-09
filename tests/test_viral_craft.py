@@ -100,6 +100,16 @@ class ViralCraftTests(unittest.TestCase):
             for item in all_events
         ))
 
+    def test_scene_entry_never_starts_on_a_black_frame(self):
+        plan = build_edit_plan(_scenes(6), job_id="no-black-entry")
+        for scene in plan["scenes"]:
+            opacity = [item for item in scene["keyframes"] if item["property"] == "opacity"]
+            self.assertTrue(
+                all(item["from"] > 0 for item in opacity),
+                "a scene tween must not open at zero opacity",
+            )
+        self.assertTrue(validate_edit_plan(plan)["passed"], validate_edit_plan(plan)["problems"])
+
     def test_keyframe_interpolation_respects_named_easing(self):
         craft = {
             "keyframes": [

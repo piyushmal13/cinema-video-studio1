@@ -42,7 +42,8 @@ class SimplePromptTests(unittest.TestCase):
         for craft in plan["scenes"]:
             labels = {item["label"] for item in craft["keyframes"]}
             self.assertIn("entry", labels)
-            self.assertIn("reveal", labels)
+            opacity = [item for item in craft["keyframes"] if item["property"] == "opacity"]
+            self.assertTrue(all(item["from"] > 0 for item in opacity))
             self.assertGreaterEqual(len(craft["typography"]["wordHits"]), 1)
 
     def test_two_short_prompts_produce_different_films(self):

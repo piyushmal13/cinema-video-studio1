@@ -183,9 +183,10 @@ def build_scene_craft(
         "entry",
         duration=entry_duration,
     ))
-    keyframes.append(_keyframe(
-        start, "opacity", 0.0, 1.0, "easeOutCubic", "reveal", duration=0.18
-    ))
+    # No whole-scene opacity tween. A fade from zero makes the first frame of
+    # every scene fully black, which the frame inspector correctly rejects and
+    # which a viewer sees as a one-frame flash on every hard cut. Entry motion
+    # comes from the scale overshoot above; the cut itself stays instant.
 
     # Sustained camera drift. Direction follows the chosen camera grammar.
     drift_x = 0.0
@@ -412,8 +413,14 @@ def validate_edit_plan(plan: dict[str, Any]) -> dict[str, Any]:
                     value = item.get(field)
                     if isinstance(value, (int, float)) and not 0.0 <= float(value) <= 1.0:
                         problems.append(f"{where}: opacity {field} is outside 0..1")
+                start_value = item.get("from")
+                if isinstance(start_value, (int, float)) and float(start_value) <= 0.0:
+                    problems.append(
+                        f"{where}: opacity cannot start at zero; every scene opens "
+                        "on a visible frame, not a black one"
+                    )
             labels.add(str(item.get("label", "")))
-        for required in ("entry", "reveal"):
+        for required in ("entry",):
             if required not in labels:
                 problems.append(f"{prefix}: missing {required} keyframe")
         typography = craft.get("typography")
