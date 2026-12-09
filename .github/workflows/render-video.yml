@@ -23,6 +23,9 @@ permissions:
   contents: read
   actions: read
   models: read
+  # A stopped production publishes its diagnosis as an issue, because job logs
+  # need a sign-in and the operator workspace has no token.
+  issues: write
 
 jobs:
   produce-and-deliver:
@@ -211,6 +214,15 @@ jobs:
             python scripts/telegram_status.py --stage "failed" --message "Production stopped. $(head -c 500 out/failure_reason.txt)" || true
           fi
           exit "$status"
+
+      - name: Publish production stop diagnosis
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+        run: python scripts/publish_failure_report.py --reason out/failure_reason.txt --report out/production_orchestration_report.json
 
       - name: Record measured production telemetry
         if: always()
