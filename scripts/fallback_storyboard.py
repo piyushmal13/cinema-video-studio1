@@ -265,6 +265,16 @@ _EXTENSIONS = {
 }
 
 _IGNORED = frozenset({
+    # Relative pronouns and helper words never belong in a subject phrase. Left
+    # in, they produced titles such as "Lighthouse Keepers Who | Studio Film".
+    "who", "whom", "whose", "which", "that", "this", "these", "those", "it",
+    "its", "they", "their", "them", "we", "our", "you", "your", "his", "her",
+    "he", "she", "i", "me", "my", "us", "be", "been", "being", "is", "are",
+    "was", "were", "has", "have", "had", "will", "would", "can", "could",
+    "should", "may", "might", "must", "do", "does", "did", "before", "after",
+    "while", "when", "where", "from", "into", "over", "under", "through",
+    "against", "because", "also", "only", "more", "most", "very", "just",
+    "then", "than", "so", "if", "not", "no", "use", "using", "used",
     "a", "an", "and", "the", "for", "to", "of", "in", "on", "with", "about",
     "make", "create", "build", "generate", "produce", "video", "reel", "film",
     "short", "vertical", "landscape", "aaj", "abhi", "pane", "hisab", "se",
@@ -294,12 +304,42 @@ def _brief_from_prompt(prompt: str) -> str:
     return re.sub(r"\s+", " ", brief).strip()
 
 
-def _subject_tokens(brief: str, limit: int = 3) -> list[str]:
+def _subject_tokens(brief: str, limit: int = 2) -> list[str]:
     tokens = [
         word for word in re.findall(r"[\w]+", brief, flags=re.UNICODE)
         if word.casefold() not in _IGNORED and len(word) > 1 and not word.isdigit()
     ]
     return tokens[:limit] or ["the", "requested", "subject"]
+
+
+# Neutral referents for mentions after the first two. A writer names the subject
+# once or twice and then says "the work", not the same label six times. Repeating
+# the label also failed the studio's own narration quality gate, which rejected
+# the fallback script and stopped the whole production.
+_ALIASES = ("the subject", "this process", "the work", "the material", "this detail")
+
+
+def _neutralise_repeats(narration: str, topic: str, keep: int = 2) -> str:
+    """Limit how often the exact subject phrase appears in the narration."""
+    if not topic.strip():
+        return narration
+    pattern = re.compile(
+        r"\b" + r"\s+".join(re.escape(word) for word in topic.split()) + r"\b",
+        re.IGNORECASE,
+    )
+    seen = 0
+
+    def replace(match: "re.Match[str]") -> str:
+        nonlocal seen
+        seen += 1
+        if seen <= keep:
+            return match.group(0)
+        alias = _ALIASES[(seen - keep - 1) % len(_ALIASES)]
+        start = match.start()
+        at_sentence_start = start == 0 or narration[:start].rstrip().endswith((".", "!", "?"))
+        return alias[0].upper() + alias[1:] if at_sentence_start else alias
+
+    return pattern.sub(replace, narration)
 
 
 def _query(subject: list[str], hint: str, salt: str, seen: set[str]) -> str:
@@ -550,7 +590,6 @@ def build_varied_storyboard(
 
     sequence = _BEAT_SEQUENCES[_digest_int(seed, kind, "sequence") % len(_BEAT_SEQUENCES)]
     shot_offset = _digest_int(seed, kind, "shots") % 4
-    line_offset = _digest_int(seed, kind, "lines") % 3
 
     narration_parts: list[str] = []
     if kind == "market_update":
@@ -559,7 +598,10 @@ def build_varied_storyboard(
     else:
         for role_index, role in enumerate(sequence):
             bank = _LINES[role][lang] or _LINES[role]["en"]
-            narration_parts.append(bank[(line_offset + role_index) % len(bank)].format(topic=topic))
+            # A per-role pick mixes the line banks freely, so two jobs on the same
+            # topic no longer share one global rotation offset.
+            pick = _digest_int(seed, role, "line") % len(bank)
+            narration_parts.append(bank[pick].format(topic=topic))
         extensions = _EXTENSIONS[lang] or _EXTENSIONS["en"]
     ext_offset = _digest_int(seed, "extensions") % len(extensions)
     extension_index = 0
@@ -569,6 +611,8 @@ def build_varied_storyboard(
         if extension_index > len(extensions) * 3:
             break
     narration = " ".join(narration_parts)
+    if kind != "market_update":
+        narration = _neutralise_repeats(narration, topic)
 
     scenes: list[dict[str, Any]] = []
     seen_queries: set[str] = set()
