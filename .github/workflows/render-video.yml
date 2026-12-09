@@ -100,7 +100,9 @@ jobs:
               raise SystemExit("Missing production modules: " + "; ".join(missing))
           print("Python media, voice and audio dependencies are ready.")
           PY
-          npx remotion --version
+          # "remotion --version" is not a flag: the CLI prints help and exits 1.
+          # "remotion versions" validates the installed package set and exits 0.
+          npx remotion versions
 
       - name: Fetch and analyze user-supplied Telegram reference
         if: github.event_name == 'repository_dispatch' && github.event.client_payload.reference_file_id != ''
