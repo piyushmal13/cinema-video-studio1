@@ -21,6 +21,12 @@ except ImportError:
 
 GRAPHIC_LED_VIDEO_REQUIREMENT = "waived_for_explicit_graphic_led_fallback"
 
+# OCR layout analysis needs enough pixels to keep a kicker and the headline
+# below it on separate lines. At 540 px Tesseract fused the two lines of run
+# 48305207508 into one tall "(OPPOSITE" word box, which looked like a genuine
+# collision. At the native 1080 px width the same frame segments cleanly.
+OCR_SAMPLE_WIDTH = 1080
+
 
 def apply_media_preflight_policy(
     plan: dict[str, Any], media_preflight: dict[str, Any] | None
@@ -178,7 +184,7 @@ def inspect_text_collisions(video_path: str | Path, sample_fps: float = 1.0) -> 
         pattern = str(Path(directory) / "frame-%04d.png")
         extracted = subprocess.run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(video_path),
-             "-vf", f"fps={sample_fps},scale=540:-1", "-frames:v", "180", pattern],
+             "-vf", f"fps={sample_fps},scale={OCR_SAMPLE_WIDTH}:-1", "-frames:v", "180", pattern],
             capture_output=True, text=True, timeout=180,
         )
         if extracted.returncode != 0:
