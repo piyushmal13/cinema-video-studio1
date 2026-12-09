@@ -448,7 +448,9 @@ def fetch_archive_org_clip(
             if relevance["accepted"]:
                 ranked_docs.append((relevance["score"], doc))
         ranked_docs.sort(key=lambda item: item[0], reverse=True)
-        for _, doc in _rotated([item[1] for item in ranked_docs], variation):
+        # _rotated returns the documents themselves; unpacking a dict here raised
+        # "too many values to unpack" and silently disabled this source.
+        for doc in _rotated([item[1] for item in ranked_docs], variation):
             identifier = doc.get("identifier", "")
             if not identifier:
                 continue

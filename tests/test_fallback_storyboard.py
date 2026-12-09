@@ -52,6 +52,12 @@ class FallbackStoryboardTests(unittest.TestCase):
         }
         self.assertGreaterEqual(len(narration), 4, "fallback narration must vary by job")
 
+    def test_fallback_scenes_are_designed_graphics(self):
+        # Mismatched stock photos failed the media admission gate; a degraded
+        # film is an authored explainer, so every scene is a graphic.
+        storyboard = _build(LIGHTHOUSE, "job-4")
+        self.assertEqual({scene["mediaMode"] for scene in storyboard["scenes"]}, {"graphic"})
+
     def test_fallback_is_marked_as_degraded(self):
         storyboard = _build(LIGHTHOUSE, "job-3")
         self.assertTrue(storyboard["degradedMode"])

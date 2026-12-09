@@ -630,7 +630,12 @@ def build_varied_storyboard(
             "visualQuery": _query(subject, hint, f"{seed}:{index}", seen_queries),
             "cameraMotion": motion,
             "sfxCue": cue,
-            "mediaMode": "video" if index % 3 != 2 else "image",
+            # A degraded production is an authored explainer, so every scene is a
+            # designed graphic. Asking stock libraries for "lighthouse keepers
+            # overhead" returned an empty coffee cup and an unrelated skyline, and
+            # the media admission gate rightly rejected them. Graphics always match
+            # the sentence they illustrate.
+            "mediaMode": "graphic",
         })
 
     if kind == "market_update":
