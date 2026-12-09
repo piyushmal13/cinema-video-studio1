@@ -12,6 +12,12 @@ on:
         default: 'vertical'
   repository_dispatch:
     types: [telegram_video_request]
+  # Guarded token-free entry point. A push starts a film only when it changes
+  # this single request file, and the file must pass scripts/production_request.py.
+  # No other push to main can start a production.
+  push:
+    paths:
+      - .github/production-request.json
 
 permissions:
   contents: read
@@ -25,6 +31,12 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Resolve production request
+        id: request
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        run: python scripts/production_request.py
 
       - name: Telegram progress - runner accepted
         if: always()
@@ -168,8 +180,8 @@ jobs:
           FASTER_WHISPER_ENABLED: ${{ vars.FASTER_WHISPER_ENABLED }}
           FASTER_WHISPER_MODEL: ${{ vars.FASTER_WHISPER_MODEL }}
           WHISPERX_ENABLED: ${{ vars.WHISPERX_ENABLED }}
-          FORMAT: ${{ github.event.inputs.format || github.event.client_payload.format || 'vertical' }}
-          PROMPT: ${{ github.event.inputs.prompt || github.event.client_payload.text }}
+          FORMAT: ${{ github.event.inputs.format || github.event.client_payload.format || steps.request.outputs.format || 'vertical' }}
+          PROMPT: ${{ github.event.inputs.prompt || github.event.client_payload.text || steps.request.outputs.prompt }}
           PROMPT_CONTEXT: ${{ github.event.client_payload.prompt_context }}
           CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
           CINEMA_MAX_VIDEO_CLIPS: '5'
