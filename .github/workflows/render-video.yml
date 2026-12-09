@@ -199,7 +199,18 @@ jobs:
           if [ -f out/reference_style_profile.json ]; then
             export PROMPT_CONTEXT="$(python scripts/reference_style_profile.py --context out/reference_style_profile.json --existing "$PROMPT_CONTEXT")"
           fi
+          set +e
           python scripts/production_orchestrator.py --format "$FORMAT" --report out/production_orchestration_report.json
+          status=$?
+          set -e
+          # Publish the failing gate, its verdict and its output tail to the job
+          # summary and to a short reason file. A failure is then readable
+          # without the full Actions log or an API token.
+          python scripts/production_failure_summary.py --report out/production_orchestration_report.json || true
+          if [ "$status" -ne 0 ]; then
+            python scripts/telegram_status.py --stage "failed" --message "Production stopped. $(head -c 500 out/failure_reason.txt)" || true
+          fi
+          exit "$status"
 
       - name: Record measured production telemetry
         if: always()
@@ -223,6 +234,7 @@ jobs:
             out/production_report.json
             out/production_orchestration_report.json
             out/production_gate_summary.json
+            out/failure_reason.txt
             out/media_preflight_report.json
             out/final_frame_report.json
             out/delivery_manifest.json
