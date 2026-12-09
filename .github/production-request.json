@@ -2,5 +2,5 @@
   "request": "production",
   "prompt": "A 45 second cinematic vertical film about the lighthouse keepers who guided ships before satellites existed. Use only real historical detail, name the places, and do not invent facts, numbers or quotes.",
   "format": "vertical",
-  "note": "diagnosis is published as an issue"
+  "note": "fallback narration fix; prove one run"
 }
