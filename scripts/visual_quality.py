@@ -224,7 +224,14 @@ def inspect_audio_levels(video_path: str | Path) -> dict[str, Any]:
     """Measure integrated sample loudness and long silent gaps with FFmpeg."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        return {"available": False, "reason": "ffmpeg unavailable"}
+        # The renderer and frame-QA tests can use imageio's bundled binary on
+        # runners where FFmpeg is installed as a Python dependency, not on PATH.
+        try:
+            import imageio_ffmpeg
+
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except (ImportError, OSError, RuntimeError):
+            return {"available": False, "reason": "ffmpeg unavailable"}
     try:
         result = subprocess.run(
             [ffmpeg, "-hide_banner", "-i", str(video_path),

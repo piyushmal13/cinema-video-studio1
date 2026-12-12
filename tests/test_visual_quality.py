@@ -64,6 +64,22 @@ class VisualQualityTests(unittest.TestCase):
         self.assertEqual(report["integrated_lufs"], -14.2)
         self.assertEqual(report["true_peak_dbtp"], -1.4)
 
+    def test_audio_inspection_uses_bundled_ffmpeg_when_not_on_path(self):
+        scan = Mock(returncode=0, stdout="", stderr=(
+            "[Parsed_volumedetect] mean_volume: -14.0 dB\n"
+            "[Parsed_volumedetect] max_volume: -3.0 dB\n"
+            "Integrated loudness:\n    I: -14.0 LUFS\n"
+            "True peak:\n    Peak: -3.0 dBFS\n"
+        ))
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value=None),
+            patch("imageio_ffmpeg.get_ffmpeg_exe", return_value="/bundled/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan) as run,
+        ):
+            report = inspect_audio_levels("film.mp4")
+        self.assertTrue(report["passed"])
+        self.assertEqual(run.call_args.args[0][0], "/bundled/ffmpeg")
+
     def test_audio_inspection_fails_when_mix_is_too_quiet_or_true_peak_is_unsafe(self):
         scan = Mock(returncode=0, stdout="", stderr=(
             "[Parsed_volumedetect] mean_volume: -30.0 dB\n"
