@@ -181,6 +181,9 @@ def audio_engineer(video: str | Path) -> dict[str, Any]:
         problems.append("true peak could not be measured")
     elif true_peak_dbtp > -1.0:
         problems.append(f"true peak is {true_peak_dbtp:.1f} dBTP; maximum is -1.0 dBTP")
+    silence_intervals = levels.get("long_silence_intervals", 0)
+    if isinstance(silence_intervals, int) and silence_intervals > 0:
+        problems.append(f"the delivered mix has {silence_intervals} silent interval(s) of at least 2 seconds")
     passed = not problems
     return _verdict(
         "audio_engineer",

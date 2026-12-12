@@ -1965,7 +1965,7 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
     # If the literal shot does not exist, cut to the closest real B-roll from
     # the same visual family instead of leaving the scene on a procedural card.
     searches.extend(
-        (item, item, False) for item in _openverse_fallback_queries(query, idx)
+        (item, query, True) for item in _openverse_fallback_queries(query, idx)
     )
     seen_queries: set[str] = set()
     seen_urls: set[str] = set()
@@ -3134,6 +3134,14 @@ def main():
         mode=intent.mode,
     )
     sys_prompt += "\n\n" + direction_instruction(master_direction)
+    if re.search(r"\bday\s+(?:one|1)\s+(?:of\s+)?trading\s+gold\b", subject_text, re.I):
+        sys_prompt += (
+            "\n\nSERIES EPISODE: Open as Day One of learning to trade gold. "
+            "Follow one chronological practice session: identify XAU/USD, inspect its quote and spread, "
+            "check the calendar, define invalidation and risk before a simulated order, then journal the result. "
+            "End by previewing the next episode. Use scene subjects that show these actions. "
+            "Do not recast the episode as market news or claim a real trade, price or result without evidence."
+        )
     if route.documentary:
         sys_prompt += "\n\n" + documentary_direction(
             route.duration_sec,

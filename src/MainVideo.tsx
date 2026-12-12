@@ -42,6 +42,18 @@ import { resolveSceneCraft } from './choreography/keyframes';
 
 const defaultVideoData = rawVideoData as VideoProps;
 
+// One production keeps one cast identity across every character shot. The job
+// seed still rotates the casting between reels, while sceneIndex continues to
+// drive pose, gesture, environment and camera variation inside CharacterScene.
+const stableCastSeed = (value: string): number => {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+};
+
 const CAPTION_STOPWORDS = new Set([
   'a', 'an', 'and', 'as', 'at', 'be', 'but', 'by', 'can', 'do', 'does', 'for',
   'from', 'had', 'has', 'have', 'he', 'her', 'his', 'how', 'i', 'if', 'in',
@@ -276,6 +288,9 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const editingStyle = String(videoData.editingStyle || '');
   const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
   const scenes = videoData.scenes || [];
+  const productionCastSeed = stableCastSeed(
+    `${String(videoData.jobId || videoData.title || 'studio')}|${videoData.brandTag || 'brand'}`,
+  );
   // Portrait reels are full frame. The scene director still chooses the
   // authored treatment (editorial cover, photo essay, data stage, etc.) for
   // each beat; routing every portrait scene through one centered card was
@@ -398,7 +413,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
                       scene={scene}
                       sceneIndex={index}
-                      castSeed={(scene.visualSeed ?? index * 101) + index * 2}
+                      castSeed={productionCastSeed}
                     />
                   )}
                   <ShotMotion

@@ -645,6 +645,7 @@ def build_varied_storyboard(
     }
     if kind in {"general", "explainer"} and set(subject).intersection(market_subjects):
         kind = "market_update"
+    gold_day_one = bool(re.search(r"\bday\s+(?:one|1)\s+(?:of\s+)?trading\s+gold\b", brief, re.I))
     lang = "hi" if is_hinglish else "en"
     topic = " ".join(subject[:5])
     seed = job_id or brief
@@ -653,7 +654,36 @@ def build_varied_storyboard(
     shot_offset = _digest_int(seed, kind, "shots") % 4
 
     narration_parts: list[str] = []
-    if kind == "market_update":
+    if gold_day_one:
+        narration_parts = (
+            [
+                "Aaj gold trading ka Day One hai. Pehla goal hai quote samajhna.",
+                "Demo terminal par XAU/USD kholo. Gold ka dollar quote dekho.",
+                "Bid aur ask compare karo. Dono ka gap spread hai.",
+                "Calendar check karo. Scheduled release ke aas paas liquidity badal sakti hai.",
+                "Demo order se pehle decide karo idea kab invalid hoga aur kitna risk loge.",
+                "Journal mein reason aur exit likho. Day Two mein execution review karenge.",
+            ] if is_hinglish else [
+                "Day One of trading gold. Start with the quote and a demo account.",
+                "Open XAU/USD and identify what one quote represents.",
+                "Compare bid and ask. The gap is the spread.",
+                "Check the calendar for releases that can change trading conditions.",
+                "Define your risk and invalidation before placing a simulated order.",
+                "Journal the entry, exit and reason. On Day Two, review execution.",
+            ]
+        )
+        extensions = (
+            [
+                "Platform ki contract details se position size aur tick value check karo.",
+                "Journal mein expected spread aur demo fill alag alag record karo.",
+                "Agar setup clear nahi hai, screenshot save karo aur demo order skip karo.",
+            ] if is_hinglish else [
+                "Use the platform's contract details to check position size and tick value.",
+                "Record the displayed spread and the simulated fill separately in the journal.",
+                "If the setup is unclear, save a screenshot and skip the simulated order.",
+            ]
+        )
+    elif kind == "market_update":
         narration_parts = _market_narration(subject, is_hinglish, seed)
         extensions = _EXTENSIONS["hi"] if is_hinglish else _EXTENSIONS["en"]
     else:
@@ -664,10 +694,16 @@ def build_varied_storyboard(
             pick = _digest_int(seed, role, "line") % len(bank)
             narration_parts.append(bank[pick].format(topic=topic))
         extensions = _EXTENSIONS[lang] or _EXTENSIONS["en"]
-    ext_offset = _digest_int(seed, "extensions") % len(extensions)
+    ext_offset = _digest_int(seed, "extensions") % max(1, len(extensions))
     extension_index = 0
-    while len(" ".join(narration_parts).split()) < max(35, min_words):
-        narration_parts.append(extensions[(ext_offset + extension_index) % len(extensions)])
+    while extensions and len(" ".join(narration_parts).split()) < max(35, min_words):
+        extra = extensions[(ext_offset + extension_index) % len(extensions)]
+        if gold_day_one:
+            if extension_index >= len(extensions):
+                break
+            narration_parts.insert(-1, extra)
+        else:
+            narration_parts.append(extra)
         extension_index += 1
         if extension_index > len(extensions) * 3:
             break
@@ -701,7 +737,18 @@ def build_varied_storyboard(
             "mediaMode": "graphic",
         })
 
-    if kind == "market_update":
+    if gold_day_one:
+        lesson_beats = [
+            ("DAY ONE", "Read the gold quote", "XAU/USD gold quote on demo trading terminal"),
+            ("XAU/USD", "Know the instrument", "gold spot symbol in trading watchlist"),
+            ("THE SPREAD", "Compare bid and ask", "gold bid and ask quote panel"),
+            ("THE CALENDAR", "Check scheduled releases", "economic release calendar on trading desk"),
+            ("RISK FIRST", "Plan the demo order", "simulated gold order ticket with risk controls"),
+            ("DAY TWO", "Review your execution", "trade journal with entry exit and reason columns"),
+        ]
+        for scene, (kicker, headline, visual_query) in zip(scenes, lesson_beats):
+            scene.update(kicker=kicker, headline=headline, visualQuery=visual_query)
+    elif kind == "market_update":
         market_beats = _market_scene_plan(subject)
         if len(market_beats) > 2:
             inner = market_beats[1:-1]
@@ -716,8 +763,8 @@ def build_varied_storyboard(
     hook_types = ("question", "contradiction", "stake", "reveal", "demo")
     return {
         "title": (
-            f"{topic.title()} | Market Explainer"
-            if kind == "market_update"
+            "Day One of Trading Gold" if gold_day_one
+            else f"{topic.title()} | Market Explainer" if kind == "market_update"
             else f"{topic.title()} | Studio Film"
         ),
         "brandTag": brand,
