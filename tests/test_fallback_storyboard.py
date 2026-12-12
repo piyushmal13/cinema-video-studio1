@@ -63,6 +63,24 @@ class FallbackStoryboardTests(unittest.TestCase):
         self.assertTrue(storyboard["degradedMode"])
         self.assertEqual(storyboard["storyboardProvider"], "subject-led-fallback")
 
+    def test_forex_spread_fallback_is_specific_and_respects_runtime_budget(self):
+        storyboard = build_varied_storyboard(
+            "30-second Hinglish explainer about forex spreads, bid, ask and execution cost",
+            "", "#A8B2C0", "shorts", True,
+            min_words=65, max_words=81, job_id="spread-runtime",
+        )
+        narration = storyboard["narration"].casefold()
+        self.assertLessEqual(len(storyboard["narration"].split()), 81)
+        self.assertIn("bid", narration)
+        self.assertIn("ask", narration)
+        self.assertIn("liquidity", narration)
+        self.assertIn("execution cost", narration)
+        self.assertIn("spread direction predict nahi karta", narration)
+        self.assertIn(
+            "Ask minus bid",
+            [scene["headline"] for scene in storyboard["scenes"]],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
