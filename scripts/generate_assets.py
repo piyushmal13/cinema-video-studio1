@@ -598,6 +598,7 @@ def build_fallback_storyboard(
     mode: str,
     is_hinglish: bool,
     min_words: int = 60,
+    max_words: int | None = None,
 ) -> dict:
     """Subject-led degraded storyboard, rotated by the current production key.
 
@@ -613,6 +614,7 @@ def build_fallback_storyboard(
         is_hinglish,
         min_words=min_words,
         job_id=JOB_ID,
+        max_words=max_words,
     )
 
 
@@ -626,6 +628,7 @@ def generate_storyboard(
     is_hinglish: bool = False,
     variation_key: str = "",
     script_mode: bool = False,
+    max_narration_words: int | None = None,
 ) -> dict:
     minimum_words = max(1 if script_mode else 60, min_narration_words)
     variation_key = variation_key or JOB_ID
@@ -901,6 +904,7 @@ def generate_storyboard(
         mode,
         is_hinglish,
         min_words=minimum_words,
+        max_words=max_narration_words,
     )
     return validate_storyboard(
         fallback, 1 if script_mode else min(35, minimum_words),
@@ -3070,6 +3074,10 @@ def main():
             intent.mode,
             is_hinglish,
                 min_words=1 if intent.input_mode == "script" else intent.min_narration_words,
+                max_words=(
+                    None if intent.input_mode == "script"
+                    else round(intent.duration_sec * 2.7)
+                ),
             ),
         )
     else:
@@ -3085,6 +3093,10 @@ def main():
             is_hinglish=is_hinglish,
             variation_key=JOB_ID,
             script_mode=intent.input_mode == "script",
+            max_narration_words=(
+                None if intent.input_mode == "script"
+                else round(intent.duration_sec * 2.7)
+            ),
             ),
         )
 
@@ -3386,6 +3398,9 @@ def main():
         "beatTimestamps": beat_timestamps,
         "editPlan": edit_plan,
         "format": intent.format,
+        "requestedDurationSec": (
+            route.duration_sec if intent.input_mode != "script" else None
+        ),
         "totalDurationSec": round(total_duration, 2),
         "scenes": timed_scenes,
         "words": words,
