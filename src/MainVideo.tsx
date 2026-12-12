@@ -31,7 +31,6 @@ import rawVideoData from '../public/video_data.json';
 import { CinemaBackdrop } from './components/CinemaBackdrop';
 import { ThreeDScenes } from './components/ThreeDScenes';
 import { SceneDirector } from './components/SceneDirector';
-import { ViralScene } from './components/ViralScene';
 import { CharacterScene } from './components/animation/CharacterScene';
 import { ShotMotion } from './components/ShotMotion';
 import { SceneChoreography } from './components/SceneChoreography';
@@ -277,22 +276,26 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const editingStyle = String(videoData.editingStyle || '');
   const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
   const scenes = videoData.scenes || [];
-  // Vertical reels are drawn end to end: no stock plate, no broadcast
-  // lower-third. Landscape cinema keeps the photographic director.
+  // Portrait reels are full frame. The scene director still chooses the
+  // authored treatment (editorial cover, photo essay, data stage, etc.) for
+  // each beat; routing every portrait scene through one centered card was
+  // flattening those choices into the same-looking video.
   const graphicMode = !(videoData.isLandscape || videoData.format === 'landscape');
-  // One stable seed per film: every scene samples a different backdrop and
-  // graphic layout from it, so two reels on the same topic still differ.
-  const videoSeed = [
-    videoData.jobId || '',
-    ...scenes.map((item) =>
-      `${item.visualSeed ?? ''}:${item.headline || ''}:${item.visualQuery || ''}`
-    ),
-  ].join('|').slice(0, 400);
-  // Hard cuts. Crossfades padded every boundary and made the reel feel soft
-  // and late; a clean cut is what a short-form edit actually uses.
-  const defaultTransitionFrames = 0;
+  // Respect the transition chosen by the visual director. Short, deliberate
+  // overlaps preserve the authored rhythm without adding a long dissolve to
+  // every boundary. A clean cut remains the default when no style is set.
+  const transitionFrames = (style: SceneItem['transitionStyle']) => {
+    switch (style) {
+      case 'dissolve': return 8;
+      case 'push':
+      case 'wipe': return 10;
+      case 'flash': return 4;
+      case 'cut':
+      default: return 0;
+    }
+  };
   const boundaryFrames = scenes.slice(0, -1).map((scene) =>
-    scene.transitionStyle === 'cut' ? 0 : defaultTransitionFrames
+    transitionFrames(scene.transitionStyle)
   );
   const sceneDurations = scenes.map((scene) =>
     Math.max(15, Math.round((scene.endSec - scene.startSec) * fps))
@@ -406,26 +409,14 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     accent={textOnly}
                     craft={craft}
                   >
-                    {graphicMode || animated ? (
-                      <ViralScene
-                        scene={scene}
-                        themeColor={themeColor}
-                        index={index}
-                        count={scenes.length}
-                        character={showCast}
-                        seed={videoSeed}
-                        craft={craft}
-                      />
-                    ) : (
-                      <SceneDirector
-                        scene={{ ...scene, craft }}
-                        themeColor={themeColor}
-                        sceneIndex={index}
-                        sceneCount={scenes.length}
-                        isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
-                        headingFont={serifHeading ? 'serif' : 'sans'}
-                      />
-                    )}
+                    <SceneDirector
+                      scene={{ ...scene, craft }}
+                      themeColor={themeColor}
+                      sceneIndex={index}
+                      sceneCount={scenes.length}
+                      isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                      headingFont={serifHeading ? 'serif' : 'sans'}
+                    />
                   </ShotMotion>
                   {/* The interrupt line is a landscape/lower-third device. In the
                       full-frame vertical layout it painted over the headline. */}
