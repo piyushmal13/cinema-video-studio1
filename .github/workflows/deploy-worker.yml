@@ -128,6 +128,7 @@ jobs:
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
             --data-urlencode "url=${webhook_url}" \
             --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+            --data-urlencode 'allowed_updates=["message","channel_post","callback_query"]' \
             --data-urlencode "drop_pending_updates=false" \
             | tee "${RUNNER_TEMP}/set-webhook.json"
           python - <<'PY'
@@ -183,6 +184,9 @@ jobs:
           actual = str(result.get("url", "")).rstrip("/")
           if actual != expected:
               raise SystemExit(f"Webhook URL mismatch: expected {expected}, got {actual}")
+          expected_updates = {"message", "channel_post", "callback_query"}
+          if set(result.get("allowed_updates", [])) != expected_updates:
+              raise SystemExit("Webhook update types mismatch: " + json.dumps(result.get("allowed_updates")))
           if result.get("last_error_message"):
               print(f"::warning::Telegram reported a previous webhook error: {result['last_error_message']}")
           print("Telegram webhook points at the deployed Worker.")
