@@ -24,6 +24,7 @@ on:
   # this single request file, and the file must pass scripts/production_request.py.
   # No other push to main can start a production.
   push:
+    branches: [main]
     paths:
       - .github/production-request.json
 
@@ -50,7 +51,6 @@ jobs:
         run: python scripts/production_request.py
 
       - name: Telegram progress - runner accepted
-        if: always()
         continue-on-error: true
         env:
           CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
@@ -220,9 +220,7 @@ jobs:
           # summary and to a short reason file. A failure is then readable
           # without the full Actions log or an API token.
           python scripts/production_failure_summary.py --report out/production_orchestration_report.json || true
-          if [ "$status" -ne 0 ]; then
-            python scripts/telegram_status.py --stage "failed" --message "Production stopped. $(head -c 500 out/failure_reason.txt)" || true
-          fi
+          # The failure notification job sends the single terminal alert.
           exit "$status"
 
       - name: Publish production stop diagnosis
