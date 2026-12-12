@@ -206,7 +206,10 @@ const AnimatedHeadline: React.FC<{
       word.length > words[best].length ? index : best
     ), 0);
   const serif = layout === 'serif';
-  const stacked = layout === 'stacked' && words.length <= 5;
+  // Stack only short display phrases. Five-word explanatory headlines were
+  // turning into one oversized word per row, which wasted the portrait canvas
+  // and looked like a broken caption card.
+  const stacked = layout === 'stacked' && words.length <= 3 && text.trim().length <= 18;
 
   return (
     <h1 style={{
@@ -256,6 +259,7 @@ const AnimatedHeadline: React.FC<{
             style={{
               position: 'relative',
               display: 'inline-block',
+              flex: '0 0 auto',
               padding: marker ? '0 0.11em' : 0,
               opacity: clamp01(p * 1.7),
               transform: `translateY(${(1 - p) * size * 0.42}px) rotate(${(1 - p) * (index % 2 ? 2 : -2)}deg) scale(${0.9 + p * 0.1})`,
