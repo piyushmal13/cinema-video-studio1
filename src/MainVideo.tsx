@@ -384,7 +384,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     accentColor={themeColor}
                     isCinemaMode={Boolean(videoData.isLandscape && videoData.mode === 'cinema')}
                   />
-                  {!graphicMode && (
+                  {(!graphicMode || scene.type === 'three_d_globe' || scene.type === 'three_d_product') && (
                     <ThreeDScenes
                       sceneType={scene.type}
                       themeColor={themeColor}
@@ -398,7 +398,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
                       scene={scene}
                       sceneIndex={index}
-                      castSeed={(videoSeed.length + index * 2) % 5}
+                      castSeed={(scene.visualSeed ?? index * 101) + index * 2}
                     />
                   )}
                   <ShotMotion
