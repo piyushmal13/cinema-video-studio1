@@ -52,6 +52,7 @@ test("dispatches a request and stores it in per-chat context", async () => {
 
   assert.equal(response.status, 200);
   const dispatch = JSON.parse(calls[0].body);
+  assert.ok(Object.keys(dispatch.client_payload).length <= 10);
   assert.equal(dispatch.client_payload.text, "Explain ocean tides");
   assert.equal(dispatch.client_payload.format, "vertical");
   assert.equal(dispatch.client_payload.prompt_context, "");
@@ -93,6 +94,7 @@ test("passes prior requests only for a clear follow-up and supports forgetting",
     env
   );
   const dispatch = JSON.parse(calls[0].body);
+  assert.ok(Object.keys(dispatch.client_payload).length <= 10);
   assert.equal(dispatch.client_payload.prompt_context, "A film about ocean science");
   assert.equal(dispatch.client_payload.format, "landscape");
 
@@ -183,6 +185,7 @@ test("dispatches Telegram photo references with their file metadata", async () =
   );
   assert.equal(response.status, 200);
   const dispatch = JSON.parse(calls[0].body);
+  assert.ok(Object.keys(dispatch.client_payload).length <= 10);
   assert.equal(dispatch.client_payload.reference_file_id, "large-photo");
   assert.equal(dispatch.client_payload.reference_kind, "image");
   assert.equal(dispatch.client_payload.reference_mime_type, "image/jpeg");
@@ -204,6 +207,7 @@ test("accepts a reference video without caption and supplies a style-only brief"
   );
   assert.equal(response.status, 200);
   const dispatch = JSON.parse(calls[0].body);
+  assert.ok(Object.keys(dispatch.client_payload).length <= 10);
   assert.equal(dispatch.client_payload.reference_kind, "video");
   assert.match(dispatch.client_payload.text, /editing rhythm/i);
 });
@@ -475,6 +479,7 @@ test("selected news callback dispatches a grounded news production", async () =>
 
   assert.equal(response.status, 200);
   const dispatch = JSON.parse(calls.find((call) => call.url.includes("dispatches")).body);
+  assert.ok(Object.keys(dispatch.client_payload).length <= 10);
   assert.equal(dispatch.event_type, "telegram_video_request");
   assert.equal(dispatch.client_payload.mode, "news");
   assert.match(dispatch.client_payload.text, /Gold jumps as dollar cools/);
@@ -498,6 +503,7 @@ test("daily callback dispatches a daily market update", async () => {
 
   assert.equal(response.status, 200);
   const dispatch = JSON.parse(calls.find((call) => call.url.includes("dispatches")).body);
+  assert.ok(Object.keys(dispatch.client_payload).length <= 10);
   assert.equal(dispatch.client_payload.mode, "daily");
   assert.match(dispatch.client_payload.text, /DAILY MARKET UPDATE/i);
   assert.equal(dispatch.client_payload.format, "vertical");

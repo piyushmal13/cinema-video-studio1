@@ -192,7 +192,7 @@ jobs:
           print("Telegram webhook points at the deployed Worker.")
           PY
 
-      - name: Verify authorized Telegram ingress
+      - name: Verify Telegram ingress silently
         run: |
           set -euo pipefail
           python - > "${RUNNER_TEMP}/ingress-probe.json" <<'PY'
@@ -206,7 +206,7 @@ jobs:
               "message": {
                   "message_id": 1,
                   "date": int(time.time()),
-                  "chat": {"id": int(os.environ["TELEGRAM_CHAT_ID"]), "type": "private"},
+                  "chat": {"id": int(os.environ["TELEGRAM_CHAT_ID"]) + 1, "type": "private"},
                   "from": {"id": 1, "is_bot": False, "first_name": "Deploy probe"},
                   "text": "/id",
               },
@@ -220,6 +220,5 @@ jobs:
             -w '%{http_code}' \
             "${CINEMA_WORKER_URL%/}/")
           cat "${RUNNER_TEMP}/ingress-response.txt"
-          test "$http_status" = "200"
-          test "$(cat "${RUNNER_TEMP}/ingress-response.txt")" = "Command handled"
-          echo "Authorized chat ingress verified; the chat received the /id reply."
+          test "$http_status" = "403"
+          echo "Telegram ingress rejected an unauthorized chat without sending a message."

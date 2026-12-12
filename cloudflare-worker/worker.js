@@ -282,6 +282,22 @@ async function statusMessage(env, chatId) {
     : "No recent production job was found for this chat.";
 }
 
+function queueGitHubRender(env, clientPayload) {
+  return fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/dispatches`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.GITHUB_PAT}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      "User-Agent": "Ifxreelsm-Cinema-Bridge",
+    },
+    body: JSON.stringify({
+      event_type: "telegram_video_request",
+      client_payload: clientPayload,
+    }),
+  });
+}
+
 async function dispatchProduction(env, chatId, prompt, format, options = {}) {
   if (!env.GITHUB_REPO || !env.GITHUB_PAT) {
     await sendMessage(env, chatId, "The video pipeline is not configured yet. Please contact the bot owner.");
@@ -305,35 +321,15 @@ async function dispatchProduction(env, chatId, prompt, format, options = {}) {
       })
     : "";
 
-  const response = await fetch(
-    `https://api.github.com/repos/${env.GITHUB_REPO}/dispatches`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.GITHUB_PAT}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        "User-Agent": "Ifxreelsm-Cinema-Bridge",
-      },
-      body: JSON.stringify({
-        event_type: "telegram_video_request",
-        client_payload: {
-          text: prompt,
-          format,
-          chat_id: chatId,
-          prompt_context: options.promptContext || "",
-          request_id: requestId,
-          mode: options.mode || "standard",
-          news_item: newsItem,
-          reference_file_id: "",
-          reference_file_unique_id: "",
-          reference_kind: "",
-          reference_mime_type: "",
-          reference_file_name: "",
-        },
-      }),
-    }
-  );
+  const response = await queueGitHubRender(env, {
+    text: prompt,
+    format,
+    chat_id: chatId,
+    prompt_context: options.promptContext || "",
+    request_id: requestId,
+    mode: options.mode || "standard",
+    ...(newsItem ? { news_item: newsItem } : {}),
+  });
   if (!response.ok) {
     await sendMessage(
       env,
@@ -667,35 +663,22 @@ export default {
           ? previousPrompts[previousPrompts.length - 1].format
           : "vertical";
 
-    const response = await fetch(
-      `https://api.github.com/repos/${env.GITHUB_REPO}/dispatches`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.GITHUB_PAT}`,
-          Accept: "application/vnd.github+json",
-          "Content-Type": "application/json",
-          "User-Agent": "Ifxreelsm-Cinema-Bridge",
-        },
-        body: JSON.stringify({
-          event_type: "telegram_video_request",
-          client_payload: {
-            text: prompt,
-            format,
-            chat_id: chatId,
-            prompt_context: promptContext,
-            request_id: requestId,
-            mode: "standard",
-            news_item: "",
-            reference_file_id: reference?.file_id || "",
-            reference_file_unique_id: reference?.file_unique_id || "",
-            reference_kind: reference?.kind || "",
-            reference_mime_type: reference?.mime_type || "",
-            reference_file_name: reference?.file_name || "",
-          },
-        }),
-      }
-    );
+    // GitHub allows ten top-level fields. Plain and reference requests use
+    // the workflow's default standard mode. Only references need these five fields.
+    const response = await queueGitHubRender(env, {
+      text: prompt,
+      format,
+      chat_id: chatId,
+      prompt_context: promptContext,
+      request_id: requestId,
+      ...(reference ? {
+        reference_file_id: reference.file_id,
+        reference_file_unique_id: reference.file_unique_id || "",
+        reference_kind: reference.kind,
+        reference_mime_type: reference.mime_type || "",
+        reference_file_name: reference.file_name || "",
+      } : {}),
+    });
     if (!response.ok) {
       await sendMessage(
         env,
