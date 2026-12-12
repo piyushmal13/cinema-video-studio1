@@ -136,6 +136,21 @@ def verify_video_data(root: Path) -> tuple[bool, str]:
         )
     if data.get("sample") is True or str(data.get("productionKind", "")).casefold() == "sample":
         return False, "storyboard is marked as a sample; a real production is required"
+    requested_duration = data.get("requestedDurationSec")
+    if requested_duration is not None:
+        try:
+            requested = float(requested_duration)
+            actual = float(data.get("totalDurationSec", 0) or 0)
+        except (TypeError, ValueError):
+            return False, "requested or actual production duration is not numeric"
+        if requested <= 0 or actual <= 0:
+            return False, "requested and actual production duration must be positive"
+        tolerance = max(5.0, requested * 0.15)
+        if abs(actual - requested) > tolerance:
+            return False, (
+                f"generated runtime {actual:.1f}s is outside the requested "
+                f"{requested:.1f}s target (±{tolerance:.1f}s)"
+            )
     timing_ok, timing_detail = verify_timing_contract(data)
     if not timing_ok:
         return False, timing_detail

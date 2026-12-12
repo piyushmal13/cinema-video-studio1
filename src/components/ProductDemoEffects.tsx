@@ -243,7 +243,14 @@ export const DemoCTA: React.FC<Props> = ({ scene, themeColor }) => {
   const p = pop(frame, fps, 4);
   return (
     <AbsoluteFill style={{ pointerEvents: 'none', zIndex: 26 }}>
-      <AbsoluteFill style={{ background: 'linear-gradient(160deg,rgba(2,6,9,0.92),rgba(5,14,12,0.78))' }} />
+      {/* CinemaBackdrop already grades and darkens the plate for readable type.
+          A second near-opaque black wash made every closing card fail exposure
+          QA and hid its authored colour. Keep the CTA premium while letting the
+          plate carry the image: add a controlled brand glow and a light contrast
+          wash instead of crushing the whole final shot. */}
+      <AbsoluteFill style={{
+        background: `radial-gradient(ellipse at 50% 42%, ${themeColor}38 0%, transparent 62%), linear-gradient(160deg,rgba(2,6,9,0.38),rgba(5,14,12,0.22))`,
+      }} />
       {cardsFrom(scene).slice(0, 4).map((item, index) => (
         <div key={item} style={{
           ...panelStyle,

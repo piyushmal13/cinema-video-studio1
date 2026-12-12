@@ -243,12 +243,18 @@ def route_production_request(
             else ""
         )
     elif market_update:
-        duration = max(35, min(75, explicit_duration if explicit_duration is not None else 50))
+        duration = (
+            max(10, min(75, explicit_duration))
+            if explicit_duration is not None else 50
+        )
         route_format = "vertical"
         flags = f"--vertical --duration={duration}s"
         research = fetch_market_research(prompt) if research_enabled else ""
     else:
-        duration = max(35, min(60, explicit_duration if explicit_duration is not None else 45))
+        duration = (
+            max(10, min(60, explicit_duration))
+            if explicit_duration is not None else 45
+        )
         route_format = "vertical"
         flags = f"--vertical --duration={duration}s"
         research = (

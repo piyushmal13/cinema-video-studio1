@@ -326,8 +326,10 @@ arresting subject in scene 1 and make the next scene answer the question the hoo
   data_stage, market_chart, orbit_stage, cinema_end_frame, immersive_photo, photo_essay,
   cinematic_side_caption, glass_widgets, studio_console, minimal_kinetic, floating_panels, feature_stack, dashboard_grid, demo_cta. Use floating_panels/feature_stack/dashboard_grid for product or technology demos with concrete named modules, demo_cta for the closing offer, glass_widgets for a data shot with a clear number, studio_console for a tool-interface shot, and minimal_kinetic at most once for a quiet one-word beat. The director may refine the composition to enforce film-wide variety; never use a text-only treatment for the opening.
 
+These treatments and scene types are renderer capabilities, not a checklist. Choose a coherent visual grammar from the topic, audience, evidence and requested style. Glassmorphism, 3D, character animation, charts, kinetic typography and transitions are optional; use them only when they make this beat easier to understand or feel. Give the reel one or two recognizable brand anchors, then vary the episode's light, composition, subject, scale and medium. Explain each scene's visual action and proof object in its visualQuery/shot fields. Do not repeat a layout just to make the feed look consistent.
+
 Available scene types: cinema_hero, three_d_globe, three_d_bars, candlestick_chart, split_compare, step_list, cinema_outro, kinetic_type, process_diagram, editorial_montage, data_viz, character_explain, cartoon_story, three_d_product.
-ANIMATION: this studio renders real character animation and 3D, not only footage. For explainer, technology, story, commercial and general subjects, make one or two scenes animated instead of footage-driven: type character_explain for a single narrator acting on an illustrated set, or cartoon_story for two characters playing out the point. Set visualTreatment to character_stage or walk_cycle, mediaMode to graphic, plus characterAction (present, point, think, celebrate), characterStyle (toon or stickman), characterCount (1 or 2) and motif (growth, money, idea, process, warning, data or orbit). A commercial may use one three_d_product scene with visualTreatment product_stage to present a rendered hero object. Animated scenes need no stock media.
+ANIMATION AND 3D: use authored 2D/3D only when the prompt asks for it, the real subject is naturally spatial, or a diagram can explain an abstract mechanism more clearly than footage. Never add a character, product render, globe, bar chart or glass panel just to satisfy a quota. Finance and market visuals require sourced data; if data is absent, show the real workflow, question, risk or clearly labelled conceptual diagram instead. Real supplied/reference media remains the dominant visual unless the user requests a stylized transformation.
 Use a different purposeful visual subject and shot family for every scene. Consecutive scenes must not repeat the same visual query, composition or treatment. Every scene needs a concrete, filmable subject that can be sourced as real photography or footage; default mediaMode to video or image. Use graphic or a text-led kinetic beat only when the words are genuinely stronger than any available image, at most once in a short film, and never for the opening or closing scene. Vary between full-bleed footage, editorial photography and restrained data visuals; do not default to two-column comparison cards or repeated boxed layouts. Never place all explanatory text at the bottom; use a deliberate upper/middle safe area and leave a separate lower caption band.
 cameraMotion: zoom_in, zoom_out, pan_left, pan_right, dolly_push, tilt_up, tilt_down,
 drift_diagonal, handheld, static.
@@ -598,6 +600,7 @@ def build_fallback_storyboard(
     mode: str,
     is_hinglish: bool,
     min_words: int = 60,
+    max_words: int | None = None,
 ) -> dict:
     """Subject-led degraded storyboard, rotated by the current production key.
 
@@ -613,6 +616,7 @@ def build_fallback_storyboard(
         is_hinglish,
         min_words=min_words,
         job_id=JOB_ID,
+        max_words=max_words,
     )
 
 
@@ -626,6 +630,7 @@ def generate_storyboard(
     is_hinglish: bool = False,
     variation_key: str = "",
     script_mode: bool = False,
+    max_narration_words: int | None = None,
 ) -> dict:
     minimum_words = max(1 if script_mode else 60, min_narration_words)
     variation_key = variation_key or JOB_ID
@@ -901,6 +906,7 @@ def generate_storyboard(
         mode,
         is_hinglish,
         min_words=minimum_words,
+        max_words=max_narration_words,
     )
     return validate_storyboard(
         fallback, 1 if script_mode else min(35, minimum_words),
@@ -2419,11 +2425,12 @@ def trim_voiceover_silence(path: str, words: list[dict]) -> tuple[list[dict], fl
 
 
 def _reveal_drop_filters(reveal_times: list[float] | None) -> list[str]:
-    """Frame-accurate micro-drops before a reveal.
+    """Frame-accurate, music-only micro-ducks before a reveal.
 
     A senior editor drops the bed just before the picture turns; an effect on
-    every cut becomes noise. Only authored decision points (the keyframe plan's
-    interrupts and resets) get this treatment.
+    every cut becomes noise. These filters belong on the music bus before it is
+    mixed with the voice. Applying them to the final mix makes the narration
+    pump and causes syllables to disappear at keyframes.
     """
     filters: list[str] = []
     for raw in (reveal_times or []):
@@ -2436,7 +2443,7 @@ def _reveal_drop_filters(reveal_times: list[float] | None) -> list[str]:
         start = max(0.0, at_sec - 0.16)
         end = at_sec + 0.10
         filters.append(
-            f"volume='if(between(t,{start:.3f},{end:.3f}),0.06,1)':eval=frame"
+            f"volume='if(between(t,{start:.3f},{end:.3f}),0.45,1)':eval=frame"
         )
     return filters
 
@@ -2456,10 +2463,14 @@ def mix_final_audio(
         "-i", voiceover_path,
         "-i", score_path,
     ]
+    music_chain = "volume=0.15"
+    for drop in _reveal_drop_filters(reveal_times):
+        music_chain += "," + drop
     filters = [
-        "[1:a]volume=0.15[bg]",
+        f"[1:a]{music_chain}[bg]",
         "[bg][0:a]sidechaincompress=threshold=0.03:ratio=5:attack=18:release=280[ducked]",
-        "[0:a]volume=1[voice]",
+        "[0:a]highpass=f=75,equalizer=f=220:t=q:w=1:g=-1.2,equalizer=f=3200:t=q:w=0.8:g=1.2,"
+        "acompressor=threshold=0.12:ratio=1.8:attack=12:release=180[voice]",
     ]
     audio_labels = ["[voice]", "[ducked]"]
     for scene_index, scene in enumerate(scenes):
@@ -2481,8 +2492,6 @@ def mix_final_audio(
         + f"amix=inputs={len(audio_labels)}:duration=first:normalize=0,"
         "alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11"
     )
-    for drop in _reveal_drop_filters(reveal_times):
-        mix_chain += "," + drop
     filters.append(mix_chain + "[master]")
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     subprocess.run(
@@ -2492,7 +2501,7 @@ def mix_final_audio(
             "-map", "[master]",
             "-t", str(max(1, duration_sec)),
             "-c:a", "libmp3lame",
-            "-b:a", "128k",
+            "-b:a", "192k",
             output_path,
         ],
         check=True,
@@ -2999,14 +3008,21 @@ def main():
         identity,
         viral_plan,
         scene_count=viral_plan.scene_count,
+            topic_kind=topic_kind,
+            format_hint=orientation,
+            input_mode=intent.input_mode,
+            research_context=trending_context,
+            brand=intent.brand,
+            brand_color=intent.color,
             allow_gemini=not offline_mode,
         ),
     )
 
     brand_style_instruction = (
         "IFXTRADES EDITORIAL STANDARD: This is a premium financial-technology explainer, not a hype ad. "
-        "Use near-black/obsidian and deep navy backgrounds (#05080F, #0B132B); white primary typography; "
-        "IFX gold (#D4AF37) for key emphasis; use cyan (#00D4FF) sparingly for technical/data accents. "
+        "Keep IFX gold (#D4AF37) as a recognizable emphasis and cyan (#00D4FF) only for technical/data accents; "
+        "use the scene's real or researched environment to determine background and lighting, including bright scenes when appropriate. "
+        "Keep the logo, type system and a restrained gold accent consistent across the account, but vary visual treatment and palette balance by episode. "
         "Keep one clear message per scene. Headlines should be concise (ideally 3–6 words), kickers 1–3 words, "
         "and sublines one short explanatory sentence. Never layer two headlines, place captions over the title, "
         "or put essential text near the frame edges. Keep a generous top, side and bottom safe area. "
@@ -3070,6 +3086,10 @@ def main():
             intent.mode,
             is_hinglish,
                 min_words=1 if intent.input_mode == "script" else intent.min_narration_words,
+                max_words=(
+                    None if intent.input_mode == "script"
+                    else round(intent.duration_sec * 2.7)
+                ),
             ),
         )
     else:
@@ -3085,6 +3105,10 @@ def main():
             is_hinglish=is_hinglish,
             variation_key=JOB_ID,
             script_mode=intent.input_mode == "script",
+            max_narration_words=(
+                None if intent.input_mode == "script"
+                else round(intent.duration_sec * 2.7)
+            ),
             ),
         )
 
@@ -3386,6 +3410,9 @@ def main():
         "beatTimestamps": beat_timestamps,
         "editPlan": edit_plan,
         "format": intent.format,
+        "requestedDurationSec": (
+            route.duration_sec if intent.input_mode != "script" else None
+        ),
         "totalDurationSec": round(total_duration, 2),
         "scenes": timed_scenes,
         "words": words,

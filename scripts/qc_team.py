@@ -26,6 +26,11 @@ try:
 except ImportError:
     from viral_craft import validate_edit_plan
 
+try:
+    from .visual_quality import inspect_audio_levels
+except ImportError:
+    from visual_quality import inspect_audio_levels
+
 
 def _ffmpeg() -> str:
     found = shutil.which("ffmpeg")
@@ -143,20 +148,22 @@ def audio_engineer(video: str | Path) -> dict[str, Any]:
     )
     if "Audio:" not in probe.stderr:
         return _verdict("audio_engineer", "Voice & Loudness Engineer", False, "no audio stream in the delivered file")
-    loudness = subprocess.run(
-        [ffmpeg, "-hide_banner", "-nostats", "-i", str(video),
-         "-af", "volumedetect", "-f", "null", "-"],
-        capture_output=True, text=True, timeout=300, check=False,
-    )
-    mean_volume = None
-    max_volume = None
-    for line in loudness.stderr.splitlines():
-        match = re.search(r"mean_volume:\s*(-?[\d.]+) dB", line)
-        if match:
-            mean_volume = float(match.group(1))
-        match = re.search(r"max_volume:\s*(-?[\d.]+) dB", line)
-        if match:
-            max_volume = float(match.group(1))
+    levels = inspect_audio_levels(video)
+    if not levels.get("available"):
+        return _verdict(
+            "audio_engineer", "Voice & Loudness Engineer", False,
+            str(levels.get("reason", "could not measure the delivered mix")),
+        )
+    def numeric_metric(value: Any) -> float | None:
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    mean_volume = numeric_metric(levels.get("mean_volume_db"))
+    max_volume = numeric_metric(levels.get("max_volume_db"))
+    integrated_lufs = numeric_metric(levels.get("integrated_lufs"))
+    true_peak_dbtp = numeric_metric(levels.get("true_peak_dbtp"))
     problems: list[str] = []
     if mean_volume is None:
         problems.append("could not measure loudness")
@@ -166,13 +173,29 @@ def audio_engineer(video: str | Path) -> dict[str, Any]:
         problems.append(f"audio is too hot ({mean_volume} dB mean)")
     if max_volume is not None and max_volume >= -0.1:
         problems.append(f"audio peaks at {max_volume} dB and will clip")
+    if integrated_lufs is None:
+        problems.append("integrated LUFS could not be measured")
+    elif not -18.0 <= integrated_lufs <= -10.0:
+        problems.append(f"integrated loudness is {integrated_lufs:.1f} LUFS; target is -14 LUFS ±4 LU")
+    if true_peak_dbtp is None:
+        problems.append("true peak could not be measured")
+    elif true_peak_dbtp > -1.0:
+        problems.append(f"true peak is {true_peak_dbtp:.1f} dBTP; maximum is -1.0 dBTP")
     passed = not problems
     return _verdict(
         "audio_engineer",
         "Voice & Loudness Engineer",
         passed,
-        f"mean {mean_volume} dB, peak {max_volume} dB" if passed else "; ".join(problems),
-        {"meanVolumeDb": mean_volume, "maxVolumeDb": max_volume},
+        (
+            f"{integrated_lufs:.1f} LUFS integrated, {true_peak_dbtp:.1f} dBTP true peak"
+            if passed else "; ".join(problems)
+        ),
+        {
+            "meanVolumeDb": mean_volume,
+            "maxVolumeDb": max_volume,
+            "integratedLufs": integrated_lufs,
+            "truePeakDbtp": true_peak_dbtp,
+        },
     )
 
 

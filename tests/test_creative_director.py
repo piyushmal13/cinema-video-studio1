@@ -44,6 +44,7 @@ class CreativeDirectorTests(unittest.TestCase):
     def test_classifies_market_update_separately_from_general_explainer(self):
         self.assertEqual(classify_topic("Aaj ka gold market overview"), "market_update")
         self.assertEqual(classify_topic("Explain how gold futures contracts work"), "explainer")
+        self.assertEqual(classify_topic("A vertical explainer about forex spreads"), "explainer")
         self.assertEqual(classify_topic("Create a launch video for a new product"), "commercial")
 
     def test_editing_style_is_stable_per_job_and_selected_from_distinct_profiles(self):

@@ -80,7 +80,7 @@ def detect_supplied_script(text: str) -> tuple[str, str]:
 def classify_topic(text: str) -> str:
     lower = text.casefold()
     if _MARKET_TERMS.search(lower) and re.search(
-        r"\b(?:today|aaj|latest|update|overview|outlook|session|"
+        r"\b(?:today|aaj|latest|update|outlook|"
         r"news|calendar|what happened|what is moving|daily)\b",
         lower,
     ):
@@ -88,7 +88,7 @@ def classify_topic(text: str) -> str:
     if re.search(r"\b(?:product|launch|brand|campaign|ad|advertisement|sell|"
                  r"feature|benefit|customer)\b", lower):
         return "commercial"
-    if re.search(r"\b(?:tutorial|how to|guide|step by step|learn|explain|"
+    if re.search(r"\b(?:tutorial|explainer|how to|guide|step by step|learn|explain|"
                  r"education|course|beginner)\b", lower):
         return "explainer"
     if re.search(r"\b(?:travel|trip|destination|city|country|hotel|food|"

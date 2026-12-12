@@ -16,6 +16,15 @@ class ResearchDirectorTests(unittest.TestCase):
         self.assertIn("--duration=45s", route.prompt)
         research.assert_not_called()
 
+    def test_explicit_short_market_runtime_is_not_raised_to_default_floor(self):
+        route = route_production_request(
+            "Create a 30-second vertical Hinglish explainer about forex spreads",
+            research_enabled=False,
+        )
+        self.assertEqual(route.duration_sec, 30)
+        self.assertEqual(route.format_hint, "vertical")
+        self.assertIn("--duration=30s", route.prompt)
+
     def test_documentary_duration_and_live_research_are_routed(self):
         with patch(
             "scripts.research_director.fetch_live_research",

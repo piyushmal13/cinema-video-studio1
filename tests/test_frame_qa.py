@@ -33,7 +33,12 @@ def _render(path: Path, source: str, with_audio: bool = False) -> bool:
     command = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
                "-f", "lavfi", "-i", source]
     if with_audio:
-        command += ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100"]
+        command += [
+            "-f", "lavfi", "-i",
+            # Normalize the synthetic reference instead of relying on the
+            # sine source's build-specific default amplitude.
+            "sine=frequency=440:sample_rate=44100,loudnorm=I=-14:TP=-2:LRA=7",
+        ]
     command += ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast"]
     if with_audio:
         command += ["-c:a", "aac", "-shortest"]
@@ -116,7 +121,7 @@ class QcTeamTests(unittest.TestCase):
                 quality_report={"text_overlap": {"available": True, "passed": True, "collision_count": 0}},
                 width=120,
             )
-            self.assertTrue(report["passed"], report["failed"])
+            self.assertTrue(report["passed"], report["checks"])
             self.assertEqual(report["specialists"], 6)
             keys = {check["key"] for check in report["checks"]}
             self.assertEqual(keys, {

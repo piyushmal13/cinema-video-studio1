@@ -146,7 +146,8 @@ const AnimatedKicker: React.FC<{
   color: string;
   align?: Align;
   delay?: number;
-}> = ({ children, color, align = 'left', delay = 0 }) => {
+  marginBottom?: number;
+}> = ({ children, color, align = 'left', delay = 0, marginBottom = 12 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   if (!children) return null;
@@ -157,7 +158,7 @@ const AnimatedKicker: React.FC<{
       alignItems: 'center',
       justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
       gap: 10,
-      marginBottom: 12,
+      marginBottom,
       opacity: p,
       transform: `translateY(${(1 - p) * 10}px)`,
     }}>
@@ -206,7 +207,10 @@ const AnimatedHeadline: React.FC<{
       word.length > words[best].length ? index : best
     ), 0);
   const serif = layout === 'serif';
-  const stacked = layout === 'stacked' && words.length <= 5;
+  // Stack only short display phrases. Five-word explanatory headlines were
+  // turning into one oversized word per row, which wasted the portrait canvas
+  // and looked like a broken caption card.
+  const stacked = layout === 'stacked' && words.length <= 3 && text.trim().length <= 18;
 
   return (
     <h1 style={{
@@ -256,6 +260,7 @@ const AnimatedHeadline: React.FC<{
             style={{
               position: 'relative',
               display: 'inline-block',
+              flex: '0 0 auto',
               padding: marker ? '0 0.11em' : 0,
               opacity: clamp01(p * 1.7),
               transform: `translateY(${(1 - p) * size * 0.42}px) rotate(${(1 - p) * (index % 2 ? 2 : -2)}deg) scale(${0.9 + p * 0.1})`,
@@ -909,7 +914,7 @@ const SceneDirectorInner: React.FC<Props> = ({
           padding: isLandscape ? '0 7%' : '0 6%',
         }}>
           <div style={{ maxWidth: maxWidth * 0.9 }}>
-            <AnimatedKicker color={themeColor}>
+            <AnimatedKicker color={themeColor} marginBottom={38}>
               {kicker}{kicker ? ' / ' : ''}{bars.length ? 'VERIFIED METRICS' : 'ANALYSIS'}
           </AnimatedKicker>
           <AnimatedHeadline

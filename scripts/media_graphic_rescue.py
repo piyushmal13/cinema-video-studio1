@@ -95,6 +95,24 @@ def rescue_unbacked_scenes(
         "documentary": _DOCUMENTARY_TREATMENTS,
         "editorial": _EDITORIAL_TREATMENTS,
     }[genre]
+    animated_count = sum(1 for scene in scenes if isinstance(scene, dict) and scene.get("type") in _ANIMATED_TYPES)
+    existing_graphics = sum(
+        1 for scene in scenes
+        if isinstance(scene, dict)
+        and scene.get("type") not in _ANIMATED_TYPES
+        and str(scene.get("mediaMode") or "").casefold() == "graphic"
+    )
+    footage_candidates = max(0, len(scenes) - animated_count - existing_graphics)
+    verified_video_count = sum(
+        1 for scene in scenes
+        if isinstance(scene, dict)
+        and str(scene.get("mediaKind") or "").casefold() == "video"
+        and bool(_valid_media_paths(scene, public_root))
+    )
+    video_coverage_before_fallback = (
+        verified_video_count / footage_candidates if footage_candidates else 1.0
+    )
+    graphic_led_fallback = footage_candidates >= 3 and video_coverage_before_fallback < 0.25
     rescued: list[dict[str, Any]] = []
     preserved = 0
     seen_media_hashes: set[str] = set()
@@ -102,7 +120,24 @@ def rescue_unbacked_scenes(
     for index, scene in enumerate(scenes):
         if not isinstance(scene, dict):
             raise ValueError(f"Scene {index + 1} is not an object.")
-        if scene.get("type") in _ANIMATED_TYPES or str(scene.get("mediaMode") or "").casefold() == "graphic":
+        is_animated = scene.get("type") in _ANIMATED_TYPES
+        is_graphic = str(scene.get("mediaMode") or "").casefold() == "graphic"
+        if is_animated or is_graphic:
+            if graphic_led_fallback and not isinstance(scene.get("graphicRescue"), dict):
+                scene["graphicRescue"] = {
+                    "version": 1,
+                    "reason": "The requested edit is explicitly authored as a graphic-led fallback because verified live footage did not meet the coverage floor.",
+                    "genre": genre,
+                    "treatment": scene.get("visualTreatment") or "authored_animation",
+                    "sourceMediaKind": scene.get("mediaKind") or "none",
+                    "factualIntegrity": "Preserve supplied claims and verified source values; do not present authored animation or still-image plates as live footage.",
+                }
+                rescued.append({
+                    "sceneIndex": index,
+                    "headline": str(scene.get("headline") or ""),
+                    "treatment": scene["graphicRescue"]["treatment"],
+                    "reason": "existing authored graphic explicitly identified in the fallback plan",
+                })
             preserved += 1
             continue
         valid_paths = _valid_media_paths(scene, public_root)
@@ -116,6 +151,24 @@ def rescue_unbacked_scenes(
         if unique_paths:
             scene["mediaFile"] = unique_paths[0]
             scene["mediaFiles"] = unique_paths
+            if graphic_led_fallback and str(scene.get("mediaKind") or "").casefold() == "image":
+                scene["mediaMode"] = "graphic"
+                scene["graphicRescue"] = {
+                    "version": 1,
+                    "reason": "Verified moving footage did not meet the coverage floor; retain this verified still as an animated source plate in an authored graphic-led scene.",
+                    "genre": genre,
+                    "treatment": scene.get("visualTreatment") or treatments[index % len(treatments)],
+                    "sourceMediaKind": "image",
+                    "factualIntegrity": "The retained photograph is a still-image plate, not live footage. Animate it with the selected treatment; use only supplied copy and verified source values.",
+                }
+                if not scene.get("visualTreatment"):
+                    scene["visualTreatment"] = scene["graphicRescue"]["treatment"]
+                rescued.append({
+                    "sceneIndex": index,
+                    "headline": str(scene.get("headline") or ""),
+                    "treatment": scene["visualTreatment"],
+                    "reason": "still-image plate retained and explicitly re-authored as motion graphics",
+                })
             preserved += 1
             continue
 
@@ -152,6 +205,9 @@ def rescue_unbacked_scenes(
     return {
         "applied": bool(rescued),
         "genre": genre,
+        "video_requirement_waived": bool(graphic_led_fallback and rescued),
+        "video_coverage_before_fallback": round(video_coverage_before_fallback, 4),
+        "footage_candidate_scenes_before_fallback": footage_candidates,
         "rescued_count": len(rescued),
         "preserved_count": preserved,
         "rescued_scenes": rescued,

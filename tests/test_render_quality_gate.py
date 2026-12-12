@@ -147,6 +147,21 @@ class RenderQualityGateTests(unittest.TestCase):
         )
         self.assertTrue(any("must not be described as live-action" in item for item in result["warnings"]))
 
+    def test_explicit_graphic_rescue_is_reported_after_images_leave_video_denominator(self):
+        plan = {"passed": True, "video_coverage": 1.0, "critical_warnings": [], "warnings": []}
+        preflight = {
+            "passed": True,
+            "video_requirement": "waived_for_explicit_graphic_led_fallback",
+            "video_coverage": 0.0,
+            "graphic_rescue": {"applied": True, "rescued_count": 10},
+        }
+
+        result = apply_media_preflight_policy(plan, preflight)
+
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["video_requirement"], "waived_for_explicit_graphic_led_fallback")
+        self.assertTrue(any("still-image plates" in item for item in result["warnings"]))
+
     def test_graphic_waiver_does_not_hide_other_critical_visual_warnings(self):
         video_warning = "Real video footage coverage is below 25% (0/4 live-action scenes)."
         media_warning = "Media coverage is below 75% (2/4 live-action scenes)."

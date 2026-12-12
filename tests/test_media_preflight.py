@@ -74,6 +74,49 @@ class MediaPreflightTests(unittest.TestCase):
             self.assertEqual(rescued["video_requirement"], "waived_for_explicit_graphic_led_fallback")
             self.assertTrue(any("graphic-led fallback" in warning for warning in rescued["warnings"]))
 
+    def test_rescue_converts_image_only_reel_to_explicit_motion_graphics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scenes = []
+            for index in range(7):
+                name = f"plate-{index}.jpg"
+                (root / name).write_bytes(f"unique image {index}".encode())
+                scenes.append({
+                    "type": "editorial_montage",
+                    "headline": f"Beat {index}",
+                    "visualQuery": f"unique subject {index}",
+                    "visualTreatment": f"treatment-{index}",
+                    "mediaMode": "video",
+                    "mediaKind": "image",
+                    "mediaFile": name,
+                })
+            scenes.extend([
+                {"type": "cinema_hero", "headline": "Opening", "mediaMode": "graphic", "mediaKind": "none"},
+                {"type": "process_diagram", "headline": "Mechanism", "mediaMode": "graphic", "mediaKind": "none"},
+                {"type": "cinema_outro", "headline": "Close", "mediaMode": "graphic", "mediaKind": "none"},
+            ])
+            data = root / "video_data.json"
+            data.write_text(json.dumps({"scenes": scenes}), encoding="utf-8")
+
+            rescue = rescue_unbacked_scenes(data, root)
+            report = inspect_media_admission(
+                data,
+                root,
+                allow_graphic_led=rescue["applied"],
+                video_coverage_before_fallback=rescue["video_coverage_before_fallback"],
+                footage_candidates_before_fallback=rescue["footage_candidate_scenes_before_fallback"],
+            )
+            saved = json.loads(data.read_text(encoding="utf-8"))
+
+            self.assertTrue(rescue["video_requirement_waived"])
+            self.assertEqual(rescue["video_coverage_before_fallback"], 0.0)
+            self.assertTrue(all(scene["mediaKind"] == "image" for scene in saved["scenes"][:7]))
+            self.assertTrue(all(scene["mediaMode"] == "graphic" for scene in saved["scenes"][:7]))
+            self.assertTrue(all(scene["graphicRescue"]["sourceMediaKind"] == "image" for scene in saved["scenes"][:7]))
+            self.assertTrue(report["passed"])
+            self.assertEqual(report["video_coverage"], 0.0)
+            self.assertEqual(report["video_requirement"], "waived_for_explicit_graphic_led_fallback")
+
     def test_accepts_complete_media_backed_plan(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

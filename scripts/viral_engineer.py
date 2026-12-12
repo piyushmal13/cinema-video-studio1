@@ -45,6 +45,7 @@ class ViralPlan:
     scene_count: int
     trending_context: str = ""
     hook_type: str = "reveal"
+    duration_sec: float = 0
 
     @property
     def hook_instruction(self) -> str:
@@ -216,6 +217,7 @@ def build_viral_plan(
         scene_count=scene_count,
         trending_context=trending_context,
         hook_type=hook_type,
+        duration_sec=float(duration_sec),
     )
 
 

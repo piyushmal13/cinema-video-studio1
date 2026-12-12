@@ -281,7 +281,7 @@ _IGNORED = frozenset({
     "pura", "accha", "achha", "banao", "bana", "kar", "karo", "please",
     "how", "what", "why", "when", "explain", "samjhao", "ko", "ka", "ke",
     "ki", "is", "ye", "yeh", "hai", "aur", "par", "works", "work",
-    "premium", "cinematic", "cinema", "hindi", "english", "studio", "production",
+    "premium", "cinematic", "cinema", "hindi", "hinglish", "english", "explainer", "studio", "production",
     "professional", "high", "quality", "realistic", "realism", "ultra", "hd",
     "4k", "8k", "second", "seconds", "minute", "minutes", "sec", "resolution",
     "viral", "trending", "aesthetic", "luxury", "dramatic",
@@ -340,6 +340,36 @@ def _neutralise_repeats(narration: str, topic: str, keep: int = 2) -> str:
         return alias[0].upper() + alias[1:] if at_sentence_start else alias
 
     return pattern.sub(replace, narration)
+
+
+def _fit_narration_parts(parts: list[str], max_words: int) -> list[str]:
+    """Keep fallback voiceover inside the requested runtime word budget.
+
+    Preserve the opening and the closing caveat, then include as many ordered
+    middle beats as fit. Never cut a sentence in half to meet the budget.
+    """
+    if not parts or max_words <= 0:
+        return parts
+    if sum(len(part.split()) for part in parts) <= max_words:
+        return parts
+    if len(parts) == 1:
+        return parts if len(parts[0].split()) <= max_words else []
+
+    first, last = parts[0], parts[-1]
+    first_words = len(first.split())
+    last_words = len(last.split())
+    if first_words + last_words > max_words:
+        return [first] if first_words <= max_words else []
+
+    remaining = max_words - first_words - last_words
+    middle: list[str] = []
+    for part in parts[1:-1]:
+        count = len(part.split())
+        if count > remaining:
+            break
+        middle.append(part)
+        remaining -= count
+    return [first, *middle, last]
 
 
 def _query(subject: list[str], hint: str, salt: str, seen: set[str]) -> str:
@@ -404,6 +434,24 @@ def _market_narration(
             "Without a verified live feed, do not invent a current price, target or bullish or bearish call. This is a market-structure explainer, not a trade signal.",
             "Cross-check the quote with an independent source, then read the daily context separately from intraday movement.",
             "Mark scheduled calendar events so that expected volatility is not mistaken for an unexpected catalyst.",
+        ]
+
+    if (
+        terms.intersection({"forex", "currency", "currencies", "fx"})
+        and terms.intersection({"spread", "spreads", "bid", "ask", "execution"})
+    ):
+        if is_hinglish:
+            return [
+                "Bid woh quote hai jahan buyers kharidte hain; ask woh quote hai jahan sellers bechte hain.",
+                "Spread ask aur bid ka farq hai. Buy ask par, sell bid par hoti hai, isliye gap execution cost banata hai.",
+                "Active session mein liquidity zyada ho toh spread aksar tight hota hai; thin market ya news ke waqt widen ho sakta hai.",
+                "Mid-price chart yeh cost nahi dikhata. Broker ka quote, commission aur slippage check karein; spread direction predict nahi karta.",
+            ]
+        return [
+            "The bid is the price buyers offer; the ask is the price sellers want.",
+            "The spread is ask minus bid. Buying at the ask and selling at the bid means crossing that gap.",
+            "In liquid sessions it is often tighter; thin markets and news can widen it. Conditions vary by pair and broker.",
+            "A mid-price chart hides this cost. Check the quote, commission and slippage; the spread does not predict direction.",
         ]
 
     if terms.intersection({"forex", "currency", "currencies", "fx"}):
@@ -525,6 +573,18 @@ def _market_narration(
 
 def _market_scene_plan(subject: list[str]) -> list[tuple[str, str, str]]:
     terms = {word.casefold() for word in subject}
+    if (
+        terms.intersection({"forex", "currency", "currencies", "fx"})
+        and terms.intersection({"spread", "spreads", "bid", "ask", "execution"})
+    ):
+        return [
+            ("THE BID", "What buyers offer", "forex bid quote interface closeup"),
+            ("THE ASK", "What sellers want", "currency ask quote display detail"),
+            ("THE SPREAD", "Ask minus bid", "currency pair spread graphic"),
+            ("LIQUIDITY", "Conditions can change the gap", "forex session liquidity chart"),
+            ("TOTAL COST", "Fees and slippage add up", "order execution cost breakdown"),
+            ("CHECK THE QUOTE", "A spread is not a signal", "trader reviewing broker quote"),
+        ]
     if "gold" in terms:
         return [
             ("GOLD IN FOCUS", "Identify the instrument", "gold bullion bars vault macro closeup"),
@@ -571,6 +631,7 @@ def build_varied_storyboard(
     is_hinglish: bool,
     min_words: int = 60,
     job_id: str = "",
+    max_words: int | None = None,
 ) -> dict[str, Any]:
     """Build a degraded-but-distinct, subject-led storyboard for one job."""
     brief = _brief_from_prompt(prompt)
@@ -610,6 +671,8 @@ def build_varied_storyboard(
         extension_index += 1
         if extension_index > len(extensions) * 3:
             break
+    if max_words is not None and max_words > 0:
+        narration_parts = _fit_narration_parts(narration_parts, max_words)
     narration = " ".join(narration_parts)
     if kind != "market_update":
         narration = _neutralise_repeats(narration, topic)

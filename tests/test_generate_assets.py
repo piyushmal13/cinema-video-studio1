@@ -170,6 +170,34 @@ class GenerateAssetsTests(unittest.TestCase):
         ]
         self.assertEqual(len(setup_real_audio.SFX_VARIANTS["whoosh"]), len(set(effect_files)))
 
+    def test_reveal_ducks_are_applied_to_music_before_the_final_voice_mix(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            asset_dir = os.path.join(temp_dir, "assets")
+            output_path = os.path.join(temp_dir, "master.mp3")
+            setup_real_audio.generate_audio_assets(asset_dir, duration=12)
+
+            def fake_ffmpeg(command, **kwargs):
+                with open(output_path, "wb") as audio_file:
+                    audio_file.write(b"mixed audio")
+                return Mock(returncode=0)
+
+            with (
+                patch.dict(os.environ, {"CINEMA_AUDIO_ASSET_DIR": asset_dir}),
+                patch.object(generate_assets.subprocess, "run", side_effect=fake_ffmpeg) as run,
+            ):
+                generate_assets.mix_final_audio(
+                    "voice.mp3", "score.mp3", output_path, [], 8,
+                    reveal_times=[3.0],
+                )
+
+        command = run.call_args.args[0]
+        graph = command[command.index("-filter_complex") + 1]
+        duck = "volume='if(between(t,2.840,3.100),0.45,1)':eval=frame"
+        self.assertIn(duck, graph)
+        self.assertLess(graph.index(duck), graph.index("[bg][0:a]sidechaincompress"))
+        self.assertLess(graph.index("[0:a]highpass=f=75"), graph.index("amix=inputs="))
+        self.assertNotIn(duck, graph[graph.index("amix=inputs="):])
+
     def test_voiceover_silence_trim_shortens_audio_and_retimes_words(self):
         ffmpeg = generate_assets._ffmpeg_executable()
         with tempfile.TemporaryDirectory() as temp_dir:

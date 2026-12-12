@@ -14,6 +14,7 @@ class ViralEngineerTests(unittest.TestCase):
     def test_short_form_defaults_to_subject_led_editorial_not_phonk(self):
         plan = build_viral_plan("Explain compound interest", "shorts", 45)
 
+        self.assertEqual(plan.duration_sec, 45)
         self.assertEqual(plan.archetype, "explainer")
         self.assertEqual(plan.score_style, "cinema")
         self.assertFalse(plan.beat_sync)
