@@ -73,6 +73,20 @@ export interface SceneItem {
   accentColor?: string;
   sourceNote?: string;
   editNote?: string;
+  /** Verified IFX market fields. Present only when a live quote exists. */
+  marketSymbol?: string;
+  marketPrice?: number;
+  marketChangePct?: number;
+  marketPrevClose?: number;
+  marketHigh?: number;
+  marketLow?: number;
+  marketAsOf?: string;
+  marketSource?: string;
+  dataSource?: string;
+  /** Wire attribution for an attached news photograph. */
+  newsHeadline?: string;
+  newsSource?: string;
+  newsTimestamp?: string;
   /** Explicit keyframe choreography produced by scripts/viral_craft.py. */
   craft?: import('./choreography/keyframes').SceneCraft;
   /** Master-director art direction (bounded strings, no facts). */

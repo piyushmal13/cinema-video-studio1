@@ -3,8 +3,10 @@ from unittest.mock import patch
 
 from scripts.prompt_intent import (
     compose_story_prompt,
+    default_language_for_topic,
     parse_prompt_intent,
     validate_storyboard,
+    with_default_language,
 )
 
 
@@ -271,6 +273,37 @@ class PromptIntentTests(unittest.TestCase):
             storyboard, 1, editorial_quality_check=False
         )
         self.assertEqual(result["narration"], narration)
+
+    def test_topic_defaults_keep_news_english_and_explainers_hinglish(self):
+        self.assertEqual(default_language_for_topic("market_update", "news"), "English")
+        self.assertEqual(default_language_for_topic("market_update", "daily"), "Hinglish")
+        self.assertEqual(default_language_for_topic("explainer"), "Hinglish")
+        self.assertEqual(default_language_for_topic("travel"), "English")
+
+        explainer = with_default_language(
+            parse_prompt_intent("Explain how compound interest works"),
+            "explainer",
+        )
+        self.assertEqual(explainer.voice, "hi-IN-MadhurNeural")
+        self.assertIn("Hinglish", explainer.lang_instruction)
+
+        news = with_default_language(
+            parse_prompt_intent("Gold jumps as the dollar cools"),
+            "market_update",
+            "news",
+        )
+        self.assertFalse(news.voice.startswith("hi-IN-"))
+        self.assertIn("English", news.lang_instruction)
+
+    def test_explicit_language_always_wins_over_topic_defaults(self):
+        intent = with_default_language(
+            parse_prompt_intent("Explain how compound interest works in English"),
+            "explainer",
+        )
+        self.assertEqual(intent.voice, parse_prompt_intent(
+            "Explain how compound interest works in English"
+        ).voice)
+        self.assertIn("English", intent.lang_instruction)
 
 if __name__ == "__main__":
     unittest.main()

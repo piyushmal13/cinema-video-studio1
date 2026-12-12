@@ -20,7 +20,12 @@ import requests
 import edge_tts
 from gtts import gTTS
 if __package__:
-    from .prompt_intent import compose_story_prompt, parse_prompt_intent, validate_storyboard
+    from .prompt_intent import (
+        compose_story_prompt,
+        parse_prompt_intent,
+        validate_storyboard,
+        with_default_language,
+    )
     from .viral_engineer import (
         build_viral_plan,
         enhance_story_prompt,
@@ -52,6 +57,13 @@ if __package__:
     from .product_intelligence import audit_configured_products
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
+    from .market_intelligence import (
+        build_snapshot as build_market_snapshot,
+        build_news_storyboard,
+        download_news_images,
+        enrich_scenes as enrich_scenes_with_market_data,
+        media_assignments as market_media_assignments,
+    )
     from .comfyui_client import generate_from_environment
     from .speech_alignment import align_with_faster_whisper, align_with_whisperx, select_word_alignment
     from .open_stack import try_audiocraft_score, upscale_still
@@ -76,7 +88,12 @@ if __package__:
         provider_diagnostics as free_llm_diagnostics,
     )
 else:
-    from prompt_intent import compose_story_prompt, parse_prompt_intent, validate_storyboard
+    from prompt_intent import (
+        compose_story_prompt,
+        parse_prompt_intent,
+        validate_storyboard,
+        with_default_language,
+    )
     from viral_engineer import (
         build_viral_plan,
         enhance_story_prompt,
@@ -108,6 +125,13 @@ else:
     from product_intelligence import audit_configured_products
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
+    from market_intelligence import (
+        build_snapshot as build_market_snapshot,
+        build_news_storyboard,
+        download_news_images,
+        enrich_scenes as enrich_scenes_with_market_data,
+        media_assignments as market_media_assignments,
+    )
     from comfyui_client import generate_from_environment
     from speech_alignment import align_with_faster_whisper, align_with_whisperx, select_word_alignment
     from open_stack import try_audiocraft_score, upscale_still
@@ -631,6 +655,8 @@ def generate_storyboard(
     variation_key: str = "",
     script_mode: bool = False,
     max_narration_words: int | None = None,
+    market_snapshot: dict | None = None,
+    request_mode: str = "standard",
 ) -> dict:
     minimum_words = max(1 if script_mode else 60, min_narration_words)
     variation_key = variation_key or JOB_ID
@@ -899,6 +925,22 @@ def generate_storyboard(
 
     detail = f" Provider diagnostic: {pollinations_error}" if pollinations_error else ""
     print(f"All AI storyboard providers unavailable; using explicit degraded fallback.{detail}")
+    if request_mode in {"news", "daily"} and (market_snapshot or {}).get("available"):
+        grounded = build_news_storyboard(
+            prompt,
+            market_snapshot or {},
+            brand=brand,
+            color=color,
+            mode=mode,
+            is_hinglish=is_hinglish,
+            seed=variation_key or JOB_ID,
+        )
+        if grounded:
+            print("Using grounded IFX news fallback from the live wire.")
+            return validate_storyboard(
+                grounded, 1 if script_mode else min(35, minimum_words),
+                editorial_quality_check=not script_mode,
+            )
     fallback = build_fallback_storyboard(
         prompt,
         brand,
@@ -2890,7 +2932,53 @@ def main():
     orientation = intent.format
     subject_text = intent.script_text if intent.input_mode == "script" else intent.prompt
     topic_kind = classify_topic(subject_text)
+
+    request_mode = os.environ.get("CINEMA_REQUEST_MODE", "standard").strip().casefold()
+    if request_mode not in {"standard", "news", "daily"}:
+        request_mode = "standard"
+    news_item: dict[str, Any] = {}
+    raw_news_item = os.environ.get("CINEMA_NEWS_ITEM", "").strip()
+    if raw_news_item:
+        try:
+            parsed_news = json.loads(raw_news_item)
+            if isinstance(parsed_news, dict):
+                news_item = parsed_news
+        except ValueError:
+            print("CINEMA_NEWS_ITEM was not valid JSON; continuing without a pinned wire item.")
+    if request_mode in {"news", "daily"}:
+        # A news or daily update reel is a market-update production even when a
+        # short wire headline does not repeat enough finance keywords for the
+        # generic topic classifier.
+        topic_kind = "market_update"
+    intent = with_default_language(intent, topic_kind, request_mode)
     set_active_topic_kind(topic_kind)
+
+    market_snapshot: dict[str, Any] = {}
+    if request_mode in {"news", "daily"} or intent.brand == "IFXTRADES":
+        market_snapshot = build_market_snapshot(
+            subject_text,
+            topic_kind,
+            news_item=news_item or None,
+        )
+        if market_snapshot.get("available"):
+            snapshot_context = str(market_snapshot.get("context", "") or "")
+            trending_context = "\n".join(
+                part for part in (trending_context, snapshot_context) if part
+            )
+            os.makedirs("out", exist_ok=True)
+            with open("out/market_snapshot.json", "w", encoding="utf-8") as snapshot_file:
+                json.dump(market_snapshot, snapshot_file, indent=2, ensure_ascii=False)
+            print(
+                "IFX market intelligence: "
+                f"{len(market_snapshot.get('news', []))} wire items, "
+                f"{len(market_snapshot.get('market', []))} quotes, "
+                f"{len(market_snapshot.get('calendar', []))} calendar events."
+            )
+        else:
+            print(
+                "IFX market intelligence unavailable; continuing without a live snapshot: "
+                + str(market_snapshot.get("reason", "unknown reason"))
+            )
 
     creative_intelligence_report = {
         "enabled": False,
@@ -3075,23 +3163,54 @@ def main():
         + "\nTOPIC CLASS: " + topic_kind
         + "\nUse a fresh angle and distinct shots for this production."
     )
+    if market_snapshot.get("available"):
+        # This is the grounding block. It must reach the storyboard model even
+        # when the market router already supplied its own research context.
+        full_prompt += (
+            "\n\n" + str(market_snapshot.get("context", ""))
+            + "\nUse only these exact values for market numbers. Attribute the wire, "
+              "source and timestamp. Do not invent a price, cause or direction call."
+        )
 
     if offline_mode:
-        storyboard = agent_coordinator.run(
-            "scriptwriter",
-            lambda: build_fallback_storyboard(
+        grounded = (
+            build_news_storyboard(
                 full_prompt,
-            intent.brand,
-            intent.color,
-            intent.mode,
-            is_hinglish,
-                min_words=1 if intent.input_mode == "script" else intent.min_narration_words,
-                max_words=(
-                    None if intent.input_mode == "script"
-                    else round(intent.duration_sec * 2.7)
-                ),
-            ),
+                market_snapshot,
+                brand=intent.brand,
+                color=intent.color,
+                mode=intent.mode,
+                is_hinglish=is_hinglish,
+                seed=JOB_ID,
+            )
+            if request_mode in {"news", "daily"} and market_snapshot.get("available")
+            else {}
         )
+        if grounded:
+            storyboard = agent_coordinator.run(
+                "scriptwriter",
+                lambda: validate_storyboard(
+                    grounded,
+                    1 if intent.input_mode == "script" else min(35, intent.min_narration_words),
+                    editorial_quality_check=intent.input_mode != "script",
+                ),
+            )
+        else:
+            storyboard = agent_coordinator.run(
+                "scriptwriter",
+                lambda: build_fallback_storyboard(
+                    full_prompt,
+                    intent.brand,
+                    intent.color,
+                    intent.mode,
+                    is_hinglish,
+                    min_words=1 if intent.input_mode == "script" else intent.min_narration_words,
+                    max_words=(
+                        None if intent.input_mode == "script"
+                        else round(intent.duration_sec * 2.7)
+                    ),
+                ),
+            )
     else:
         storyboard = agent_coordinator.run(
             "scriptwriter",
@@ -3109,6 +3228,8 @@ def main():
                 None if intent.input_mode == "script"
                 else round(intent.duration_sec * 2.7)
             ),
+            market_snapshot=market_snapshot,
+            request_mode=request_mode,
             ),
         )
 
@@ -3154,6 +3275,19 @@ def main():
             avoid_treatments=previous_treatments[0] if previous_treatments else None,
         ),
     )
+    news_media_assignments: dict[int, dict[str, str]] = {}
+    if market_snapshot.get("available") and request_mode in {"news", "daily"}:
+        try:
+            market_snapshot = download_news_images(market_snapshot, "public")
+            scenes = enrich_scenes_with_market_data(scenes, market_snapshot, topic_kind)
+            news_media_assignments = market_media_assignments(scenes, market_snapshot)
+            if news_media_assignments:
+                print(
+                    "IFX news visuals: attached live wire images to "
+                    f"{len(news_media_assignments)} scene(s)."
+                )
+        except Exception as error:
+            print(f"IFX market enrichment skipped after an error: {error}")
     SCENE_MEDIA_FILES.clear()
     SCENE_MEDIA_CREDITS.clear()
     if not scenes:
@@ -3256,13 +3390,22 @@ def main():
         query = str(scene.get("visualQuery", "")).strip()
         media_mode = str(scene.get("mediaMode", "")).strip().casefold()
         clip_path = f"public/media/scene_{idx}.mp4"
+        news_assignment = news_media_assignments.get(idx)
         generated_video = (
-            not offline_mode
+            not news_assignment
+            and not offline_mode
             and idx in video_scene_indexes
             and media_mode not in {"still", "graphic"}
             and try_generate_ai_video_clip(query, idx, orientation, clip_path)
         )
-        if media_mode == "graphic":
+        if news_assignment:
+            # The selected wire story carries its own current photograph. It is
+            # stronger evidence than an unrelated stock clip, so it wins this
+            # scene without being stretched beyond its native framing.
+            media_file, media_kind = news_assignment["file"], "image"
+            SCENE_MEDIA_FILES[idx] = [media_file]
+            SCENE_MEDIA_CREDITS[idx] = news_assignment.get("credit", "")
+        elif media_mode == "graphic":
             # The director explicitly asked for a designed graphic beat. Do not
             # staple an unrelated CC0 photograph behind it to raise a coverage
             # number; an explainer's hero and end card are designed on purpose.
@@ -3404,6 +3547,20 @@ def main():
         "masterDirection": master_direction,
         "voiceProvider": VOICE_PROVIDER,
         "degradedMode": bool(storyboard.get("degradedMode", False)),
+        "requestMode": request_mode,
+        "marketData": (
+            {
+                "available": True,
+                "source": market_snapshot.get("source", "IFXTrades Market Desk"),
+                "asOf": market_snapshot.get("asOf", ""),
+                "newsCount": len(market_snapshot.get("news", [])),
+                "quoteCount": len(market_snapshot.get("market", [])),
+                "calendarCount": len(market_snapshot.get("calendar", [])),
+                "primarySymbols": market_snapshot.get("primarySymbols", []),
+            }
+            if market_snapshot.get("available")
+            else {"available": False}
+        ),
         "researchContext": trending_context,
         "visualQuality": visual_report,
         "beatSync": viral_plan.beat_sync,

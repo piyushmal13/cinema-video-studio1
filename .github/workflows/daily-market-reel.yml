@@ -1,0 +1,37 @@
+name: Daily IFX Market Reel
+
+# One verified market update every morning (08:00 IST / 02:30 UTC).
+# The render itself stays in render-video.yml so there is only one production
+# path, one set of secrets and one delivery contract.
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: daily-ifx-market-reel
+  cancel-in-progress: false
+
+jobs:
+  queue-daily-reel:
+    name: Queue daily market update
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Dispatch the production workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh workflow run render-video.yml \
+            --repo "$GH_REPO" \
+            --ref main \
+            -f format=vertical \
+            -f mode=daily \
+            -f prompt="IFXTRADES DAILY MARKET UPDATE — build today's verified market and news reel. Use the latest IFX Trades market board, live news wire and economic calendar. Lead with the biggest verified move, explain one consequence for traders, and show real values with their source and timestamp. Use English for market terms and simple Hinglish for the explanation. Never invent a price, level, event or direction call."
+          echo "Daily IFX market reel queued. Track it in Actions → Cinema AI Telegram Film Studio."
