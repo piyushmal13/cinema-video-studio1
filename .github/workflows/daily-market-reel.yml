@@ -1,11 +1,7 @@
 name: Daily IFX Market Reel
 
-# One verified market update every morning (08:00 IST / 02:30 UTC).
-# The render itself stays in render-video.yml so there is only one production
-# path, one set of secrets and one delivery contract.
+# Daily reels are started on demand from Telegram or Actions.
 on:
-  schedule:
-    - cron: '30 2 * * *'
   workflow_dispatch:
 
 permissions:
