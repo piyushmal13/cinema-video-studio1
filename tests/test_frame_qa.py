@@ -35,7 +35,10 @@ def _render(path: Path, source: str, with_audio: bool = False) -> bool:
     if with_audio:
         command += [
             "-f", "lavfi", "-i",
-            "sine=frequency=440:sample_rate=44100,volume=6dB",
+            # Keep the synthetic reference safely inside the delivery LUFS
+            # window across FFmpeg builds, whose sine-filter default gain and
+            # ebur128 gating can differ slightly.
+            "sine=frequency=440:sample_rate=44100,volume=9dB",
         ]
     command += ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast"]
     if with_audio:
