@@ -47,6 +47,39 @@ class VisualQualityTests(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertEqual(report["mean_volume_db"], "-inf")
 
+    def test_audio_inspection_measures_integrated_loudness_and_true_peak(self):
+        scan = Mock(returncode=0, stdout="", stderr=(
+            "[Parsed_volumedetect] mean_volume: -15.0 dB\n"
+            "[Parsed_volumedetect] max_volume: -2.0 dB\n"
+            "[Parsed_ebur128] Summary:\n"
+            "Integrated loudness:\n    I: -14.2 LUFS\n"
+            "True peak:\n    Peak: -1.4 dBFS\n"
+        ))
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan),
+        ):
+            report = inspect_audio_levels("film.mp4")
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["integrated_lufs"], -14.2)
+        self.assertEqual(report["true_peak_dbtp"], -1.4)
+
+    def test_audio_inspection_fails_when_mix_is_too_quiet_or_true_peak_is_unsafe(self):
+        scan = Mock(returncode=0, stdout="", stderr=(
+            "[Parsed_volumedetect] mean_volume: -30.0 dB\n"
+            "[Parsed_volumedetect] max_volume: -0.2 dB\n"
+            "Integrated loudness:\n    I: -21.0 LUFS\n"
+            "True peak:\n    Peak: -0.2 dBFS\n"
+        ))
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan),
+        ):
+            report = inspect_audio_levels("film.mp4")
+        self.assertFalse(report["passed"])
+        self.assertTrue(any("Integrated loudness" in warning for warning in report["warnings"]))
+        self.assertTrue(any("True peak" in warning for warning in report["warnings"]))
+
     def test_audio_timing_accepts_aligned_streams(self):
         report = audit_audio_timing([
             {"codec_type": "video", "duration": "30.0"},

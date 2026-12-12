@@ -2423,11 +2423,12 @@ def trim_voiceover_silence(path: str, words: list[dict]) -> tuple[list[dict], fl
 
 
 def _reveal_drop_filters(reveal_times: list[float] | None) -> list[str]:
-    """Frame-accurate micro-drops before a reveal.
+    """Frame-accurate, music-only micro-ducks before a reveal.
 
     A senior editor drops the bed just before the picture turns; an effect on
-    every cut becomes noise. Only authored decision points (the keyframe plan's
-    interrupts and resets) get this treatment.
+    every cut becomes noise. These filters belong on the music bus before it is
+    mixed with the voice. Applying them to the final mix makes the narration
+    pump and causes syllables to disappear at keyframes.
     """
     filters: list[str] = []
     for raw in (reveal_times or []):
@@ -2440,7 +2441,7 @@ def _reveal_drop_filters(reveal_times: list[float] | None) -> list[str]:
         start = max(0.0, at_sec - 0.16)
         end = at_sec + 0.10
         filters.append(
-            f"volume='if(between(t,{start:.3f},{end:.3f}),0.06,1)':eval=frame"
+            f"volume='if(between(t,{start:.3f},{end:.3f}),0.45,1)':eval=frame"
         )
     return filters
 
@@ -2460,10 +2461,14 @@ def mix_final_audio(
         "-i", voiceover_path,
         "-i", score_path,
     ]
+    music_chain = "volume=0.15"
+    for drop in _reveal_drop_filters(reveal_times):
+        music_chain += "," + drop
     filters = [
-        "[1:a]volume=0.15[bg]",
+        f"[1:a]{music_chain}[bg]",
         "[bg][0:a]sidechaincompress=threshold=0.03:ratio=5:attack=18:release=280[ducked]",
-        "[0:a]volume=1[voice]",
+        "[0:a]highpass=f=75,equalizer=f=220:t=q:w=1:g=-1.2,equalizer=f=3200:t=q:w=0.8:g=1.2,"
+        "acompressor=threshold=0.12:ratio=1.8:attack=12:release=180[voice]",
     ]
     audio_labels = ["[voice]", "[ducked]"]
     for scene_index, scene in enumerate(scenes):
@@ -2485,8 +2490,6 @@ def mix_final_audio(
         + f"amix=inputs={len(audio_labels)}:duration=first:normalize=0,"
         "alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11"
     )
-    for drop in _reveal_drop_filters(reveal_times):
-        mix_chain += "," + drop
     filters.append(mix_chain + "[master]")
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     subprocess.run(
@@ -2496,7 +2499,7 @@ def mix_final_audio(
             "-map", "[master]",
             "-t", str(max(1, duration_sec)),
             "-c:a", "libmp3lame",
-            "-b:a", "128k",
+            "-b:a", "192k",
             output_path,
         ],
         check=True,

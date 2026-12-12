@@ -180,7 +180,10 @@ def _gemini_direction(
         "motionSignature": getattr(identity, "motion_signature", ""),
         "hookType": getattr(viral_plan, "hook_type", ""),
         "archetype": getattr(viral_plan, "archetype", ""),
-        "durationSec": getattr(viral_plan, "scene_count", 0) * 4,
+        "durationSec": (
+            getattr(viral_plan, "duration_sec", 0)
+            or getattr(viral_plan, "scene_count", 0) * 4
+        ),
     }
     try:
         response = requests.post(
@@ -224,6 +227,11 @@ def build_master_direction(
         direction = _local_direction(brief, identity, viral_plan, scene_count)
         direction["source"] = "local-master-director"
     direction["sceneCount"] = scene_count
+    direction["durationSec"] = (
+        getattr(viral_plan, "duration_sec", 0)
+        or direction.get("durationSec")
+        or getattr(viral_plan, "scene_count", 0) * 4
+    )
     # A second, deterministic directing pass adds genre-specific cut, graphics and sound intent.
     # It is retained even when a language model supplies the creative direction.
     blueprint = build_editorial_blueprint(brief, identity, viral_plan, scene_count)
@@ -239,6 +247,9 @@ def direction_instruction(direction: dict[str, Any]) -> str:
 
     return "\n\n".join([
         "MASTER DIRECTOR BRIEF (authoritative; do not contradict it):",
+        "RUNTIME CONTRACT: " + str(direction.get("durationSec", "unspecified"))
+        + " seconds total; pace every scene to this exact runtime, protect the hook, "
+        "and leave room for the final thought to resolve.",
         "CONCEPT: " + part("concept"),
         "SCRIPT DISCIPLINE: " + part("script"),
         "VISUAL SYSTEM: " + part("visualSystem"),

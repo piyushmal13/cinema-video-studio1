@@ -33,7 +33,10 @@ def _render(path: Path, source: str, with_audio: bool = False) -> bool:
     command = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
                "-f", "lavfi", "-i", source]
     if with_audio:
-        command += ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100"]
+        command += [
+            "-f", "lavfi", "-i",
+            "sine=frequency=440:sample_rate=44100,volume=6dB",
+        ]
     command += ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast"]
     if with_audio:
         command += ["-c:a", "aac", "-shortest"]

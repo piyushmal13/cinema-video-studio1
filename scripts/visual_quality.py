@@ -228,7 +228,7 @@ def inspect_audio_levels(video_path: str | Path) -> dict[str, Any]:
     try:
         result = subprocess.run(
             [ffmpeg, "-hide_banner", "-i", str(video_path),
-             "-vn", "-af", "volumedetect,silencedetect=n=-55dB:d=2",
+             "-vn", "-af", "volumedetect,silencedetect=n=-55dB:d=2,ebur128=peak=true:framelog=verbose",
              "-f", "null", "-"],
             check=False, capture_output=True, text=True, timeout=90,
         )
@@ -239,21 +239,62 @@ def inspect_audio_levels(video_path: str | Path) -> dict[str, Any]:
             return {"available": False, "reason": "FFmpeg did not return volume measurements"}
         mean_value = float("-inf") if mean_match.group(1).casefold() == "-inf" else float(mean_match.group(1))
         peak_value = float("-inf") if peak_match.group(1).casefold() == "-inf" else float(peak_match.group(1))
+        lufs_match = re.search(
+            r"Integrated loudness:\s*I:\s*(-inf|[-0-9.]+)\s*LUFS",
+            diagnostic,
+            re.I,
+        )
+        true_peak_match = re.search(
+            r"True peak:\s*Peak:\s*(-inf|[-0-9.]+)\s*dBFS",
+            diagnostic,
+            re.I,
+        )
+        integrated_lufs = (
+            None if not lufs_match else
+            float("-inf") if lufs_match.group(1).casefold() == "-inf" else
+            float(lufs_match.group(1))
+        )
+        true_peak_dbtp = (
+            None if not true_peak_match else
+            float("-inf") if true_peak_match.group(1).casefold() == "-inf" else
+            float(true_peak_match.group(1))
+        )
         silence_count = len(re.findall(r"silence_start:", diagnostic))
         warnings: list[str] = []
         if mean_value < -45:
             warnings.append(f"Audio mean level is very low ({mean_value:.1f} dB); voice/music may be difficult to hear.")
         if peak_value > -0.5:
             warnings.append(f"Audio peaks at {peak_value:.1f} dB and may clip.")
+        if integrated_lufs is None:
+            warnings.append("Integrated LUFS could not be measured; delivery loudness is unverified.")
+        elif not -18.0 <= integrated_lufs <= -10.0:
+            warnings.append(
+                f"Integrated loudness is {integrated_lufs:.1f} LUFS; target is -14 LUFS ±4 LU."
+            )
+        if true_peak_dbtp is None:
+            warnings.append("True peak could not be measured; codec headroom is unverified.")
+        elif true_peak_dbtp > -1.0:
+            warnings.append(
+                f"True peak is {true_peak_dbtp:.1f} dBTP; keep at or below -1.0 dBTP."
+            )
         if silence_count:
             warnings.append(f"Detected {silence_count} audio silence interval(s) lasting at least 2 seconds; review narration/music continuity.")
+        passed = (
+            mean_value != float("-inf")
+            and integrated_lufs is not None
+            and -18.0 <= integrated_lufs <= -10.0
+            and true_peak_dbtp is not None
+            and true_peak_dbtp <= -1.0
+        )
         return {
             "available": True,
             "mean_volume_db": mean_value if mean_value != float("-inf") else "-inf",
             "max_volume_db": peak_value if peak_value != float("-inf") else "-inf",
+            "integrated_lufs": integrated_lufs if integrated_lufs != float("-inf") else "-inf",
+            "true_peak_dbtp": true_peak_dbtp if true_peak_dbtp != float("-inf") else "-inf",
             "long_silence_intervals": silence_count,
             "warnings": warnings,
-            "passed": mean_value != float("-inf"),
+            "passed": passed,
         }
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return {"available": False, "reason": str(error)[:300]}
@@ -329,7 +370,9 @@ def audit_render(
     if audio_levels.get("available"):
         warnings.extend(audio_levels.get("warnings", []))
         if not audio_levels.get("passed", True):
-            errors.append("Audio stream is silent.")
+            errors.append(
+                "Audio is silent, outside the integrated loudness target, or above the true-peak ceiling."
+            )
     elif "audio" in stream_types:
         warnings.append("Audio loudness could not be measured; inspect the mix manually.")
     if audio_timing.get("available"):

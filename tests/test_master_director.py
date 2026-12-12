@@ -22,6 +22,7 @@ class _Plan:
     hook_type = 'contradiction'
     archetype = 'explainer'
     scene_count = 3
+    duration_sec = 31
 
     @property
     def hook_instruction(self):
@@ -35,11 +36,13 @@ class MasterDirectorTests(unittest.TestCase):
             3, allow_gemini=False,
         )
         self.assertEqual(direction['source'], 'local-master-director')
+        self.assertEqual(direction['durationSec'], 31)
         for key in ('concept', 'script', 'visualSystem', 'camera', 'lighting',
                     'effects', 'editing', 'audio', 'scenes', 'marketing'):
             self.assertIn(key, direction)
         self.assertEqual(len(direction['scenes']), 3)
         self.assertIn('MASTER DIRECTOR BRIEF', direction_instruction(direction))
+        self.assertIn('31 seconds total', direction_instruction(direction))
 
     def test_gemini_direction_is_bounded_to_usable_fields(self):
         payload = {
