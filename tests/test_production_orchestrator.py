@@ -232,6 +232,29 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertTrue(ok, detail)
             self.assertIn("craft present", detail)
 
+    def test_verify_rejects_a_runtime_that_exceeds_the_requested_tolerance(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            _write(path, "public/video_data.json", {
+                "jobId": "job-runtime", "scenes": _scenes(),
+                "words": [{"word": "x", "start": 0, "end": 0.4}],
+                "requestedDurationSec": 30, "totalDurationSec": 74,
+            })
+            ok, detail = verify_video_data(path)
+            self.assertFalse(ok)
+            self.assertIn("outside the requested", detail)
+
+    def test_verify_accepts_a_runtime_inside_the_requested_tolerance(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            _write(path, "public/video_data.json", {
+                "jobId": "job-runtime", "scenes": _scenes(),
+                "words": [{"word": "x", "start": 0, "end": 0.4}],
+                "requestedDurationSec": 30, "totalDurationSec": 34,
+            })
+            ok, detail = verify_video_data(path)
+            self.assertTrue(ok, detail)
+
     def test_verify_rejects_a_storyboard_marked_as_sample(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
