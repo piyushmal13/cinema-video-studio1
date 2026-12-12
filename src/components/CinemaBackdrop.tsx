@@ -154,8 +154,16 @@ export const CinemaBackdrop: React.FC<{
   const imageFade = slot === 0 ? 1 : interpolate(localProgress, [0, 0.16], [0, 1], {
     extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
   });
+  const hasUsableMedia = (mediaKind === 'video' && Boolean(mediaFile))
+    || (mediaKind === 'image' && Boolean(activeImage));
 
-  const fallbackBackground = GRAPHIC_TREATMENTS.has(visualTreatment)
+  // If a creative treatment is authored as a graphic but no plate was
+  // available, the usual photo-oriented gradient can collapse to near black.
+  // Keep the contrast, but give the fallback a visible colour field so a
+  // degraded/offline render still reads as deliberate motion design.
+  const fallbackBackground = !hasUsableMedia
+    ? `radial-gradient(ellipse at 52% 40%, ${backdropAccent}c8 0%, ${backdropAccent}88 20%, ${backdropAccent}44 42%, #111a28 72%, #080c13 100%)`
+    : GRAPHIC_TREATMENTS.has(visualTreatment)
     ? `linear-gradient(90deg,${backdropAccent}1c 1px,transparent 1px),linear-gradient(${backdropAccent}1c 1px,transparent 1px),radial-gradient(ellipse at 65% 42%,${backdropAccent}25, #05080e 66%)`
     : visualTreatment === 'comparative_split'
       ? 'linear-gradient(105deg,rgba(127,29,29,0.42),rgba(4,8,14,0.9) 49%,rgba(34,197,94,0.22)),#05080e'
@@ -163,7 +171,9 @@ export const CinemaBackdrop: React.FC<{
         ? `repeating-linear-gradient(135deg,${backdropAccent}10 0 2px,transparent 2px 22px),radial-gradient(ellipse at 72% 28%,${backdropAccent}2e 0%,#0b111b 46%,#04060a 100%)`
         : `radial-gradient(ellipse at 58% 42%, ${backdropAccent}34 0%, #101722 42%, #04060a 100%)`;
 
-  const scrim = LIGHT_TREATMENTS.has(visualTreatment)
+  const scrim = !hasUsableMedia
+    ? 'linear-gradient(0deg,rgba(2,5,9,0.42) 0%,rgba(2,5,9,0.14) 52%,rgba(2,5,9,0.08) 100%)'
+    : LIGHT_TREATMENTS.has(visualTreatment)
     ? 'linear-gradient(0deg,rgba(2,5,9,0.76) 0%,rgba(2,5,9,0.18) 37%,rgba(2,5,9,0.02) 68%)'
     : SIDE_TREATMENTS.has(visualTreatment)
       ? (visualTreatment === 'editorial_split'
