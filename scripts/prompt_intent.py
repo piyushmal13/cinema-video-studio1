@@ -2,7 +2,7 @@ import hashlib
 import math
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 try:
     from .creative_director import infer_creative_intent
@@ -24,6 +24,47 @@ class PromptIntent:
     color: str
     input_mode: str = "brief"
     script_text: str = ""
+
+
+LANGUAGE_MENTION_RE = re.compile(r"\b(?:english|hindi|hinglish)\b", re.IGNORECASE)
+
+
+def default_language_for_topic(topic_kind: str, request_mode: str = "standard") -> str:
+    """House language when the operator did not name one.
+
+    The IFX wire is published in English, so news reels stay English. Daily
+    briefings and explainers use simple Hinglish because that is how the
+    channel explains a concept to an Indian audience.
+    """
+    if request_mode == "news":
+        return "English"
+    if request_mode == "daily":
+        return "Hinglish"
+    if topic_kind in {"explainer", "market_update"}:
+        return "Hinglish"
+    return "English"
+
+
+def with_default_language(
+    intent: PromptIntent,
+    topic_kind: str,
+    request_mode: str = "standard",
+) -> PromptIntent:
+    """Apply the house language only when the brief never mentions one."""
+    if LANGUAGE_MENTION_RE.search(intent.prompt):
+        return intent
+    language = default_language_for_topic(topic_kind, request_mode)
+    if language == "Hinglish" and not intent.voice.startswith("hi-IN-"):
+        return replace(
+            intent,
+            voice="hi-IN-MadhurNeural",
+            lang_instruction=(
+                "Write the narration in simple, confident Hinglish: English market "
+                "terms and numbers, Hindi sentence flow. Keep names, numbers and "
+                "technical terms clear for neural voice narration."
+            ),
+        )
+    return intent
 
 
 def _requested_duration(prompt: str):

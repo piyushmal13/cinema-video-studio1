@@ -10,6 +10,14 @@ on:
         description: 'vertical (9:16) or landscape (16:9)'
         required: false
         default: 'vertical'
+      mode:
+        description: 'standard, news or daily'
+        required: false
+        default: 'standard'
+      news_item:
+        description: 'JSON object for the selected IFX news item (news mode only)'
+        required: false
+        default: ''
   repository_dispatch:
     types: [telegram_video_request]
   # Guarded token-free entry point. A push starts a film only when it changes
@@ -186,6 +194,8 @@ jobs:
           FORMAT: ${{ github.event.inputs.format || github.event.client_payload.format || steps.request.outputs.format || 'vertical' }}
           PROMPT: ${{ github.event.inputs.prompt || github.event.client_payload.text || steps.request.outputs.prompt }}
           PROMPT_CONTEXT: ${{ github.event.client_payload.prompt_context }}
+          CINEMA_REQUEST_MODE: ${{ github.event.inputs.mode || github.event.client_payload.mode || 'standard' }}
+          CINEMA_NEWS_ITEM: ${{ github.event.inputs.news_item || github.event.client_payload.news_item }}
           CINEMA_JOB_ID: ${{ github.event.client_payload.request_id || github.run_id }}
           CINEMA_MAX_VIDEO_CLIPS: '5'
           CINEMA_VIDEO_CLIP_TIMEOUT: '45'

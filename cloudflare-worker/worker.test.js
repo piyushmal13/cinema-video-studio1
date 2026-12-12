@@ -358,3 +358,163 @@ test("status command reports the latest stored job for its chat", async () => {
   assert.match(sent.text, /Stage: quality/);
   assert.match(sent.text, /Quality checks passed/);
 });
+
+function makeCallback(callback, updateId = 9001, secret = undefined) {
+  return new Request("https://worker.example/webhook", {
+    method: "POST",
+    body: JSON.stringify({ update_id: updateId, callback_query: callback }),
+    headers: { "Content-Type": "application/json", ...(secret ? { "X-Telegram-Bot-Api-Secret-Token": secret } : {}) },
+  });
+}
+
+function memoryKV(seed = {}) {
+  const values = new Map(Object.entries(seed));
+  return {
+    values,
+    async get(key) {
+      return values.get(key) ?? null;
+    },
+    async put(key, value) {
+      values.set(key, value);
+    },
+    async delete(key) {
+      values.delete(key);
+    },
+  };
+}
+
+test("sends the studio menu with live news and daily buttons", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: 200 });
+  };
+
+  const response = await worker.fetch(
+    makeRequest({ chat: { id: 123 }, text: "/menu" }),
+    makeEnv()
+  );
+
+  assert.equal(response.status, 200);
+  const sent = JSON.parse(calls.find((call) => call.url.includes("sendMessage")).body);
+  const buttons = sent.reply_markup.inline_keyboard.flat();
+  assert.ok(buttons.some((button) => button.callback_data === "menu:news"));
+  assert.ok(buttons.some((button) => button.callback_data === "menu:daily"));
+  assert.ok(buttons.some((button) => button.callback_data === "menu:reference"));
+});
+
+test("news callback fetches the IFX wire and offers three headline choices", async () => {
+  const calls = [];
+  const kv = memoryKV();
+  const headlines = [
+    "Gold jumps as dollar cools",
+    "EUR/USD weekly outlook",
+    "Bitcoin holds above support",
+    "US CPI preview",
+  ];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    if (String(url).includes("/api/news")) {
+      return Response.json({
+        success: true,
+        news: headlines.map((headline, index) => ({
+          id: `wire_${index}`,
+          headline,
+          summary: `Summary ${index}`,
+          source: "IFX Wire",
+          timestamp: "2026-12-12T05:00:00Z",
+          symbols: ["XAUUSD"],
+        })),
+      });
+    }
+    return new Response(null, { status: 200 });
+  };
+
+  const response = await worker.fetch(
+    makeCallback({ id: "cb-news", data: "menu:news", message: { chat: { id: 123 } }, from: { id: 123 } }),
+    makeEnv({ PROMPT_CONTEXT_KV: kv })
+  );
+
+  assert.equal(response.status, 200);
+  const menuMessage = calls
+    .filter((call) => call.url.includes("sendMessage"))
+    .map((call) => JSON.parse(call.body))
+    .find((body) => body.reply_markup);
+  const newsButtons = menuMessage.reply_markup.inline_keyboard
+    .flat()
+    .filter((button) => button.callback_data.startsWith("news:"));
+  assert.equal(newsButtons.length, 3);
+  assert.match(newsButtons[0].text, /Gold jumps/);
+  assert.ok(kv.values.has("news-options:123"));
+  assert.ok(calls.some((call) => call.url.includes("answerCallbackQuery")));
+});
+
+test("selected news callback dispatches a grounded news production", async () => {
+  const calls = [];
+  const stored = JSON.stringify({
+    items: [{
+      id: "wire_1",
+      headline: "Gold jumps as dollar cools",
+      summary: "Gold rose after the dollar index slipped.",
+      source: "IFX Wire",
+      timestamp: "2026-12-12T05:00:00Z",
+      symbols: ["XAUUSD"],
+      imageUrl: "https://example.com/gold.jpg",
+    }],
+  });
+  const kv = memoryKV({ "news-options:123": stored });
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: String(url).includes("dispatches") ? 204 : 200 });
+  };
+
+  const response = await worker.fetch(
+    makeCallback({ id: "cb-pick", data: "news:0", message: { chat: { id: 123 } }, from: { id: 123 } }),
+    makeEnv({ PROMPT_CONTEXT_KV: kv })
+  );
+
+  assert.equal(response.status, 200);
+  const dispatch = JSON.parse(calls.find((call) => call.url.includes("dispatches")).body);
+  assert.equal(dispatch.event_type, "telegram_video_request");
+  assert.equal(dispatch.client_payload.mode, "news");
+  assert.match(dispatch.client_payload.text, /Gold jumps as dollar cools/);
+  const newsItem = JSON.parse(dispatch.client_payload.news_item);
+  assert.equal(newsItem.headline, "Gold jumps as dollar cools");
+  assert.deepEqual(newsItem.symbols, ["XAUUSD"]);
+  assert.equal(kv.values.has("news-options:123"), false);
+});
+
+test("daily callback dispatches a daily market update", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: String(url).includes("dispatches") ? 204 : 200 });
+  };
+
+  const response = await worker.fetch(
+    makeCallback({ id: "cb-daily", data: "menu:daily", message: { chat: { id: 123 } }, from: { id: 123 } }),
+    makeEnv({ PROMPT_CONTEXT_KV: memoryKV() })
+  );
+
+  assert.equal(response.status, 200);
+  const dispatch = JSON.parse(calls.find((call) => call.url.includes("dispatches")).body);
+  assert.equal(dispatch.client_payload.mode, "daily");
+  assert.match(dispatch.client_payload.text, /DAILY MARKET UPDATE/i);
+  assert.equal(dispatch.client_payload.format, "vertical");
+});
+
+test("rejects callbacks from an unauthorized chat", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: 200 });
+  };
+
+  const response = await worker.fetch(
+    makeCallback({ id: "cb-bad", data: "menu:daily", message: { chat: { id: 999 } }, from: { id: 999 } }),
+    makeEnv({ PROMPT_CONTEXT_KV: memoryKV() })
+  );
+
+  assert.equal(response.status, 403);
+  assert.equal(calls.some((call) => call.url.includes("dispatches")), false);
+});

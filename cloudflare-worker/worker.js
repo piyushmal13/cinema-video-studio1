@@ -2,22 +2,382 @@ const CONTEXT_TTL_SECONDS = 30 * 24 * 60 * 60;
 const MAX_CONTEXT_PROMPTS = 4;
 const MAX_PROMPT_LENGTH = 3500;
 const UPDATE_DEDUPE_TTL_SECONDS = 7 * 24 * 60 * 60;
+const NEWS_OPTIONS_TTL_SECONDS = 60 * 60;
+const IFX_API_BASE = "https://ifxtrades-api.onrender.com";
 
-async function sendMessage(env, chatId, text) {
+async function sendMessage(env, chatId, text, replyMarkup = undefined) {
   if (!env.TELEGRAM_BOT_TOKEN) {
     throw new Error("TELEGRAM_BOT_TOKEN is not configured.");
   }
+  const body = { chat_id: chatId, text };
+  if (replyMarkup) body.reply_markup = replyMarkup;
   const response = await fetch(
     `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text }),
+      body: JSON.stringify(body),
     }
   );
   if (!response.ok) {
     throw new Error(`Telegram sendMessage failed with status ${response.status}.`);
   }
+}
+
+async function answerCallbackQuery(env, callbackQueryId, text = "") {
+  if (!env.TELEGRAM_BOT_TOKEN || !callbackQueryId) return;
+  try {
+    await fetch(
+      `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          callback_query_id: callbackQueryId,
+          ...(text ? { text: text.slice(0, 180) } : {}),
+        }),
+      }
+    );
+  } catch (error) {
+    console.error("Could not answer Telegram callback query.", error);
+  }
+}
+
+function mainMenu() {
+  return {
+    inline_keyboard: [
+      [
+        { text: "📰 Live News Reel", callback_data: "menu:news" },
+        { text: "🌅 Daily Market Update", callback_data: "menu:daily" },
+      ],
+      [
+        { text: "🎬 New Reel", callback_data: "menu:help" },
+        { text: "📊 Job Status", callback_data: "menu:status" },
+      ],
+      [
+        { text: "🎥 Reference Video", callback_data: "menu:reference" },
+      ],
+    ],
+  };
+}
+
+function newsKeyboard(items) {
+  const rows = items.map((item, index) => [{
+    text: `${index + 1}. ${String(item.headline || "News").slice(0, 52)}`,
+    callback_data: `news:${index}`,
+  }]);
+  rows.push([
+    { text: "🔄 Refresh", callback_data: "menu:news" },
+    { text: "⬅️ Menu", callback_data: "menu:help" },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+async function fetchIfxNews(limit = 6) {
+  const response = await fetch(`${IFX_API_BASE}/api/news?limit=${limit}`, {
+    headers: { Accept: "application/json", "User-Agent": "IFX-Reels-Telegram/1.0" },
+  });
+  if (!response.ok) {
+    throw new Error(`IFX news API returned ${response.status}.`);
+  }
+  const payload = await response.json();
+  const items = Array.isArray(payload) ? payload : payload.news || payload.data || [];
+  return items.filter((item) => item && String(item.headline || "").trim());
+}
+
+function dailyUpdatePrompt() {
+  return (
+    "IFXTRADES DAILY MARKET UPDATE — build today's verified market and news reel. " +
+    "Use the latest IFX Trades market board, live news wire and economic calendar. " +
+    "Lead with the biggest verified move, explain one consequence for traders, and show real values with their source and timestamp. " +
+    "Use English for market terms and simple Hinglish for the explanation. Never invent a price, level, event or direction call."
+  );
+}
+
+function newsReelPrompt(item) {
+  const headline = String(item.headline || "").trim();
+  const summary = String(item.summary || "").trim().slice(0, 900);
+  const source = String(item.source || "IFXTrades Market Desk").trim();
+  const timestamp = String(item.timestamp || "").trim();
+  const rawSymbols = Array.isArray(item.symbols)
+    ? item.symbols
+    : Array.isArray(item.relatedSymbols) ? item.relatedSymbols : [];
+  const symbols = rawSymbols.join(", ");
+  return [
+    `IFXTRADES NEWS REEL — ${headline}`,
+    summary ? `Verified wire summary: ${summary}` : "",
+    `Source: ${source}${timestamp ? ` · ${timestamp}` : ""}${symbols ? ` · ${symbols}` : ""}`,
+    "Create a 35–45 second vertical IFXTrades news reel grounded only in this wire item and the live market board.",
+    "Write the narration in clear English, lead with the verified headline, and show any price with its exact source and timestamp.",
+    "Do not invent values, causes, quotes or trade calls. If the wire does not prove a cause, say the context is still developing.",
+  ].filter(Boolean).join("\n");
+}
+
+function isCallbackAllowed(env, chatId) {
+  return !env.ALLOWED_CHAT_ID || String(chatId) === String(env.ALLOWED_CHAT_ID);
+}
+
+async function readChatJson(env, key) {
+  if (!env.PROMPT_CONTEXT_KV) return null;
+  try {
+    const raw = await env.PROMPT_CONTEXT_KV.get(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sendMenu(env, chatId) {
+  await sendMessage(
+    env,
+    chatId,
+    "IFX Reels Studio\n\n" +
+      "Pick a production mode below, or type any topic / script directly.\n\n" +
+      "• 📰 Live News Reel — latest IFX Trades wire, you choose the story\n" +
+      "• 🌅 Daily Market Update — verified market board + news in one reel\n" +
+      "• 🎬 New Reel — type a brief, script or product idea\n" +
+      "• 🎥 Reference Video — send a video/photo with a caption to reverse-engineer its style\n\n" +
+      "Commands: /news · /daily · /status · /forget · /menu",
+    mainMenu()
+  );
+}
+
+async function sendNewsChoices(env, chatId) {
+  let items = [];
+  try {
+    items = (await fetchIfxNews(6)).slice(0, 3);
+  } catch (error) {
+    console.error("IFX news fetch failed.", error);
+    await sendMessage(env, chatId, "Live news feed is unavailable right now. Try again in a minute.", mainMenu());
+    return new Response("News fetch failed", { status: 502 });
+  }
+  if (!items.length) {
+    await sendMessage(env, chatId, "No fresh headlines were returned by the IFX wire. Try again shortly.", mainMenu());
+    return new Response("No news items", { status: 204 });
+  }
+  const compact = items.map((item) => ({
+    id: String(item.id || "").slice(0, 80),
+    headline: String(item.headline || "").slice(0, 300),
+    summary: String(item.summary || "").slice(0, 1500),
+    source: String(item.source || "IFXTrades Market Desk").slice(0, 120),
+    timestamp: String(item.timestamp || "").slice(0, 60),
+    imageUrl: String(item.imageUrl || "").slice(0, 500),
+    symbols: Array.isArray(item.symbols)
+      ? item.symbols
+      : Array.isArray(item.relatedSymbols) ? item.relatedSymbols : [],
+  }));
+  if (!env.PROMPT_CONTEXT_KV) {
+    return dispatchProduction(env, chatId, newsReelPrompt(compact[0]), "vertical", {
+      mode: "news",
+      newsItem: compact[0],
+    });
+  }
+  try {
+    await env.PROMPT_CONTEXT_KV.put(
+      `news-options:${chatId}`,
+      JSON.stringify({ items: compact, createdAt: new Date().toISOString() }),
+      { expirationTtl: NEWS_OPTIONS_TTL_SECONDS }
+    );
+  } catch (error) {
+    console.error("Could not save news options.", error);
+    await sendMessage(env, chatId, "Could not save the news choices. Please try again.", mainMenu());
+    return new Response("News options could not be saved", { status: 500 });
+  }
+  await sendMessage(
+    env,
+    chatId,
+    "Choose today's story for the IFX news reel:",
+    newsKeyboard(items)
+  );
+  return new Response("News choices sent");
+}
+
+async function processCallback(update, env) {
+  const callback = update.callback_query;
+  const chatId = String(callback.message?.chat?.id || callback.from?.id || "");
+  const data = String(callback.data || "");
+  await answerCallbackQuery(env, callback.id);
+
+  if (!isCallbackAllowed(env, chatId)) {
+    return new Response("Unauthorized", { status: 403 });
+  }
+
+  const dedupeKey = `callback:${callback.id}`;
+  if (env.PROMPT_CONTEXT_KV) {
+    try {
+      if (await env.PROMPT_CONTEXT_KV.get(dedupeKey)) {
+        return new Response("Duplicate callback ignored");
+      }
+      await env.PROMPT_CONTEXT_KV.put(dedupeKey, "1", { expirationTtl: UPDATE_DEDUPE_TTL_SECONDS });
+    } catch (error) {
+      console.error("Could not check Telegram callback deduplication key.", error);
+    }
+  }
+
+  if (data === "menu:help") {
+    await sendMenu(env, chatId);
+    return new Response("Menu handled");
+  }
+
+  if (data === "menu:news") {
+    return sendNewsChoices(env, chatId);
+  }
+
+  if (data.startsWith("news:")) {
+    const index = Number.parseInt(data.slice(5), 10);
+    const saved = await readChatJson(env, `news-options:${chatId}`);
+    const items = Array.isArray(saved?.items) ? saved.items : [];
+    const item = Number.isInteger(index) ? items[index] : null;
+    if (!item) {
+      await sendMessage(env, chatId, "That news choice expired. Tap 📰 Live News Reel again.", mainMenu());
+      return new Response("News choice expired", { status: 410 });
+    }
+    if (env.PROMPT_CONTEXT_KV) {
+      await env.PROMPT_CONTEXT_KV.delete(`news-options:${chatId}`);
+    }
+    return dispatchProduction(env, chatId, newsReelPrompt(item), "vertical", {
+      mode: "news",
+      newsItem: item,
+      updateId: update.update_id,
+    });
+  }
+
+  if (data === "menu:daily") {
+    return dispatchProduction(env, chatId, dailyUpdatePrompt(), "vertical", {
+      mode: "daily",
+      updateId: update.update_id,
+    });
+  }
+
+  if (data === "menu:status") {
+    const message = await statusMessage(env, chatId);
+    await sendMessage(env, chatId, message, mainMenu());
+    return new Response("Status handled");
+  }
+
+  if (data === "menu:reference") {
+    await sendMessage(
+      env,
+      chatId,
+      "🎥 Reference Video\n\nSend a video or photo as an attachment with a caption like:\n" +
+        "“Make an original reel in this editing style about gold vs the dollar.”\n\n" +
+        "The studio measures cut rhythm, shot scale, palette, typography and motion, then directs an original reel. It does not copy the reference's footage, audio or exact edit.",
+      mainMenu()
+    );
+    return new Response("Reference help handled");
+  }
+
+  await sendMenu(env, chatId);
+  return new Response("Unknown callback; menu sent");
+}
+
+async function statusMessage(env, chatId) {
+  if (!env.PROMPT_CONTEXT_KV) {
+    return "Job tracking is not configured yet. The owner must bind PROMPT_CONTEXT_KV in Cloudflare.";
+  }
+  const activeId = await env.PROMPT_CONTEXT_KV.get(`active-job:${chatId}`);
+  const job = activeId ? await readJob(env, activeId) : null;
+  return job
+    ? `Job ${job.request_id}\nStage: ${job.stage}\nStatus: ${job.message || "Queued"}\nUpdated: ${job.updated_at}`
+    : "No recent production job was found for this chat.";
+}
+
+async function dispatchProduction(env, chatId, prompt, format, options = {}) {
+  if (!env.GITHUB_REPO || !env.GITHUB_PAT) {
+    await sendMessage(env, chatId, "The video pipeline is not configured yet. Please contact the bot owner.");
+    return new Response("GitHub dispatch is not configured", { status: 503 });
+  }
+  const telegramUpdateId = Number.isSafeInteger(options.updateId) ? options.updateId : null;
+  const requestId = options.requestId ||
+    (telegramUpdateId === null ? crypto.randomUUID() : `telegram-${telegramUpdateId}`);
+  const newsItem = options.newsItem
+    ? JSON.stringify({
+        headline: String(options.newsItem.headline || "").slice(0, 300),
+        summary: String(options.newsItem.summary || "").slice(0, 1500),
+        source: String(options.newsItem.source || "IFXTrades Market Desk").slice(0, 120),
+        timestamp: String(options.newsItem.timestamp || "").slice(0, 60),
+        url: String(options.newsItem.url || options.newsItem.link || "").slice(0, 500),
+        imageUrl: String(options.newsItem.imageUrl || "").slice(0, 500),
+        symbols: (Array.isArray(options.newsItem.symbols)
+          ? options.newsItem.symbols
+          : Array.isArray(options.newsItem.relatedSymbols) ? options.newsItem.relatedSymbols : [])
+          .map((symbol) => String(symbol).slice(0, 12)).slice(0, 8),
+      })
+    : "";
+
+  const response = await fetch(
+    `https://api.github.com/repos/${env.GITHUB_REPO}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GITHUB_PAT}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+        "User-Agent": "Ifxreelsm-Cinema-Bridge",
+      },
+      body: JSON.stringify({
+        event_type: "telegram_video_request",
+        client_payload: {
+          text: prompt,
+          format,
+          chat_id: chatId,
+          prompt_context: options.promptContext || "",
+          request_id: requestId,
+          mode: options.mode || "standard",
+          news_item: newsItem,
+          reference_file_id: "",
+          reference_file_unique_id: "",
+          reference_kind: "",
+          reference_mime_type: "",
+          reference_file_name: "",
+        },
+      }),
+    }
+  );
+  if (!response.ok) {
+    await sendMessage(
+      env,
+      chatId,
+      `The render could not be queued (GitHub returned ${response.status}). Please try again later.`,
+      mainMenu()
+    );
+    return new Response("GitHub dispatch failed", { status: 502 });
+  }
+
+  if (env.PROMPT_CONTEXT_KV) {
+    const job = {
+      request_id: requestId,
+      chat_id: chatId,
+      stage: "queued",
+      message: "Accepted by GitHub; waiting for the production runner.",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      format,
+      mode: options.mode || "standard",
+      prompt: prompt.slice(0, 1000),
+    };
+    try {
+      await writeJob(env, job);
+      await env.PROMPT_CONTEXT_KV.put(`active-job:${chatId}`, requestId, { expirationTtl: 7 * 24 * 60 * 60 });
+    } catch (error) {
+      console.error("Could not persist callback job.", error);
+    }
+  }
+
+  const label = options.mode === "news"
+    ? "News reel"
+    : options.mode === "daily"
+      ? "Daily market update"
+      : "Production";
+  await sendMessage(
+    env,
+    chatId,
+    `${label} queued (${format === "landscape" ? "16:9" : "9:16"}).\n\n` +
+      `Brief: ${prompt.slice(0, 600)}${prompt.length > 600 ? "..." : ""}\n\n` +
+      "The finished MP4 will be sent here when the render completes. Send /status any time for the latest stage.",
+    mainMenu()
+  );
+  return new Response("Dispatched");
 }
 
 
@@ -169,6 +529,10 @@ export default {
     } catch {
       return new Response("Invalid JSON", { status: 400 });
     }
+    if (update.callback_query) {
+      return processCallback(update, env);
+    }
+
     const message = update.message;
     if (!message) {
       return new Response("OK");
@@ -190,23 +554,25 @@ export default {
       return new Response("Text or reference required", { status: 400 });
     }
 
-    if (/^\/(?:id|start|help)(?:@\w+)?$/i.test(text)) {
-      if (/^\/id(?:@\w+)?$/i.test(text)) {
-        await sendMessage(env, chatId, `Your Telegram Chat ID is: ${chatId}`);
-      } else {
-        await sendMessage(
-          env,
-          chatId,
-          "Cinema AI Film Studio\n\n" +
-            "Send any topic, story, or full script. The director understands natural requests for video shape, runtime, language, narration voice, brand, color, tone, and audience.\n\n" +
-            "Examples:\n" +
-            "/video A 45-second vertical explainer about how solar panels work, warm documentary tone\n" +
-            "/movie A 90-second widescreen Hindi film about India's space program\n" +
-            "/video --female --brand=IFXTRADES --color=#D4AF37 Explain compound interest\n\n" +
-            "Send a short follow-up such as 'make it more emotional' to refine the last request. Use /forget to clear saved context."
-        );
-      }
+    if (/^\/id(?:@\w+)?$/i.test(text)) {
+      await sendMessage(env, chatId, `Your Telegram Chat ID is: ${chatId}`);
       return new Response("Command handled");
+    }
+
+    if (/^\/(?:start|help|menu)(?:@\w+)?$/i.test(text)) {
+      await sendMenu(env, chatId);
+      return new Response("Command handled");
+    }
+
+    if (/^\/news(?:@\w+)?$/i.test(text)) {
+      return sendNewsChoices(env, chatId);
+    }
+
+    if (/^\/daily(?:@\w+)?$/i.test(text)) {
+      return dispatchProduction(env, chatId, dailyUpdatePrompt(), "vertical", {
+        mode: "daily",
+        updateId: update.update_id,
+      });
     }
 
     if (/^\/forget(?:@\w+)?$/i.test(text)) {
@@ -224,15 +590,7 @@ export default {
     }
 
     if (/^\/status(?:@\w+)?$/i.test(text)) {
-      if (!env.PROMPT_CONTEXT_KV) {
-        await sendMessage(env, chatId, "Job tracking is not configured yet. The owner must bind PROMPT_CONTEXT_KV in Cloudflare.");
-      } else {
-        const activeId = await env.PROMPT_CONTEXT_KV.get(`active-job:${chatId}`);
-        const job = activeId ? await readJob(env, activeId) : null;
-        await sendMessage(env, chatId, job
-          ? `Job ${job.request_id}\nStage: ${job.stage}\nStatus: ${job.message || "Queued"}\nUpdated: ${job.updated_at}`
-          : "No recent production job was found for this chat.");
-      }
+      await sendMessage(env, chatId, await statusMessage(env, chatId), mainMenu());
       return new Response("Status handled");
     }
 
@@ -327,6 +685,8 @@ export default {
             chat_id: chatId,
             prompt_context: promptContext,
             request_id: requestId,
+            mode: "standard",
+            news_item: "",
             reference_file_id: reference?.file_id || "",
             reference_file_unique_id: reference?.file_unique_id || "",
             reference_kind: reference?.kind || "",

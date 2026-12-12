@@ -110,6 +110,101 @@ const SceneNumber: React.FC<{
   </div>
 );
 
+const formatStampPrice = (value: number, symbol: string): string => {
+  if (symbol.endsWith('JPY')) return value.toFixed(3);
+  if (value >= 1000) return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (value >= 10) return value.toFixed(2);
+  return value.toFixed(4);
+};
+
+/**
+ * Small live-market stamp for scenes that carry a verified quote. It never
+ * invents a value: the server only sets these fields from the IFX market board.
+ */
+const MarketStamp: React.FC<{ scene: SceneItem; isLandscape?: boolean }> = ({
+  scene,
+  isLandscape = false,
+}) => {
+  const frame = useCurrentFrame();
+  if (!scene.marketSymbol || typeof scene.marketPrice !== 'number') return null;
+  const reveal = interpolate(frame, [6, 18], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const change = scene.marketChangePct;
+  const changeColor = change === undefined
+    ? '#94A3B8'
+    : change >= 0 ? '#34D399' : '#F87171';
+  const changeLabel = change === undefined
+    ? ''
+    : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+  const stampTime = scene.marketAsOf
+    ? String(scene.marketAsOf).replace('T', ' ').replace('.000Z', 'Z').slice(0, 16)
+    : '';
+  const source = scene.marketSource || 'IFX Market Desk';
+  return (
+    <div style={{
+      position: 'absolute',
+      top: isLandscape ? '10%' : '11%',
+      right: isLandscape ? '5%' : '6%',
+      zIndex: 32,
+      pointerEvents: 'none',
+      opacity: reveal,
+      transform: `translateY(${(1 - reveal) * -10}px)`,
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'flex-end',
+      gap: 4,
+      maxWidth: isLandscape ? '42%' : '58%',
+    }}>
+      <div style={{
+        display: 'flex',
+        alignItems: 'baseline',
+        gap: 8,
+        padding: '7px 11px',
+        borderRadius: 8,
+        background: 'rgba(3,7,13,0.82)',
+        border: `1px solid ${changeColor}55`,
+        boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+      }}>
+        <span style={{
+          width: 6,
+          height: 6,
+          borderRadius: '50%',
+          background: changeColor,
+          boxShadow: `0 0 8px ${changeColor}`,
+          alignSelf: 'center',
+        }} />
+        <span style={{
+          font: '700 12px "JetBrains Mono", monospace',
+          letterSpacing: '0.08em',
+          color: '#E2E8F0',
+        }}>{scene.marketSymbol}</span>
+        <span style={{
+          font: '700 14px "JetBrains Mono", monospace',
+          color: '#F8FAFC',
+        }}>{formatStampPrice(scene.marketPrice, scene.marketSymbol)}</span>
+        {changeLabel && (
+          <span style={{
+            font: '700 12px "JetBrains Mono", monospace',
+            color: changeColor,
+          }}>{changeLabel}</span>
+        )}
+      </div>
+      <div style={{
+        font: '500 9px "JetBrains Mono", monospace',
+        letterSpacing: '0.06em',
+        color: 'rgba(226,232,240,0.62)',
+        textAlign: 'right',
+        lineHeight: 1.4,
+      }}>
+        {source}{stampTime ? ` · ${stampTime}` : ''}
+        {scene.newsSource && scene.newsSource !== source ? ` · ${scene.newsSource}` : ''}
+      </div>
+    </div>
+  );
+};
+
 const GhostIndex: React.FC<{
   index: number;
   color: string;
@@ -1227,6 +1322,7 @@ export const SceneDirector: React.FC<Props> = (props) => {
   return (
     <HeadlineTimingContext.Provider value={timing}>
       <SceneDirectorInner {...props} />
+      <MarketStamp scene={props.scene} isLandscape={props.isLandscape} />
     </HeadlineTimingContext.Provider>
   );
 };

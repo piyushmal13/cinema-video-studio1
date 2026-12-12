@@ -100,6 +100,24 @@ The Worker requires `TELEGRAM_BOT_TOKEN`, `GITHUB_REPO`, `GITHUB_PAT`, `ALLOWED_
 
 The Worker is automatically redeployed when `cloudflare-worker/**` or its deployment workflow changes on `main`; it can also be redeployed manually from **Actions → Deploy Telegram Worker → Run workflow**. The deploy step refuses to run when required credentials are missing. A ready health response confirms configuration only; a real Telegram-to-GitHub production request is still required to prove the whole path.
 
+### IFX news, daily update and the studio menu
+
+`/start`, `/help` and `/menu` send an inline control center:
+
+- **📰 Live News Reel** fetches the latest IFX Trades public news wire, shows three headlines and builds the reel from the story you tap.
+- **🌅 Daily Market Update** runs the verified daily briefing immediately.
+- **🎬 New Reel** keeps the normal topic/script flow.
+- **📊 Job Status** shows the latest production stage.
+- **🎥 Reference Video** explains the reference-style workflow.
+
+The same modes are available as `/news` and `/daily`. A scheduled workflow (`.github/workflows/daily-market-reel.yml`) queues one daily update at **08:00 IST (02:30 UTC)**; it uses the same production workflow, secrets and delivery contract.
+
+News and daily productions call `scripts/market_intelligence.py`, which reads the public IFX Trades feed (`/api/news`, `/api/intelligence/market-board`, `/api/intelligence/calendar`) and injects a bounded, source-stamped snapshot into the storyboard prompt. Real quotes are attached to data scenes, selected wire photographs replace unrelated stock images, and the grounded fallback (`build_news_storyboard`) still produces a valid, varied news reel when every language model is unavailable. It never invents a price, cause or direction call.
+
+The render workflow accepts `mode=standard|news|daily` and an optional `news_item` JSON string. The Worker passes the selected story as structured `client_payload`; no headline needs to be re-scraped from chat text.
+
+Language follows the topic unless the brief names one: news reels are English, while daily briefings and explainers default to simple Hinglish.
+
 The render workflow installs Node/Remotion, Python media and voice packages, FFmpeg/ffprobe, Tesseract OCR and the required fonts on a fresh GitHub runner for each production. Optional free-tier keys (`GEMINI_API_KEY(S)`, `PEXELS_API_KEY(S)`, `PIXABAY_API_KEY(S)`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY` and `CEREBRAS_API_KEY`) improve provider choice but are not mandatory for the explicit degraded fallback. GitHub Models is optional. Provider quotas and model availability are provider-controlled; no free service promises unlimited throughput or uptime.
 
 Delivery is inline whenever possible: `scripts/deliver_video.py` first makes a local H.264/AAC copy under 40 MiB with `scripts/telegram_master.py`, preserving duration, framing and audio. If inline delivery is refused, it falls back to a **direct** temporary download link (Litterbox, Uguu, then tmpfiles.org `/dl/` — never the ad-supported landing page). The original high-bitrate master remains in the Actions artifact. After Telegram confirms a video or link message, `out/telegram_delivery_report.json` records the delivery method and Telegram message ID and is uploaded as a separate artifact.
