@@ -60,13 +60,13 @@ def apply_media_preflight_policy(
     result["critical_warnings"] = retained
     result["waived_critical_warnings"] = waived
     result["video_requirement"] = (
-        GRAPHIC_LED_VIDEO_REQUIREMENT if waived else "enforced"
+        GRAPHIC_LED_VIDEO_REQUIREMENT if waiver_authorized else "enforced"
     )
-    if waived:
+    if waiver_authorized:
         warnings = list(result.get("warnings") or [])
         note = (
             "Explicit graphic-led fallback accepted: actual video coverage remains "
-            "reported; this output must not be described as live-action footage."
+            "reported; still-image plates and animation must not be described as live-action footage."
         )
         if note not in warnings:
             warnings.append(note)

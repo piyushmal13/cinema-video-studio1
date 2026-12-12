@@ -25,6 +25,8 @@ def inspect_media_admission(
     public_dir: str | Path = "public",
     *,
     allow_graphic_led: bool = False,
+    video_coverage_before_fallback: float | None = None,
+    footage_candidates_before_fallback: int | None = None,
 ) -> dict[str, Any]:
     try:
         data = json.loads(Path(video_data_path).read_text(encoding="utf-8"))
@@ -52,13 +54,25 @@ def inspect_media_admission(
                 else:
                     retained.append(warning)
             critical = retained
+            if video_coverage_before_fallback is not None and video_coverage_before_fallback < 0.25:
+                waived_video_requirement = True
+                warnings.append(
+                    "Explicit graphic-led fallback: verified video footage was below 25% "
+                    f"before fallback ({video_coverage_before_fallback:.1%}); still-image plates "
+                    "remain identified as images and are not represented as live footage."
+                )
         critical = list(dict.fromkeys(critical))
         return {
             "passed": bool(plan.get("passed")) and not critical,
             "scene_count": len(scenes),
             "media_backed_scenes": plan.get("media_backed_scenes", 0),
             "video_backed_scenes": plan.get("video_backed_scenes", 0),
-            "video_coverage": plan.get("video_coverage", 0.0),
+            "video_coverage": (
+                round(video_coverage_before_fallback, 4)
+                if video_coverage_before_fallback is not None
+                else plan.get("video_coverage", 0.0)
+            ),
+            "footage_candidates_before_fallback": footage_candidates_before_fallback,
             "live_action_scenes": max(
                 0,
                 len(scenes) - int(plan.get("animated_scenes", 0)) - int(plan.get("graphic_scenes", 0)),
@@ -110,6 +124,12 @@ def main() -> int:
         args.video_data,
         args.public_dir,
         allow_graphic_led=bool(rescue and rescue.get("applied")),
+        video_coverage_before_fallback=(
+            rescue.get("video_coverage_before_fallback") if rescue else None
+        ),
+        footage_candidates_before_fallback=(
+            rescue.get("footage_candidate_scenes_before_fallback") if rescue else None
+        ),
     )
     if rescue is not None:
         report["graphic_rescue"] = rescue
