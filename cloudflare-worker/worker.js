@@ -51,8 +51,12 @@ function mainMenu() {
         { text: "🌅 Daily Market Update", callback_data: "menu:daily" },
       ],
       [
-        { text: "🎬 New Reel", callback_data: "menu:help" },
+        { text: "🎬 New Reel", callback_data: "menu:new" },
         { text: "📊 Job Status", callback_data: "menu:status" },
+      ],
+      [
+        { text: "💼 IFX Product Promo", callback_data: "menu:product" },
+        { text: "📚 Trading Series", callback_data: "menu:series" },
       ],
       [
         { text: "🎥 Reference Video", callback_data: "menu:reference" },
@@ -131,13 +135,15 @@ async function sendMenu(env, chatId) {
   await sendMessage(
     env,
     chatId,
-    "IFX Reels Studio\n\n" +
-      "Pick a production mode below, or type any topic / script directly.\n\n" +
+    "What should I create for you today?\n\n" +
+      "Choose a production mode below, or type any topic / script directly.\n\n" +
       "• 📰 Live News Reel — latest IFX Trades wire, you choose the story\n" +
       "• 🌅 Daily Market Update — verified market board + news in one reel\n" +
-      "• 🎬 New Reel — type a brief, script or product idea\n" +
+      "• 🎬 New Reel — type any original brief or script\n" +
+      "• 💼 IFX Product Promo — market an IFX Trades product or feature\n" +
+      "• 📚 Trading Series — build Day One, Day Two and continuing episodes\n" +
       "• 🎥 Reference Video — send a video/photo with a caption to reverse-engineer its style\n\n" +
-      "Commands: /news · /daily · /status · /forget · /menu",
+      "Commands: /reel · /product · /series · /news · /daily · /status · /menu",
     mainMenu()
   );
 }
@@ -217,6 +223,18 @@ async function processCallback(update, env) {
   if (data === "menu:help") {
     await sendMenu(env, chatId);
     return new Response("Menu handled");
+  }
+  if (data === "menu:new") {
+    await sendMessage(env, chatId, "Send /reel followed by your topic or script. Example: /reel Explain why gold spreads widen during major news.", mainMenu());
+    return new Response("New reel instructions sent");
+  }
+  if (data === "menu:product") {
+    await sendMessage(env, chatId, "Send /product followed by the IFX Trades feature, product or offer to promote. Add the audience and call to action if you have them.", mainMenu());
+    return new Response("Product instructions sent");
+  }
+  if (data === "menu:series") {
+    await sendMessage(env, chatId, "Send /series followed by the episode. Example: /series Day One of Trading Gold.", mainMenu());
+    return new Response("Series instructions sent");
   }
 
   if (data === "menu:news") {
@@ -407,7 +425,7 @@ function getReferenceAttachment(message) {
 }
 
 function stripCommand(text) {
-  return text.replace(/^\/(?:video|movie|cinema|reel)(?:@\w+)?\s*/i, "").trim();
+  return text.replace(/^\/(?:video|movie|cinema|reel|product|series)(?:@\w+)?\s*/i, "").trim();
 }
 
 function isFollowUp(text) {
@@ -555,9 +573,20 @@ export default {
       return new Response("Command handled");
     }
 
-    if (/^\/(?:start|help|menu)(?:@\w+)?$/i.test(text)) {
+    if (/^\/(?:start|help|menu)(?:@\w+)?$/i.test(text) || text === "/") {
       await sendMenu(env, chatId);
       return new Response("Command handled");
+    }
+
+    if (/^\/(?:reel|product|series)(?:@\w+)?$/i.test(text)) {
+      const command = text.match(/^\/([a-z]+)/i)?.[1]?.toLowerCase();
+      const instructions = command === "product"
+        ? "Tell me which IFX Trades product or feature to promote, the target audience and the desired call to action."
+        : command === "series"
+          ? "Tell me the episode, such as Day One of Trading Gold, and any learning goal to cover."
+          : "Add a topic, story or script after /reel.";
+      await sendMessage(env, chatId, instructions, mainMenu());
+      return new Response("Prompt requested");
     }
 
     if (/^\/news(?:@\w+)?$/i.test(text)) {
@@ -746,3 +775,4 @@ export default {
     return new Response("Dispatched");
   },
 };
+
