@@ -43,6 +43,56 @@ class MasterDirectorTests(unittest.TestCase):
         self.assertEqual(len(direction['scenes']), 3)
         self.assertIn('MASTER DIRECTOR BRIEF', direction_instruction(direction))
         self.assertIn('31 seconds total', direction_instruction(direction))
+        self.assertIn('SCENE-BY-SCENE PREVIS', direction_instruction(direction))
+
+    def test_local_direction_analyzes_audience_and_avoids_decorative_defaults(self):
+        direction = build_master_direction(
+            'Create a 30-second vertical Hinglish explainer about how forex spreads work. Explain bid ask mechanics for beginner traders.',
+            _Identity(), _Plan(), 7, allow_gemini=False,
+        )
+        self.assertIn('beginner traders', direction['directorAnalysis']['audience'])
+        self.assertEqual(direction['directorAnalysis']['viewerQuestion'], 'How do forex spreads work?')
+        self.assertEqual(direction['visualSystem']['medium'], 'hybrid')
+        self.assertIn('verified values', direction['visualSystem']['mediumReason'])
+        self.assertEqual(direction['effects'], [])
+        self.assertTrue(all(scene['effects'] == [] for scene in direction['scenes']))
+        self.assertEqual(
+            len({scene['visualAction'] for scene in direction['scenes']}), 7,
+        )
+        self.assertTrue(all(scene['proofObject'] for scene in direction['scenes']))
+        risk = next(scene for scene in direction['scenes'] if scene['storyRole'] == 'risk')
+        self.assertIn('no unsourced market', risk['proofObject'])
+
+    def test_visual_medium_follows_the_subject_or_explicit_style_request(self):
+        story_identity = type('StoryIdentity', (), {
+            'topic_kind': 'story', 'editing_style': 'documentary',
+            'story_shape': 'field_notes', 'motion_signature': 'quiet', 'motifs': (),
+        })()
+        story = build_master_direction(
+            'A short documentary about a Jaipur craft worker', story_identity,
+            _Plan(), 3, allow_gemini=False,
+        )
+        self.assertEqual(story['visualSystem']['medium'], 'live')
+
+        requested_3d = build_master_direction(
+            'Create an explicit 3D animation explaining how an engine works',
+            _Identity(), _Plan(), 3, allow_gemini=False,
+        )
+        self.assertEqual(requested_3d['visualSystem']['medium'], '3d')
+
+    def test_brand_and_production_constraints_reach_the_director_analysis(self):
+        direction = build_master_direction(
+            'Write the supplied narration about execution costs', _Identity(), _Plan(), 3,
+            allow_gemini=False, format_hint='landscape', input_mode='script',
+            brand='IFXTRADES', brand_color='#D4AF37',
+        )
+        analysis = direction['directorAnalysis']
+        self.assertEqual(analysis['format'], 'landscape')
+        self.assertEqual(analysis['inputMode'], 'script')
+        self.assertEqual(analysis['brand'], 'IFXTRADES')
+        self.assertIn('16:9', analysis['platform'])
+        self.assertIn('#D4AF37', direction['visualSystem']['palette'])
+        self.assertIn('supplied/researched context', analysis['evidencePlan'])
 
     def test_gemini_direction_is_bounded_to_usable_fields(self):
         payload = {

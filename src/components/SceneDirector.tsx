@@ -146,7 +146,8 @@ const AnimatedKicker: React.FC<{
   color: string;
   align?: Align;
   delay?: number;
-}> = ({ children, color, align = 'left', delay = 0 }) => {
+  marginBottom?: number;
+}> = ({ children, color, align = 'left', delay = 0, marginBottom = 12 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   if (!children) return null;
@@ -157,7 +158,7 @@ const AnimatedKicker: React.FC<{
       alignItems: 'center',
       justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
       gap: 10,
-      marginBottom: 12,
+      marginBottom,
       opacity: p,
       transform: `translateY(${(1 - p) * 10}px)`,
     }}>
@@ -913,7 +914,7 @@ const SceneDirectorInner: React.FC<Props> = ({
           padding: isLandscape ? '0 7%' : '0 6%',
         }}>
           <div style={{ maxWidth: maxWidth * 0.9 }}>
-            <AnimatedKicker color={themeColor}>
+            <AnimatedKicker color={themeColor} marginBottom={38}>
               {kicker}{kicker ? ' / ' : ''}{bars.length ? 'VERIFIED METRICS' : 'ANALYSIS'}
           </AnimatedKicker>
           <AnimatedHeadline
