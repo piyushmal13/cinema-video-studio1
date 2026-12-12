@@ -405,6 +405,32 @@ test("sends the studio menu with live news and daily buttons", async () => {
   assert.ok(buttons.some((button) => button.callback_data === "menu:news"));
   assert.ok(buttons.some((button) => button.callback_data === "menu:daily"));
   assert.ok(buttons.some((button) => button.callback_data === "menu:reference"));
+  assert.ok(buttons.some((button) => button.callback_data === "menu:product"));
+  assert.ok(buttons.some((button) => button.callback_data === "menu:series"));
+});
+
+test("a bare slash opens the production menu", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: 200 });
+  };
+  const response = await worker.fetch(makeRequest({ chat: { id: 123 }, text: "/" }), makeEnv());
+  assert.equal(response.status, 200);
+  assert.match(JSON.parse(calls.at(-1).body).text, /What should I create/i);
+});
+
+test("product and series commands preserve their briefs", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: String(url).includes("dispatches") ? 204 : 200 });
+  };
+  await worker.fetch(makeRequest({ chat: { id: 123 }, text: "/product Promote the IFX VPS" }), makeEnv());
+  await worker.fetch(makeRequest({ chat: { id: 123 }, text: "/series Day One of Trading Gold" }), makeEnv());
+  const dispatches = calls.filter((call) => call.url.includes("dispatches")).map((call) => JSON.parse(call.body));
+  assert.equal(dispatches[0].client_payload.text, "Promote the IFX VPS");
+  assert.equal(dispatches[1].client_payload.text, "Day One of Trading Gold");
 });
 
 test("news callback fetches the IFX wire and offers three headline choices", async () => {
@@ -524,3 +550,4 @@ test("rejects callbacks from an unauthorized chat", async () => {
   assert.equal(response.status, 403);
   assert.equal(calls.some((call) => call.url.includes("dispatches")), false);
 });
+

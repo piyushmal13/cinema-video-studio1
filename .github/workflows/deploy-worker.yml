@@ -143,6 +143,38 @@ jobs:
           print("Telegram webhook registered.")
           PY
 
+      - name: Register Telegram studio commands
+        run: |
+          set -euo pipefail
+          commands='[
+            {"command":"menu","description":"Open the IFX Reels Studio"},
+            {"command":"reel","description":"Create a reel from a topic or script"},
+            {"command":"product","description":"Create an IFX Trades product promo"},
+            {"command":"series","description":"Create a continuing trading episode"},
+            {"command":"news","description":"Choose a live IFX news story"},
+            {"command":"daily","description":"Create today’s market update"},
+            {"command":"status","description":"Check the latest production"},
+            {"command":"forget","description":"Clear saved prompt context"}
+          ]'
+          curl --fail-with-body -sS -X POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" \
+            --data-urlencode "commands=${commands}" \
+            | tee "${RUNNER_TEMP}/set-commands.json"
+          curl --fail-with-body -sS -X POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setChatMenuButton" \
+            --data-urlencode 'menu_button={"type":"commands"}' \
+            | tee "${RUNNER_TEMP}/set-menu-button.json"
+          python - <<'PY'
+          import json
+          import os
+          for name in ("set-commands.json", "set-menu-button.json"):
+              with open(os.path.join(os.environ["RUNNER_TEMP"], name), encoding="utf-8") as handle:
+                  payload = json.load(handle)
+              if payload.get("ok") is not True:
+                  raise SystemExit(f"Telegram command registration failed in {name}: {json.dumps(payload)}")
+          print("Telegram command menu registered.")
+          PY
+
       - name: Verify Worker health
         run: |
           set -euo pipefail
@@ -222,3 +254,4 @@ jobs:
           cat "${RUNNER_TEMP}/ingress-response.txt"
           test "$http_status" = "403"
           echo "Telegram ingress rejected an unauthorized chat without sending a message."
+
