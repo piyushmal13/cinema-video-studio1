@@ -1,11 +1,12 @@
 """Regression checks for clean stems and a complete mastered ending."""
-import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from mutagen.mp3 import MP3
 
 import numpy as np
 
@@ -17,10 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def probe(path):
-    return json.loads(subprocess.check_output([
-        "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "json", str(path),
-    ]))["format"]
+    return {"duration": MP3(path).info.length}
+
+
+FFMPEG = setup_real_audio._ffmpeg_executable()
 
 
 class CleanAudioTests(unittest.TestCase):
@@ -30,7 +31,7 @@ class CleanAudioTests(unittest.TestCase):
 
     def test_bed_contains_notes_and_a_quiet_high_band(self):
         decoded = subprocess.check_output([
-            "ffmpeg", "-v", "error", "-i", str(ROOT / "assets/audio/cinema_bed.mp3"),
+            FFMPEG, "-v", "error", "-i", str(ROOT / "assets/audio/cinema_bed.mp3"),
             "-t", "4", "-ac", "1", "-ar", "22050", "-f", "f32le", "-",
         ])
         signal = np.frombuffer(decoded, dtype="<f4")
@@ -45,7 +46,7 @@ class CleanAudioTests(unittest.TestCase):
             voice = Path(directory) / "voice.wav"
             master = Path(directory) / "master.mp3"
             subprocess.run([
-                "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i",
                 "sine=frequency=330:duration=1", str(voice),
             ], check=True)
             with patch.dict(os.environ, {"CINEMA_AUDIO_ASSET_DIR": str(ROOT / "assets/audio")}):
@@ -55,12 +56,12 @@ class CleanAudioTests(unittest.TestCase):
                 )
             self.assertAlmostEqual(float(probe(master)["duration"]), 4, delta=0.1)
             tail = subprocess.check_output([
-                "ffmpeg", "-v", "error", "-ss", "2", "-i", str(master),
+                FFMPEG, "-v", "error", "-ss", "2", "-i", str(master),
                 "-t", "0.5", "-ac", "1", "-f", "f32le", "-",
             ])
             self.assertGreater(np.std(np.frombuffer(tail, dtype="<f4")), 0.001)
             measured = subprocess.run([
-                "ffmpeg", "-hide_banner", "-i", str(master), "-af", "ebur128=peak=true",
+                FFMPEG, "-hide_banner", "-i", str(master), "-af", "ebur128=peak=true",
                 "-f", "null", "-",
             ], capture_output=True, text=True, check=True)
             self.assertIn("True peak:", measured.stderr)
