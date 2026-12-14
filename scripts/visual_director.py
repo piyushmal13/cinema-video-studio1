@@ -63,15 +63,15 @@ _TYPE_TREATMENTS = {
         "documentary_lower_third", "editorial_cover",
     ),
     "three_d_globe": ("orbit_stage", "studio_console", "hero_full_bleed", "cinematic_side_caption"),
-    "three_d_bars": ("dashboard_grid", "glass_widgets", "data_stage", "market_chart"),
-    "data_viz": ("dashboard_grid", "glass_widgets", "data_stage", "market_chart"),
+    "three_d_bars": ("glass_widgets", "data_stage", "market_chart"),
+    "data_viz": ("glass_widgets", "data_stage", "market_chart"),
     "candlestick_chart": ("market_chart", "glass_widgets", "data_stage"),
     "split_compare": (
         "comparative_split", "editorial_split", "kinetic_typography",
         "documentary_lower_third", "editorial_cover",
     ),
     "step_list": (
-        "feature_stack", "vertical_timeline", "kinetic_typography", "editorial_cover",
+        "vertical_timeline", "kinetic_typography", "editorial_cover",
         "documentary_lower_third", "photo_essay",
     ),
     "process_diagram": (
@@ -79,7 +79,7 @@ _TYPE_TREATMENTS = {
         "documentary_lower_third", "editorial_cover",
     ),
     "kinetic_type": ("kinetic_typography", "minimal_kinetic", "editorial_cover"),
-    "cinema_outro": ("demo_cta", "cinema_end_frame", "hero_full_bleed"),
+    "cinema_outro": ("cinema_end_frame", "hero_full_bleed"),
     "character_explain": ("character_stage", "walk_cycle", "kinetic_typography"),
     "cartoon_story": ("walk_cycle", "character_stage", "cinematic_side_caption"),
     "three_d_product": ("product_stage", "orbit_stage", "hero_full_bleed"),
@@ -96,9 +96,6 @@ _GENERIC_TREATMENTS = (
     "cinematic_side_caption",
     "glass_widgets",
     "studio_console",
-    "floating_panels",
-    "feature_stack",
-    "dashboard_grid",
 )
 
 
@@ -229,6 +226,10 @@ def assign_visual_language(
         seed = _hash_int(job_id, topic_kind, index, scene.get("headline", ""))
         requested = str(scene.get("visualTreatment", "")).strip()
         if requested not in VISUAL_TREATMENTS:
+            requested = ""
+        if requested in {"floating_panels", "feature_stack", "dashboard_grid"} and not scene.get("bullets"):
+            requested = ""
+        if requested == "demo_cta" and (topic_kind != "commercial" or not scene.get("subline")):
             requested = ""
 
         ranked = list(options)

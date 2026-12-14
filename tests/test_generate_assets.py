@@ -731,6 +731,23 @@ class GenerateAssetsTests(unittest.TestCase):
         openverse.assert_called_once()
         get.assert_not_called()
 
+    def test_licensed_only_fetch_does_not_request_synthetic_artwork(self):
+        with (
+            patch.object(generate_assets, "has_stock_video_keys", return_value=False),
+            patch.object(generate_assets, "try_archive_org_video", return_value=False),
+            patch.object(generate_assets, "try_wikimedia_video", return_value=False),
+            patch.object(generate_assets, "_fetch_wikimedia_photo", return_value=("", "none")),
+            patch.object(generate_assets, "_fetch_openverse_photo", return_value=("", "none")),
+            patch.object(generate_assets, "generate_from_environment") as comfy,
+            patch.object(generate_assets.requests, "get") as get,
+        ):
+            result = generate_assets._fetch_broll_or_ai_visual_uncached(
+                "trader at a desk", 0, "vertical", allow_generated=False
+            )
+        self.assertEqual(result, ("", "none"))
+        comfy.assert_not_called()
+        get.assert_not_called()
+
     def test_generative_image_cooldown_skips_repeated_provider_calls(self):
         generate_assets._AI_IMAGE_COOLDOWN_UNTIL = time.time() + 600
         with tempfile.TemporaryDirectory() as temp_dir:

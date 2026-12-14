@@ -54,6 +54,7 @@ jobs:
           PROMPT: ${{ inputs.prompt }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          CINEMA_GENERATIVE_MEDIA: ${{ vars.CINEMA_GENERATIVE_MEDIA }}
           PEXELS_API_KEYS: ${{ secrets.PEXELS_API_KEYS }}
           PIXABAY_API_KEYS: ${{ secrets.PIXABAY_API_KEYS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}

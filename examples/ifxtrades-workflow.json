@@ -1,0 +1,191 @@
+{
+  "title": "IFXTrades Tradebook workflow",
+  "brandTag": "IFXTrades Tradebook",
+  "themeColor": "#eac68b",
+  "mode": "cinema",
+  "format": "vertical",
+  "totalDurationSec": 29,
+  "scenes": [
+    {
+      "type": "cinema_hero",
+      "startSec": 0.0,
+      "endSec": 2.3,
+      "headline": "The trade closed.",
+      "subline": "",
+      "kicker": "",
+      "bullets": [
+        "Trade record"
+      ],
+      "visualQuery": "closed trade record",
+      "mediaKind": "none",
+      "productMotion": {
+        "phase": "hook",
+        "items": [
+          "Trade record",
+          "Add your reason",
+          "Decision review"
+        ],
+        "focus": 0,
+        "exampleNote": "I wrote down what I saw before entering."
+      },
+      "visualTreatment": "hero_full_bleed",
+      "mediaMode": "graphic",
+      "graphicIntent": "director",
+      "captionStyle": "minimal",
+      "transitionStyle": "cut",
+      "sfxCue": "whoosh",
+      "sfxRequired": false
+    },
+    {
+      "type": "split_compare",
+      "startSec": 2.3,
+      "endSec": 5.8,
+      "headline": "Remember why?",
+      "subline": "",
+      "kicker": "",
+      "bullets": [
+        "Add your reason"
+      ],
+      "visualQuery": "detached rationale",
+      "mediaKind": "none",
+      "productMotion": {
+        "phase": "fragment",
+        "items": [
+          "Trade record",
+          "Add your reason",
+          "Decision review"
+        ],
+        "focus": 1,
+        "exampleNote": "I wrote down what I saw before entering."
+      },
+      "visualTreatment": "floating_panels",
+      "mediaMode": "graphic",
+      "graphicIntent": "director",
+      "captionStyle": "minimal",
+      "transitionStyle": "cut",
+      "sfxCue": "whoosh",
+      "sfxRequired": false
+    },
+    {
+      "type": "step_list",
+      "startSec": 5.8,
+      "endSec": 11.8,
+      "headline": "Log it. Add the reason.",
+      "subline": "",
+      "kicker": "",
+      "bullets": [
+        "Add your reason"
+      ],
+      "visualQuery": "journal entry interaction",
+      "mediaKind": "none",
+      "productMotion": {
+        "phase": "action",
+        "items": [
+          "Trade record",
+          "Add your reason",
+          "Decision review"
+        ],
+        "focus": 1,
+        "exampleNote": "I wrote down what I saw before entering."
+      },
+      "visualTreatment": "feature_stack",
+      "mediaMode": "graphic",
+      "graphicIntent": "director",
+      "captionStyle": "minimal",
+      "transitionStyle": "cut",
+      "sfxCue": "pulse",
+      "sfxRequired": true
+    },
+    {
+      "type": "process_diagram",
+      "startSec": 11.8,
+      "endSec": 18.0,
+      "headline": "One clear record.",
+      "subline": "The trade and the thinking behind it.",
+      "kicker": "",
+      "bullets": [
+        "Trade record",
+        "Add your reason",
+        "Decision review"
+      ],
+      "visualQuery": "unified journal record",
+      "mediaKind": "none",
+      "productMotion": {
+        "phase": "reveal",
+        "items": [
+          "Trade record",
+          "Add your reason",
+          "Decision review"
+        ],
+        "focus": 0,
+        "exampleNote": "I wrote down what I saw before entering."
+      },
+      "visualTreatment": "dashboard_grid",
+      "mediaMode": "graphic",
+      "graphicIntent": "director",
+      "captionStyle": "minimal",
+      "transitionStyle": "cut",
+      "sfxCue": "whoosh",
+      "sfxRequired": true
+    },
+    {
+      "type": "editorial_montage",
+      "startSec": 18.0,
+      "endSec": 24.4,
+      "headline": "Review the decision.",
+      "subline": "",
+      "kicker": "",
+      "bullets": [
+        "Decision review"
+      ],
+      "visualQuery": "review the archived note",
+      "mediaKind": "none",
+      "productMotion": {
+        "phase": "detail",
+        "items": [
+          "Trade record",
+          "Add your reason",
+          "Decision review"
+        ],
+        "focus": 2,
+        "exampleNote": "I wrote down what I saw before entering."
+      },
+      "visualTreatment": "studio_console",
+      "mediaMode": "graphic",
+      "graphicIntent": "director",
+      "captionStyle": "minimal",
+      "transitionStyle": "cut",
+      "sfxCue": "pulse",
+      "sfxRequired": true
+    },
+    {
+      "type": "cinema_outro",
+      "startSec": 24.4,
+      "endSec": 29.0,
+      "headline": "Review before the next trade.",
+      "subline": "Open Tradebook · ifxtrades.com",
+      "kicker": "",
+      "bullets": [],
+      "visualQuery": "brand and final action",
+      "mediaKind": "none",
+      "productMotion": {
+        "phase": "end",
+        "items": [
+          "Trade record",
+          "Add your reason",
+          "Decision review"
+        ],
+        "focus": 2,
+        "exampleNote": "I wrote down what I saw before entering."
+      },
+      "visualTreatment": "cinema_end_frame",
+      "mediaMode": "graphic",
+      "graphicIntent": "director",
+      "captionStyle": "minimal",
+      "transitionStyle": "cut",
+      "sfxCue": "whoosh",
+      "sfxRequired": false
+    }
+  ],
+  "words": []
+}

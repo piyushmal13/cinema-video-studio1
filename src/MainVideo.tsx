@@ -25,6 +25,7 @@ import '@fontsource/inter/700.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/jetbrains-mono/800.css';
+import '@fontsource/noto-serif/500.css';
 import '@fontsource/noto-serif/700.css';
 import '@fontsource/noto-serif/700-italic.css';
 import rawVideoData from '../public/video_data.json';
@@ -36,6 +37,7 @@ import { CharacterScene } from './components/animation/CharacterScene';
 import { ShotMotion } from './components/ShotMotion';
 import { SceneChoreography } from './components/SceneChoreography';
 import { EditorialAtmosphere } from './components/EditorialAtmosphere';
+import { ProductMotionStage } from './components/ProductMotionStage';
 import { ProductionSignature } from './components/ProductionSignature';
 import { VideoProps, SceneItem } from './types';
 import { readableTextColor } from './utils/color';
@@ -131,7 +133,8 @@ const SubtitleOverlay: React.FC<{
     const upcoming = words.findIndex((word) => word.start > currentSec);
     activeIndex = upcoming < 0 ? words.length - 1 : Math.max(0, upcoming - 1);
   }
-  if (activeIndex < 0) return null;
+  if (activeIndex < 0 || currentSec < words[activeIndex].start - 0.2
+    || currentSec > words[activeIndex].end + 0.34) return null;
 
   const scene = scenes.find(
     (item) => currentSec >= item.startSec && currentSec <= item.endSec
@@ -285,10 +288,13 @@ const TransitionFlash: React.FC = () => {
 export const MainVideo: React.FC<VideoProps> = (props) => {
   const videoData = { ...defaultVideoData, ...props };
   const { fps } = useVideoConfig();
+  const frame = useCurrentFrame();
   const themeColor = videoData.themeColor || '#D4AF37';
   const editingStyle = String(videoData.editingStyle || '');
   const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
   const scenes = videoData.scenes || [];
+  const productMotionActive = scenes.some((scene) => scene.productMotion
+    && frame >= Math.round(scene.startSec * fps) && frame < Math.round(scene.endSec * fps));
   const productionCastSeed = stableCastSeed(
     `${String(videoData.jobId || videoData.title || 'studio')}|${videoData.brandTag || 'brand'}`,
   );
@@ -314,7 +320,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
     transitionFrames(scene.transitionStyle)
   );
   const sceneDurations = scenes.map((scene) =>
-    Math.max(15, Math.round((scene.endSec - scene.startSec) * fps))
+    Math.max(1, Math.round(scene.endSec * fps) - Math.round(scene.startSec * fps))
   );
   const paddedDurations = sceneDurations.map((duration, index) => {
     const incoming = index > 0 ? Math.floor(boundaryFrames[index - 1] / 2) : 0;
@@ -382,6 +388,16 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
             <React.Fragment key={`scene-${index}`}>
               <TransitionSeries.Sequence durationInFrames={durationFrames}>
                 <AbsoluteFill>
+                  {scene.productMotion ? (
+                    <ProductMotionStage
+                      scene={scene}
+                      motion={scene.productMotion}
+                      previous={scenes[index - 1]?.productMotion}
+                      duration={durationFrames}
+                      themeColor={themeColor}
+                      brand={videoData.brandTag}
+                    />
+                  ) : (
                   <SceneChoreography
                     sceneIndex={index}
                     sceneStartSec={scene.startSec}
@@ -470,6 +486,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       pointerEvents: 'none',
                     }}>{scene.sourceNote}</div>
                   )}
+                  </SceneChoreography>
+                  )}
                   {index > 0 && !videoData.masterAudioFile && sfxFile && (
                     <Sequence
                       from={0}
@@ -482,7 +500,6 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       />
                     </Sequence>
                   )}
-                  </SceneChoreography>
                 </AbsoluteFill>
               </TransitionSeries.Sequence>
               {index < scenes.length - 1 && boundaryFrames[index] > 0 && (
@@ -513,13 +530,14 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         })}
       </TransitionSeries>
 
-      <ProductionSignature
-        primaryMotif={videoData.motionSignature || ''}
-        accentColor={themeColor}
-      />
-      <EditorialAtmosphere />
+      {!productMotionActive && (
+        <>
+          <ProductionSignature primaryMotif={videoData.motionSignature || ''} accentColor={themeColor} />
+          <EditorialAtmosphere />
+        </>
+      )}
 
-      {videoData.brandTag && (
+      {videoData.brandTag && !productMotionActive && (
         <div
           style={{
             position: 'absolute',

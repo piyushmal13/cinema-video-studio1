@@ -48,6 +48,10 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         """Reject a treatment name painted over an otherwise empty gradient."""
         if str(scene.get("mediaMode", "")).casefold() != "graphic":
             return False
+        motion = scene.get("productMotion")
+        if isinstance(motion, dict) and isinstance(motion.get("items"), list):
+            if len([item for item in motion["items"] if isinstance(item, str) and item.strip()]) >= 2:
+                return True
         if str(scene.get("type", "")) in semantic_graphic_types:
             return True
         return bool(

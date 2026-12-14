@@ -36,10 +36,7 @@ const pop = (frame: number, fps: number, delay: number) => spring({
 
 const cardsFrom = (scene: SceneItem): string[] => {
   const supplied = (scene.bullets || []).map((item) => String(item).trim()).filter(Boolean);
-  return supplied.length ? supplied.slice(0, 6) : [
-    'Brokerage CRM', 'Trading Terminal', 'Liquidity',
-    'Back Office', 'Advanced Plugins', 'More',
-  ];
+  return supplied.slice(0, 6);
 };
 
 const panelStyle: React.CSSProperties = {
@@ -62,7 +59,7 @@ export const FloatingPanels: React.FC<Props> = ({ scene, themeColor, isLandscape
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const panels = cardsFrom(scene).slice(0, 4);
-  const clickCycle = Math.floor(frame / Math.max(12, fps * 0.9)) % panels.length;
+  const clickCycle = Math.floor(frame / Math.max(12, fps * 0.9)) % Math.max(1, panels.length);
   const cursorX = 22 + clickCycle * 17;
   const cursorY = 34 + (clickCycle % 2) * 18;
   return (
@@ -73,7 +70,7 @@ export const FloatingPanels: React.FC<Props> = ({ scene, themeColor, isLandscape
         const drift = Math.sin(frame / (fps * 1.6) + index) * 5;
         const tilt = Math.sin(frame / (fps * 2.2) + index * 1.4) * 7;
         return (
-          <div key={item} style={{
+          <div key={`${index}-${item}`} style={{
             ...panelStyle,
             position: 'absolute',
             left: `${8 + (index % 2) * 42}%`,
@@ -90,7 +87,7 @@ export const FloatingPanels: React.FC<Props> = ({ scene, themeColor, isLandscape
           </div>
         );
       })}
-      <MousePointer2
+      {panels.length > 0 && <MousePointer2
         size={26}
         color="#FFFFFF"
         style={{
@@ -101,7 +98,7 @@ export const FloatingPanels: React.FC<Props> = ({ scene, themeColor, isLandscape
           transform: `scale(${1 + Math.sin((frame % 12) / 12 * Math.PI) * 0.18})`,
           filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.9))',
         }}
-      />
+      />}
       <div style={{
         position: 'absolute', left: '7%', right: '7%', top: '8%',
         font: '800 26px "Montserrat", sans-serif', color: '#F8FAFC',
@@ -127,7 +124,7 @@ export const FeatureStack: React.FC<Props> = ({ scene, themeColor }) => {
         position: 'absolute', left: '7%', right: '7%', top: '7%',
         font: '700 12px "JetBrains Mono", monospace',
         letterSpacing: '0.2em', color: ACCENT_GREEN,
-      }}>{scene.kicker || 'WORK TOGETHER'}</div>
+      }}>{scene.kicker}</div>
       <div style={{
         position: 'absolute', left: '7%', right: '7%', top: '11%',
         font: '800 28px "Montserrat", sans-serif', color: '#F8FAFC',
@@ -136,7 +133,7 @@ export const FeatureStack: React.FC<Props> = ({ scene, themeColor }) => {
         const p = pop(frame, fps, 12 + index * 8);
         const color = index % 2 ? ACCENT_SECONDARY : (index === 0 ? themeColor : ACCENT_GREEN);
         return (
-          <div key={item} style={{
+          <div key={`${index}-${item}`} style={{
             position: 'absolute',
             left: `${7 + index * 1.2}%`,
             right: `${7 - index * 0.6}%`,
@@ -150,7 +147,6 @@ export const FeatureStack: React.FC<Props> = ({ scene, themeColor }) => {
             borderRadius: 10,
             opacity: p,
             transform: `translateX(${(1 - p) * -60}px)`,
-            ...(index === items.length - 1 ? {} : {}),
           }}>
             <Check size={17} color={color} />
             <span style={{ font: '700 14px "Inter", sans-serif', color: '#E2E8F0' }}>{item}</span>
@@ -168,7 +164,7 @@ export const DashboardGrid: React.FC<Props> = ({ scene, themeColor }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const items = cardsFrom(scene);
-  const focusIndex = Math.floor(frame / Math.max(14, fps * 0.85)) % items.length;
+  const focusIndex = Math.floor(frame / Math.max(14, fps * 0.85)) % Math.max(1, items.length);
   return (
     <AbsoluteFill style={{ pointerEvents: 'none', zIndex: 26 }}>
       <AbsoluteFill style={{ background: 'rgba(2,5,8,0.5)' }} />
@@ -184,12 +180,8 @@ export const DashboardGrid: React.FC<Props> = ({ scene, themeColor }) => {
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ font: '800 14px "Inter", sans-serif', color: '#F8FAFC' }}>
-            {scene.kicker || 'STUDIO'}
+            {scene.kicker}
           </span>
-          <span style={{
-            font: '700 8px "JetBrains Mono", monospace',
-            letterSpacing: '0.12em', color: ACCENT_GREEN,
-          }}>ONLINE</span>
         </div>
         <div style={{
           display: 'grid', gridTemplateColumns: '1fr 1fr',
@@ -201,7 +193,7 @@ export const DashboardGrid: React.FC<Props> = ({ scene, themeColor }) => {
             const focused = index === focusIndex;
             const tileColor = index % 3 === 0 ? themeColor : index % 3 === 1 ? ACCENT_GREEN : ACCENT_SECONDARY;
             return (
-              <div key={item} style={{
+              <div key={`${index}-${item}`} style={{
                 minHeight: 86,
                 padding: 12,
                 borderRadius: 16,
@@ -220,12 +212,6 @@ export const DashboardGrid: React.FC<Props> = ({ scene, themeColor }) => {
             );
           })}
         </div>
-        <div style={{
-          marginTop: '6%', textAlign: 'center',
-          font: '800 12px "JetBrains Mono", monospace',
-          letterSpacing: '0.13em', color: readableTextColor(themeColor),
-          background: themeColor, borderRadius: 99, padding: '9px 0',
-        }}>BOOK FREE DEMO</div>
       </div>
       <div style={{
         position: 'absolute', left: '6%', top: '8%',
@@ -252,7 +238,7 @@ export const DemoCTA: React.FC<Props> = ({ scene, themeColor }) => {
         background: `radial-gradient(ellipse at 50% 42%, ${themeColor}38 0%, transparent 62%), linear-gradient(160deg,rgba(2,6,9,0.38),rgba(5,14,12,0.22))`,
       }} />
       {cardsFrom(scene).slice(0, 4).map((item, index) => (
-        <div key={item} style={{
+        <div key={`${index}-${item}`} style={{
           ...panelStyle,
           position: 'absolute',
           left: `${6 + (index % 2) * 52}%`,
@@ -273,12 +259,12 @@ export const DemoCTA: React.FC<Props> = ({ scene, themeColor }) => {
           color: '#FFFFFF', lineHeight: 1.08,
           textShadow: '0 12px 40px rgba(0,0,0,0.95)',
         }}>{scene.headline}</div>
-        <div style={{
+        {scene.subline && <div style={{
           display: 'inline-block', marginTop: 22, padding: '12px 34px',
           borderRadius: 99, background: themeColor,
           font: '800 13px "JetBrains Mono", monospace',
           letterSpacing: '0.14em', color: readableTextColor(themeColor),
-        }}>{scene.subline || 'BOOK FREE DEMO'}</div>
+        }}>{scene.subline}</div>}
       </div>
     </AbsoluteFill>
   );

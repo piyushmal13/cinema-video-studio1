@@ -42,6 +42,13 @@ export type VisualTreatment =
   | 'floating_panels' | 'feature_stack' | 'dashboard_grid' | 'demo_cta'
   | 'character_stage' | 'walk_cycle' | 'product_stage';
 
+export interface ProductMotion {
+  phase: 'hook' | 'fragment' | 'action' | 'reveal' | 'detail' | 'end';
+  items: string[];
+  focus: number;
+  exampleNote?: string;
+}
+
 export interface SceneItem {
   type: SceneType;
   startSec: number;
@@ -64,6 +71,7 @@ export interface SceneItem {
   mediaMode?: 'video' | 'image' | 'still' | 'graphic';
   /** Provenance for media-free graphics. Emergency rescue must remain
    * distinguishable from a graphic intentionally authored by the director. */
+  productMotion?: ProductMotion;
   graphicIntent?: 'director' | 'user' | 'fallback' | 'rescue';
   visualTreatment?: VisualTreatment;
   shotSize?: string;

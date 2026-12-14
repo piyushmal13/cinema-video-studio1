@@ -194,6 +194,26 @@ The crop fallback uses image contrast/entropy as a focal-point heuristic; it is 
 See [docs/REFERENCE_DRIVEN_EDITING_AND_ORCHESTRATION.md](docs/REFERENCE_DRIVEN_EDITING_AND_ORCHESTRATION.md) for the intended reference workflow, safe integration steps and the Dagu/Kestra/Temporal decision. An optional Dagu DAG starter is in `orchestration/dagu/`. Dagu has not been installed on a remote VPS or benchmarked at runtime by this code change.
 
 
+### Software workflow reels
+
+Give the studio a short software promo brief with two to four real steps in viewing order. The workflow renderer is selected automatically for a qualifying four-to-six-scene storyboard. You can supply exact labels, plus an optional short example note:
+
+```text
+/reel --duration=29s Create an IFXTrades Tradebook product reel about reviewing a decision. Close with “Open Tradebook” and ifxtrades.com.
+Workflow: Trade record → Add your reason → Decision review
+Example note: I wrote down what I saw before entering.
+```
+
+The layout carries the same objects through depth, alignment, interaction and the closing hold. The interface is marked as an illustration. Attached imagery can take the most relevant storyboard shot using the standard reference pipeline. Without a Workflow line, the director can use short labels grounded verbatim in the brief.
+
+Supplied and licensed media are the default for productions. To enable generative footage or stills for deliberately synthetic concepts, set `CINEMA_GENERATIVE_MEDIA=1` locally or set the same Actions repository variable for hosted jobs.
+
+Render the editable IFXTrades illustration directly without provider credentials:
+
+```bash
+npx remotion render src/index.ts MainComp out/ifx-workflow.mp4 --props=examples/ifxtrades-workflow.json
+```
+
 ### Telegram reference attachments
 
 You can now send a reference photo or video to the Telegram bot with a caption describing the new reel. A photo is fitted and inserted into the most relevant scene; a reference video is analyzed for aspect ratio and shot rhythm and guides the new edit without copying its footage or audio. Supported formats: JPG, PNG, WEBP, MP4 and MOV, up to 20 MB per attachment. The reference download is private to the ephemeral GitHub Actions runner and is not stored in a public bucket.

@@ -69,6 +69,7 @@ if __package__:
     from .open_stack import try_audiocraft_score, upscale_still
     from .licensed_score import fetch_licensed_score
     from .timeline_export import export_otio
+    from .product_motion import direct_product_motion
     from .visual_quality import audit_visual_plan
     from .word_semantics import analyze_words, CONCRETE_HINTS
     from .kokoro_tts import generate_from_environment as generate_kokoro_from_environment
@@ -137,6 +138,7 @@ else:
     from open_stack import try_audiocraft_score, upscale_still
     from licensed_score import fetch_licensed_score
     from timeline_export import export_otio
+    from product_motion import direct_product_motion
     from visual_quality import audit_visual_plan
     from word_semantics import analyze_words, CONCRETE_HINTS
     from kokoro_tts import generate_from_environment as generate_kokoro_from_environment
@@ -341,6 +343,10 @@ Return ONLY one valid JSON object:
   visualQuery (4–7 specific words), cameraMotion, sfxCue and visualTreatment.
 - Optional: subline, statValue, bullets (up to 4), leftLabel, rightLabel, barValues (source-backed only),
   mediaMode ("video", "image", or "graphic"), shotSize.
+For a software promo with a workflow explicitly described in the input, put the product's short
+workflow labels in bullets in the order the viewer needs them. Quote the exact wording from the
+input (for example, a named screen or action). Include only relevant labels, 2–36 characters each.
+Keep the final headline short and use subline for an explicitly requested CTA or destination.
 
 The first scene's headline must be the on-screen hook, not a section label. Do not spend the opening
 scene on a greeting, logo, channel name, definition, or generic context. Put the most visually
@@ -2089,7 +2095,9 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
     return "", "none"
 
 
-def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
+def _fetch_broll_or_ai_visual_uncached(
+    query: str, idx: int, orientation: str, *, allow_generated: bool = True,
+):
     global _AI_IMAGE_COOLDOWN_UNTIL
     if os.environ.get("CINEMA_OFFLINE") == "1":
         return "", "none"
@@ -2126,6 +2134,9 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
             return relative_path, media_kind
     except (requests.RequestException, ValueError, TypeError, OSError) as error:
         print(f"Openverse photo fallback on scene {idx}: {error}")
+
+    if not allow_generated:
+        return "", "none"
 
     # Optional ComfyUI workflows can return a complete batch of distinct stills.
     # Preserve up to three outputs and let the Remotion scene sequence them as a short photo essay.
@@ -2215,12 +2226,15 @@ def _fetch_broll_or_ai_visual_uncached(query: str, idx: int, orientation: str):
     return "", "none"
 
 
-def fetch_broll_or_ai_visual(query: str, idx: int, orientation: str):
+def fetch_broll_or_ai_visual(
+    query: str, idx: int, orientation: str, *, allow_generated: bool = True,
+):
     if os.environ.get("CINEMA_OFFLINE") == "1":
         return "", "none"
 
     cache = MediaAssetCache()
-    cached = cache.get(query, orientation, variation=JOB_ID)
+    cache_scope = JOB_ID if allow_generated else f"{JOB_ID}:licensed-only"
+    cached = cache.get(query, orientation, variation=cache_scope)
     if cached:
         cached_path, media_kind = cached
         relative_path = f"media/scene_{idx}_cached{cached_path.suffix}"
@@ -2237,10 +2251,11 @@ def fetch_broll_or_ai_visual(query: str, idx: int, orientation: str):
         query,
         idx,
         orientation,
+        allow_generated=allow_generated,
     )
     if media_kind != "none" and relative_path:
         source = os.path.join("public", relative_path.replace("/", os.sep))
-        cache.store(query, orientation, source, media_kind, variation=JOB_ID)
+        cache.store(query, orientation, source, media_kind, variation=cache_scope)
     return relative_path, media_kind
 
 
@@ -2519,8 +2534,12 @@ def mix_final_audio(
         filename = _sfx_variant_filename(scene, scene_index)
         if not filename:
             continue
-        # Give the opening cue a short breathing gap; later cues align to scene starts.
-        delay_ms = max(350 if scene_index == 0 else 0, round(float(scene.get("startSec", 0)) * 1000))
+        start = float(scene.get("startSec", 0))
+        phase = (scene.get("productMotion") or {}).get("phase")
+        offset = 0.0
+        if phase in {"action", "detail"}:
+            offset = min(1.15, max(0.0, float(scene.get("endSec", start)) - start) * 0.44)
+        delay_ms = max(350 if scene_index == 0 else 0, round((start + offset) * 1000))
         input_index = len(audio_labels)
         inputs.extend(["-i", os.path.join(asset_dir, filename)])
         label = f"sfx{input_index}"
@@ -2884,6 +2903,9 @@ def enforce_explainer_visuals(
 
 def main():
     offline_mode = os.environ.get("CINEMA_OFFLINE") == "1"
+    allow_generated = os.environ.get("CINEMA_GENERATIVE_MEDIA", "").strip().casefold() in {
+        "1", "true", "yes",
+    }
     trending_context = ""
     agent_coordinator = AgentCoordinator(
         JOB_ID,
@@ -3364,6 +3386,10 @@ def main():
     if style_profile.get("available"):
         scenes = apply_edit_plan(scenes, style_profile, total_duration)
 
+    if request_mode not in {"news", "daily"}:
+        product_brief = intent.script_text if intent.input_mode == "script" else RAW_PROMPT
+        scenes = direct_product_motion(scenes, product_brief, topic_kind)
+
     asset_dir = os.environ.get("CINEMA_AUDIO_ASSET_DIR", "assets/audio")
     beat_track = os.path.join(
         asset_dir,
@@ -3400,13 +3426,22 @@ def main():
         clip_path = f"public/media/scene_{idx}.mp4"
         news_assignment = news_media_assignments.get(idx)
         generated_video = (
-            not news_assignment
+            allow_generated
+            and not news_assignment
+            and idx not in reference_scene_assets
             and not offline_mode
             and idx in video_scene_indexes
             and media_mode not in {"still", "graphic"}
             and try_generate_ai_video_clip(query, idx, orientation, clip_path)
         )
-        if news_assignment:
+        if idx in reference_scene_assets:
+            media_file, media_kind = reference_scene_assets[idx], "image"
+            SCENE_MEDIA_FILES[idx] = [media_file]
+            if scene.pop("productMotion", None):
+                scene["mediaMode"] = "image"
+                scene["visualTreatment"] = "editorial_split"
+                scene.pop("graphicIntent", None)
+        elif news_assignment:
             # The selected wire story carries its own current photograph. It is
             # stronger evidence than an unrelated stock clip, so it wins this
             # scene without being stretched beyond its native framing.
@@ -3423,14 +3458,10 @@ def main():
         else:
             media_file, media_kind = agent_coordinator.run(
                 "asset_researcher",
-                lambda: fetch_broll_or_ai_visual(query, idx, orientation),
+                lambda: fetch_broll_or_ai_visual(
+                    query, idx, orientation, allow_generated=allow_generated,
+                ),
             )
-
-        # A user-supplied reference image is an actual source asset, not just prompt context.
-        # Place it in the most relevant storyboard shot after focal-point-aware fitting.
-        if idx in reference_scene_assets:
-            media_file, media_kind = reference_scene_assets[idx], "image"
-            SCENE_MEDIA_FILES[idx] = [media_file]
 
         scene["mediaFile"] = media_file
         scene["mediaKind"] = media_kind
