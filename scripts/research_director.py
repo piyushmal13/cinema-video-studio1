@@ -11,8 +11,10 @@ import requests
 
 try:
     from .longform_director import documentary_duration_seconds
+    from .creative_director import detect_supplied_script
 except ImportError:
     from longform_director import documentary_duration_seconds
+    from creative_director import detect_supplied_script
 
 
 _DOCUMENTARY_TERMS = re.compile(
@@ -261,6 +263,24 @@ def route_production_request(
             fetch_live_research(prompt)
             if research_enabled and os.environ.get("CINEMA_RESEARCH_ALL_IFX", "").casefold() in {"1", "true", "yes"}
             else ""
+        )
+
+    input_mode, script_text = detect_supplied_script(prompt)
+    if input_mode == "script":
+        # Put settings before narration so automatic routing never appends
+        # control flags to the words that will be spoken.
+        script_start = prompt.find(script_text)
+        prefix = prompt[:script_start]
+        if not re.search(r"(?:script|voiceover|narration)\s*:\s*$", prefix, re.I):
+            prefix += "\nSCRIPT:\n"
+        routed_prompt = f"{flags}\n{prefix}{script_text}"
+        return ProductionRoute(
+            prompt=routed_prompt,
+            format_hint=route_format,
+            duration_sec=duration,
+            documentary=documentary,
+            research_context=research,
+            market_update=market_update,
         )
 
     routed_prompt = re.sub(r"--minutes\s*=\s*\d+(?:\.\d+)?", " ", prompt, flags=re.I)

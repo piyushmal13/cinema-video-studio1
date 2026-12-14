@@ -1,16 +1,14 @@
 import React from 'react';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
-import { craftTransform, ease } from '../choreography/keyframes';
+import { ease } from '../choreography/keyframes';
 import type { SceneCraft } from '../choreography/keyframes';
 import type { CameraMotion } from '../types';
 
 /**
  * Editorial motion for the type layer.
  *
- * The scene-wide choreography lives in SceneChoreography. This wrapper applies
- * only a tiny echo of that motion to copy so words stay inside safe margins and
- * OCR remains stable, while a hook still arrives with visible energy on frame
- * one instead of popping in as a static card.
+ * This wrapper gives copy a brief entrance and then holds it still while the
+ * media camera and scene accents move independently.
  */
 export const ShotMotion: React.FC<{
   children: React.ReactNode;
@@ -31,15 +29,13 @@ export const ShotMotion: React.FC<{
 }) => {
   const frame = useCurrentFrame();
   const { fps, width } = useVideoConfig();
-  const atSec = sceneStartSec + frame / fps;
-  const motion = craftTransform(craft, atSec);
-  const hookReveal = craft?.role === 'hook'
-    ? ease('easeOutBack', Math.min(1, Math.max(0, (atSec - sceneStartSec) / 0.3)))
-    : 1;
-
-  const scale = 1 + (motion.scale - 1) * 0.22;
-  const translateX = motion.x * width * 0.07;
-  const translateY = motion.y * width * 0.07;
+  // Copy settles independently from camera punches, so small interface labels
+  // keep one stable raster position during their reading hold.
+  const entrance = ease('easeOutCubic', Math.min(1, Math.max(0, frame / (fps * 0.24))));
+  const hookReveal = craft?.role === 'hook' ? 0.6 + entrance * 0.4 : 1;
+  const scale = 1;
+  const translateX = 0;
+  const translateY = (1 - entrance) * Math.min(14, width * 0.013);
 
   return (
     <AbsoluteFill

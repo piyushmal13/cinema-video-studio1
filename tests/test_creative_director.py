@@ -15,6 +15,11 @@ from scripts.creative_director import (
 
 
 class CreativeDirectorTests(unittest.TestCase):
+    def test_explicit_story_request_preserves_narrative_intent(self):
+        self.assertEqual(classify_topic("Create an original story reel about a customer building a product."), "story")
+        self.assertEqual(classify_topic("Ek founder ki kahani banao"), "story")
+        self.assertEqual(classify_topic("एक ग्राहक की कहानी बनाओ"), "story")
+
     def test_detects_roman_hindi_in_natural_telegram_prompt(self):
         brief = "Pane hisab se aaj pura market ka overview nikal kar ek accha updates reel banao"
         self.assertEqual(detect_language(brief), "Hinglish")

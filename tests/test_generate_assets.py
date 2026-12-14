@@ -194,7 +194,7 @@ class GenerateAssetsTests(unittest.TestCase):
         graph = command[command.index("-filter_complex") + 1]
         duck = "volume='if(between(t,2.840,3.100),0.45,1)':eval=frame"
         self.assertIn(duck, graph)
-        self.assertLess(graph.index(duck), graph.index("[bg][0:a]sidechaincompress"))
+        self.assertLess(graph.index(duck), graph.index("[bg][control]sidechaincompress"))
         self.assertLess(graph.index("[0:a]highpass=f=75"), graph.index("amix=inputs="))
         self.assertNotIn(duck, graph[graph.index("amix=inputs="):])
 

@@ -40,7 +40,8 @@ _LICENCE_LABELS = {
 _REJECT_TITLE = re.compile(
     r"\b(sfx|sound\s*effect|foley|notification|ringtone|alarm|beep|"
     r"sample\s*pack|loop\s*pack|stinger|trailer\s*hit|podcast|audiobook|"
-    r"speech|interview|lecture|sermon|asmr)\b",
+    r"speech|interview|lecture|sermon|asmr|white noise|pink noise|brown noise|"
+    r"vinyl crackle|tape hiss|field recording|ambient noise)\b",
     re.IGNORECASE,
 )
 

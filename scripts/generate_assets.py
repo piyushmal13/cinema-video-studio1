@@ -41,6 +41,7 @@ if __package__:
         build_creative_direction,
         choose_video_scene_indexes,
         classify_topic,
+        infer_creative_intent,
         diversify_scenes,
         resolve_creative_identity,
         stable_visual_seed,
@@ -69,6 +70,7 @@ if __package__:
     from .open_stack import try_audiocraft_score, upscale_still
     from .licensed_score import fetch_licensed_score
     from .timeline_export import export_otio
+    from .blender_renderer import render_blender_clip
     from .product_motion import direct_product_motion
     from .visual_quality import audit_visual_plan
     from .word_semantics import analyze_words, CONCRETE_HINTS
@@ -110,6 +112,7 @@ else:
         build_creative_direction,
         choose_video_scene_indexes,
         classify_topic,
+        infer_creative_intent,
         diversify_scenes,
         resolve_creative_identity,
         stable_visual_seed,
@@ -138,6 +141,7 @@ else:
     from open_stack import try_audiocraft_score, upscale_still
     from licensed_score import fetch_licensed_score
     from timeline_export import export_otio
+    from blender_renderer import render_blender_clip
     from product_motion import direct_product_motion
     from visual_quality import audit_visual_plan
     from word_semantics import analyze_words, CONCRETE_HINTS
@@ -2319,8 +2323,8 @@ def synthesize_ambient_cinema_score(
     ensure_audio_assets(asset_dir)
     bed_name = "phonk_bed.mp3" if score_style == "phonk" else "cinema_bed.mp3"
     bed_path = os.path.join(asset_dir, bed_name)
-    dur = max(10.0, duration_sec + 2.0)
-    fade_out_start = max(1.0, dur - 3.0)
+    dur = max(1.0, duration_sec)
+    fade_out_start = max(0.0, dur - min(1.2, dur / 3))
     subprocess.run(
         [
             ffmpeg,
@@ -2328,7 +2332,7 @@ def synthesize_ambient_cinema_score(
             "-stream_loop", "-1", "-i", bed_path,
             "-t", str(dur),
             "-af",
-            f"afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out_start}:d=3,"
+            f"afade=t=in:st=0:d=0.12,afade=t=out:st={fade_out_start}:d={min(1.2, dur / 3)},"
             "alimiter=limit=0.9",
             "-c:a",
             "libmp3lame",
@@ -2520,14 +2524,14 @@ def mix_final_audio(
         "-i", voiceover_path,
         "-i", score_path,
     ]
-    music_chain = "volume=0.15"
+    music_chain = f"apad,atrim=duration={duration_sec},highpass=f=38,volume=0.18,afade=t=out:st={max(0, duration_sec - 0.65)}:d=0.65"
     for drop in _reveal_drop_filters(reveal_times):
         music_chain += "," + drop
     filters = [
         f"[1:a]{music_chain}[bg]",
-        "[bg][0:a]sidechaincompress=threshold=0.03:ratio=5:attack=18:release=280[ducked]",
-        "[0:a]highpass=f=75,equalizer=f=220:t=q:w=1:g=-1.2,equalizer=f=3200:t=q:w=0.8:g=1.2,"
-        "acompressor=threshold=0.12:ratio=1.8:attack=12:release=180[voice]",
+        "[0:a]highpass=f=75,afftdn=nr=6:nf=-50,equalizer=f=220:t=q:w=1:g=-1.2,equalizer=f=3200:t=q:w=0.8:g=1.2,"
+        f"acompressor=threshold=0.12:ratio=1.8:attack=12:release=180,apad,atrim=duration={duration_sec},asplit=2[voice][control]",
+        "[bg][control]sidechaincompress=threshold=0.03:ratio=5:attack=18:release=280[ducked]",
     ]
     audio_labels = ["[voice]", "[ducked]"]
     for scene_index, scene in enumerate(scenes):
@@ -2551,7 +2555,7 @@ def mix_final_audio(
     mix_chain = (
         "".join(audio_labels)
         + f"amix=inputs={len(audio_labels)}:duration=first:normalize=0,"
-        "alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11"
+        "loudnorm=I=-14:TP=-2:LRA=7,aresample=48000,alimiter=limit=0.891:level=false:latency=true"
     )
     filters.append(mix_chain + "[master]")
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
@@ -2953,7 +2957,7 @@ def main():
             print(f"Google Trends context unavailable; continuing without it: {error}")
     orientation = intent.format
     subject_text = intent.script_text if intent.input_mode == "script" else intent.prompt
-    topic_kind = classify_topic(subject_text)
+    topic_kind = infer_creative_intent(RAW_PROMPT).topic_kind
 
     request_mode = os.environ.get("CINEMA_REQUEST_MODE", "standard").strip().casefold()
     if request_mode not in {"standard", "news", "daily"}:
@@ -3425,8 +3429,15 @@ def main():
         media_mode = str(scene.get("mediaMode", "")).strip().casefold()
         clip_path = f"public/media/scene_{idx}.mp4"
         news_assignment = news_media_assignments.get(idx)
+        blender_video = (
+            scene.get("type") == "three_d_product"
+            and idx not in reference_scene_assets
+            and not news_assignment
+            and render_blender_clip(clip_path, duration, orientation)
+        )
         generated_video = (
-            allow_generated
+            not blender_video
+            and allow_generated
             and not news_assignment
             and idx not in reference_scene_assets
             and not offline_mode
@@ -3448,6 +3459,12 @@ def main():
             media_file, media_kind = news_assignment["file"], "image"
             SCENE_MEDIA_FILES[idx] = [media_file]
             SCENE_MEDIA_CREDITS[idx] = news_assignment.get("credit", "")
+        elif blender_video:
+            media_file, media_kind = f"media/scene_{idx}.mp4", "video"
+            scene["mediaMode"] = "video"
+            scene["type"] = "editorial_montage"
+            scene["visualTreatment"] = "hero_full_bleed"
+            scene.pop("productMotion", None)
         elif media_mode == "graphic":
             # The director explicitly asked for a designed graphic beat. Do not
             # staple an unrelated CC0 photograph behind it to raise a coverage
@@ -3515,8 +3532,8 @@ def main():
     )
     score_credit = ""
     if not score_source:
-        # A real CC0/CC-BY track beats the synthesised drone when the free
-        # catalogue answers; the drone stays as the guaranteed fallback.
+        # Prefer a licensed instrumental when the catalogue answers.
+        # The offline fallback is an original rhythmic instrumental.
         licensed_score = fetch_licensed_score(
             total_duration,
             "public/ambient_score.mp3",

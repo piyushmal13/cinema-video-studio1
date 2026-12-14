@@ -1,24 +1,24 @@
 import React from 'react';
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
-import { ArrowDownRight, ArrowUpRight, Check, MousePointer2 } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Check, FileText, MousePointer2, PenLine } from 'lucide-react';
 import type { ProductMotion, SceneItem } from '../types';
 
 type Pose = { x: number; y: number; scale: number; yaw: number; pitch: number };
 const poses: Record<ProductMotion['phase'], Pose> = {
-  hook: { x: -28, y: 64, scale: 1.03, yaw: -13, pitch: 5 },
-  fragment: { x: 34, y: -16, scale: 0.93, yaw: 14, pitch: 8 },
+  hook: { x: -12, y: 36, scale: 1.03, yaw: -8, pitch: 3 },
+  fragment: { x: 24, y: -8, scale: 0.96, yaw: 7, pitch: 4 },
   action: { x: -10, y: -16, scale: 1.03, yaw: 0, pitch: 0 },
   reveal: { x: 0, y: 6, scale: 0.91, yaw: 0, pitch: 0 },
   detail: { x: 0, y: -12, scale: 1.03, yaw: 0, pitch: 0 },
   end: { x: 0, y: -26, scale: 0.84, yaw: -9, pitch: 8 },
 };
-const startPose = { x: -65, y: 130, scale: 1.14, yaw: -22, pitch: 13 };
+const startPose = { x: -32, y: 92, scale: 1.09, yaw: -15, pitch: 7 };
 const drift: Record<ProductMotion['phase'], Pose> = {
-  hook: { x: 26, y: -10, scale: 0.02, yaw: 4, pitch: 0 },
-  fragment: { x: -30, y: 12, scale: 0.04, yaw: -7, pitch: -2 },
-  action: { x: 0, y: -44, scale: 0.12, yaw: 0, pitch: 0 },
-  reveal: { x: 0, y: 36, scale: -0.06, yaw: 0, pitch: 0 },
-  detail: { x: 0, y: -54, scale: 0.13, yaw: 0, pitch: 0 },
+  hook: { x: 14, y: -8, scale: 0.015, yaw: 2, pitch: 0 },
+  fragment: { x: -12, y: 8, scale: 0.02, yaw: -3, pitch: -1 },
+  action: { x: 0, y: -20, scale: 0.05, yaw: 0, pitch: 0 },
+  reveal: { x: 0, y: 18, scale: -0.03, yaw: 0, pitch: 0 },
+  detail: { x: 0, y: -24, scale: 0.05, yaw: 0, pitch: 0 },
   end: { x: 0, y: 0, scale: 0, yaw: 0, pitch: 0 },
 };
 const paper = '#f5f0e7';
@@ -52,13 +52,13 @@ export const ProductMotionStage: React.FC<{
   const detail = phase === 'detail';
   const durationSec = duration / fps;
   const seconds = frame / fps;
-  const stageEase = ease(seconds, 0, Math.min(1.25, durationSec * 0.45));
-  const arrival = ease(seconds, 0, Math.min(0.42, durationSec * 0.26));
+  const stageEase = ease(seconds, 0, Math.min(0.5, durationSec * 0.25));
+  const arrival = ease(seconds, 0, Math.min(0.24, durationSec * 0.2));
   const from = previous ? poses[previous.phase] : startPose;
   const inherited = previous ? drift[previous.phase] : drift.end;
   const to = poses[phase];
   const travel = drift[phase];
-  const followThrough = ease(seconds, durationSec * 0.26, durationSec * 0.9);
+  const followThrough = ease(seconds, Math.min(0.5, durationSec * 0.25), Math.min(1.8, durationSec * 0.68));
   const camera = {
     x: blend(from.x + inherited.x, to.x, stageEase) + travel.x * followThrough,
     y: blend(from.y + inherited.y, to.y, stageEase) + travel.y * followThrough,
@@ -76,8 +76,9 @@ export const ProductMotionStage: React.FC<{
   const stageWidth = landscape ? 700 : 780;
   const rowHeight = landscape ? 93 : 108;
   const headerHeight = 114;
-  const focusY = headerHeight + rowHeight * (focus + 0.5);
-  const noteArea = motion.exampleNote ? 154 : 78;
+  const activeFocus = Math.max(0, Math.min(items.length - 1, focus));
+  const focusY = headerHeight + rowHeight * (activeFocus + 0.5);
+  const noteArea = motion.exampleNote ? 214 : 78;
   const panelHeight = headerHeight + rowHeight * items.length + noteArea;
   const noteProgress = phase === 'action' ? committed
     : phase === 'reveal' || phase === 'detail' ? 1 : 0;
@@ -86,6 +87,8 @@ export const ProductMotionStage: React.FC<{
   const panelTop = blend(previous?.phase === 'end' ? endTop : stageTop, end ? endTop : stageTop, stageEase);
   const headlineSize = (landscape ? 83 : 131) * (scene.headline.length > 48 ? 0.65 : scene.headline.length > 26 ? 0.82 : 1);
   const textOpacity = opening ? 1 : 0.48 + arrival * 0.52;
+  const noteReveal = phase === 'action' ? ease(seconds, clickAt + 0.18, clickAt + 0.8) : noteProgress;
+  const stepIcons = [FileText, PenLine, BookOpen];
 
   return (
     <AbsoluteFill style={{
@@ -137,31 +140,46 @@ export const ProductMotionStage: React.FC<{
             height: headerHeight, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between',
             alignItems: 'center', borderBottom: '1px solid #b6b4a4', padding: '0 36px',
           }}>
-            <div style={{ fontWeight: 730, fontSize: 35, letterSpacing: '-0.045em' }}>{branded && brand}</div>
-            <ArrowDownRight size={31} strokeWidth={1.6} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 17, minWidth: 0 }}>
+              <FileText size={30} strokeWidth={1.6} style={{ flexShrink: 0 }} />
+              <div style={{ fontWeight: 730, fontSize: 32, letterSpacing: '-0.035em', lineHeight: 1.08 }}>
+                {(branded && brand) || items[activeFocus]}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 7, paddingLeft: 18 }}>
+              {items.map((item, index) => (
+                <div key={`header-${index}-${item}`} style={{
+                  width: 20, height: 5, borderRadius: 3,
+                  background: index <= activeFocus ? '#617153' : '#d4d3c7',
+                }} />
+              ))}
+            </div>
           </div>
           <div style={{
             position: 'absolute', bottom: 0, height: noteArea, display: 'flex', flexDirection: 'column',
             justifyContent: 'center', gap: 13, left: 36, right: 36, color: '#4d5148',
           }}>
             <div style={{ fontFamily: mono, fontSize: 19 }}>
-              {noteProgress > 0 ? 'ILLUSTRATION · EXAMPLE NOTE' : 'PRODUCT ILLUSTRATION'}
+              {noteProgress > 0 && motion.exampleNote ? 'ILLUSTRATION · EXAMPLE NOTE' : 'PRODUCT ILLUSTRATION'}
             </div>
-            {motion.exampleNote && noteProgress > 0 && (
+            {motion.exampleNote && (
               <div style={{
-                opacity: noteProgress, transform: `translateY(${(1 - noteProgress) * 9}px)`,
-                color: ink, fontSize: 30, lineHeight: 1.06, fontWeight: 520,
+                position: 'relative', minHeight: 86, borderLeft: '3px solid #778965',
+                padding: '7px 0 7px 19px', color: ink, fontSize: 30, lineHeight: 1.22,
+                fontWeight: 520, opacity: noteProgress,
+                clipPath: `inset(0 ${(1 - noteReveal) * 100}% 0 0)`,
               }}>{motion.exampleNote}</div>
             )}
           </div>
         </div>
 
         {items.map((item, index) => {
-          const isFocused = index === focus;
+          const isFocused = index === activeFocus;
+          const StepIcon = stepIcons[Math.min(index, stepIcons.length - 1)];
           const result = interaction && isFocused ? committed : 0;
-          const stagger = ease(seconds, index * 0.085, index * 0.085 + 0.43);
-          const offset = (1 - align) * (index % 2 === 0 ? -30 - index * 14 : 59 + index * 15);
-          const material = isFocused && (interaction || phase === 'reveal') ? '#e1e6d6' : '#f5f0e7';
+          const stagger = ease(seconds, index * 0.055, index * 0.055 + 0.22);
+          const offset = (1 - align) * (index % 2 === 0 ? -24 - index * 12 : 42 + index * 12);
+          const material = isFocused && (interaction || phase === 'reveal') ? '#e0e8d6' : '#f5f0e7';
           return (
             <div key={`${index}-${item}`} style={{
               position: 'absolute', top: headerHeight + rowHeight * index, left: 18, right: 18, height: rowHeight,
@@ -172,7 +190,14 @@ export const ProductMotionStage: React.FC<{
               opacity: opening && index > 0 ? stagger : 1,
               transform: `translate3d(${offset}px, ${(1 - align) * (index * 13 - 13) + (opening ? (1 - stagger) * 16 : 0)}px, ${(1 - align) * (80 - index * 13)}px) rotate(${(1 - align) * (index % 2 ? -4 : 3)}deg)`,
             }}>
-              <span style={{ fontSize: 34, fontWeight: 650, lineHeight: 1.04, paddingRight: 28 }}>{item}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 21, paddingRight: 24 }}>
+                <span style={{
+                  display: 'grid', placeItems: 'center', flexShrink: 0, width: 49, height: 49,
+                  borderRadius: 12, backgroundColor: isFocused ? '#c5d3b7' : '#e9e6db',
+                  color: isFocused ? '#344b2b' : '#686c60',
+                }}><StepIcon size={25} strokeWidth={1.7} /></span>
+                <span style={{ fontSize: 33, fontWeight: 650, lineHeight: 1.12 }}>{item}</span>
+              </span>
               <span style={{
                 flexShrink: 0, display: 'grid', placeItems: 'center', width: 42, height: 42,
                 border: '1px solid #8b9682', borderRadius: detail && isFocused ? 6 : 24,

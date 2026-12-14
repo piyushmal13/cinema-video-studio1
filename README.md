@@ -194,6 +194,8 @@ The crop fallback uses image contrast/entropy as a focal-point heuristic; it is 
 See [docs/REFERENCE_DRIVEN_EDITING_AND_ORCHESTRATION.md](docs/REFERENCE_DRIVEN_EDITING_AND_ORCHESTRATION.md) for the intended reference workflow, safe integration steps and the Dagu/Kestra/Temporal decision. An optional Dagu DAG starter is in `orchestration/dagu/`. Dagu has not been installed on a remote VPS or benchmarked at runtime by this code change.
 
 
+See [Studio operation](docs/STUDIO_UPGRADE.md) for Telegram modes, sound, motion, measured repairs and the optional Blender route.
+
 ### Software workflow reels
 
 Give the studio a short software promo brief with two to four real steps in viewing order. The workflow renderer is selected automatically for a qualifying four-to-six-scene storyboard. You can supply exact labels, plus an optional short example note:

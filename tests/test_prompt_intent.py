@@ -170,6 +170,19 @@ class PromptIntentTests(unittest.TestCase):
         self.assertEqual(intent.voice, "hi-IN-MadhurNeural")
         self.assertEqual(intent.input_mode, "brief")
 
+    def test_routed_story_script_preserves_lines_and_control_words(self):
+        from scripts.research_director import route_production_request
+        from scripts.viral_engineer import strip_viral_flags
+        from scripts.creative_director import infer_creative_intent
+        narration = "A customer found a note.\nIt said --viral on the cover."
+        original = "Create an original story reel. --duration=29s\nSCRIPT:\n" + narration
+        routed = route_production_request(original, research_enabled=False)
+        parsed = parse_prompt_intent(strip_viral_flags(routed.prompt))
+        self.assertEqual(parsed.input_mode, "script")
+        self.assertEqual(parsed.script_text, narration)
+        self.assertEqual(parsed.duration_sec, 29)
+        self.assertEqual(infer_creative_intent(original).topic_kind, "story")
+
     def test_explicit_script_is_extracted_and_kept_as_source_text(self):
         supplied = (
             "Aaj hum gold market ke movement ko samjhenge. "

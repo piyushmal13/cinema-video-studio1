@@ -353,6 +353,36 @@ class ProductionOrchestratorTests(unittest.TestCase):
             render_reports = [stage for stage in report["stages"] if stage["stage"] == "render"]
             self.assertTrue(any("stack details" in stage["outputTail"] for stage in render_reports))
 
+    def test_qc_repair_carries_measured_defects_into_regeneration(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            generation_feedback = []
+            failed_once = False
+            good = _good_runner(path)
+
+            def runner(command, env):
+                nonlocal failed_once
+                if "generate_assets.py" in " ".join(command):
+                    generation_feedback.append(env.get("CINEMA_REPAIR_FEEDBACK"))
+                code, output = good(command, env)
+                if "qc_team.py" in " ".join(command) and not failed_once:
+                    failed_once = True
+                    _write(path, "out/frame_qa_report.json", {
+                        "passed": False, "critical": ["Scene 2 freezes for 4 seconds"],
+                    })
+                    _write(path, "out/qc_team_report.json", {
+                        "passed": False, "failed": ["motion_continuity"],
+                    })
+                    return 1, "motion failed"
+                return code, output
+
+            report = ProductionOrchestrator(path, runner=runner, max_repairs=1).run()
+            self.assertTrue(report["passed"], report)
+            self.assertIsNone(generation_feedback[0])
+            feedback = json.loads(generation_feedback[1])
+            self.assertEqual(feedback["stage"], "frame_qa")
+            self.assertIn("Scene 2 freezes", feedback["frame_qa_report.json"][0])
+
     def test_failed_generation_retries_with_a_fresh_job_id(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)

@@ -79,6 +79,10 @@ def detect_supplied_script(text: str) -> tuple[str, str]:
 
 def classify_topic(text: str) -> str:
     lower = text.casefold()
+    # An explicit story brief keeps its narrative intent even when its subject
+    # mentions a product, customer or technical process.
+    if re.search(r"\b(?:create|write|make|tell)\s+(?:an?\s+)?(?:original\s+)?story\b|\b(?:kahani|kahaani)\b|कहानी", lower):
+        return "story"
     if _MARKET_TERMS.search(lower) and re.search(
         r"\b(?:today|aaj|latest|update|outlook|"
         r"news|calendar|what happened|what is moving|daily)\b",
@@ -106,6 +110,10 @@ def classify_topic(text: str) -> str:
 def infer_creative_intent(text: str, explicit_language: str = "") -> CreativeIntent:
     input_mode, script_text = detect_supplied_script(text)
     topic_kind = classify_topic(script_text if input_mode == "script" else text)
+    script_marker = _MARKER.search(text)
+    instructions = text[:script_marker.start()] if script_marker else text if input_mode == "brief" else ""
+    if re.search(r"(?:^|\s)/story\b|\b(?:create|write|make|tell)\s+(?:an?\s+)?(?:original\s+)?story\b|\b(?:kahani|kahaani)\b|कहानी", instructions, re.I):
+        topic_kind = "story"
     language = detect_language(script_text if input_mode == "script" else text, explicit_language)
     research_required = topic_kind == "market_update" or bool(
         re.search(r"\b(?:today|aaj|latest|current|breaking|this week|right now)\b", text, re.I)

@@ -59,6 +59,9 @@ function mainMenu() {
         { text: "📚 Trading Series", callback_data: "menu:series" },
       ],
       [
+        { text: "📖 Story Reel", callback_data: "menu:story" },
+      ],
+      [
         { text: "🎥 Reference Video", callback_data: "menu:reference" },
         { text: "⛔ Stop Current Job", callback_data: "menu:stop" },
       ],
@@ -132,7 +135,14 @@ async function readChatJson(env, key) {
   }
 }
 
+async function selectCreationMode(env, chatId, mode) {
+  if (env.PROMPT_CONTEXT_KV) {
+    await env.PROMPT_CONTEXT_KV.put(`creation-mode:${chatId}`, mode, { expirationTtl: 3600 });
+  }
+}
+
 async function sendMenu(env, chatId) {
+  if (env.PROMPT_CONTEXT_KV?.delete) await env.PROMPT_CONTEXT_KV.delete(`creation-mode:${chatId}`);
   await sendMessage(
     env,
     chatId,
@@ -143,8 +153,9 @@ async function sendMenu(env, chatId) {
       "• 🎬 New Reel — type any original brief or script\n" +
       "• 💼 IFX Product Promo — market an IFX Trades product or feature\n" +
       "• 📚 Trading Series — build Day One, Day Two and continuing episodes\n" +
+      "• 📖 Story Reel — develop your characters, turning point and ending\n" +
       "• 🎥 Reference Video — send a video/photo with a caption to reverse-engineer its style\n\n" +
-      "Commands: /reel · /product · /series · /news · /daily · /status · /stop · /menu",
+      "Commands: /reel · /story · /product · /series · /news · /daily · /status · /stop · /menu",
     mainMenu()
   );
 }
@@ -226,24 +237,32 @@ async function processCallback(update, env) {
     return new Response("Menu handled");
   }
   if (data === "menu:new") {
+    await selectCreationMode(env, chatId, "reel");
     await sendMessage(env, chatId, "Send /reel followed by your topic or script. Example: /reel Explain why gold spreads widen during major news.", mainMenu());
     return new Response("New reel instructions sent");
   }
   if (data === "menu:product") {
-    await sendMessage(env, chatId, "Send /product followed by the IFX Trades feature, product or offer to promote. Add the audience and call to action if you have them.", mainMenu());
+    await selectCreationMode(env, chatId, "product");
+    await sendMessage(env, chatId, "Send the IFX Trades feature, product or offer to promote. You can also use /product followed by your brief. Add the audience and call to action if you have them.", mainMenu());
     return new Response("Product instructions sent");
   }
   if (data === "menu:series") {
-    await sendMessage(env, chatId, "Send /series followed by the episode. Example: /series Day One of Trading Gold.", mainMenu());
+    await selectCreationMode(env, chatId, "series");
+    await sendMessage(env, chatId, "Send the episode, or use /series followed by your brief. Example: /series Day One of Trading Gold.", mainMenu());
     return new Response("Series instructions sent");
   }
 
+  if (data === "menu:story") {
+    await selectCreationMode(env, chatId, "story");
+    await sendMessage(env, chatId, "Send your story idea, characters and ending if you have one. For exact narration, start with SCRIPT:. You can also use /story followed by your brief.", mainMenu());
+    return new Response("Story instructions sent");
+  }
   if (data === "menu:news") {
     return sendNewsChoices(env, chatId);
   }
 
   if (data.startsWith("news:")) {
-    const index = Number.parseInt(data.slice(5), 10);
+    const index = /^news:[0-2]$/.test(data) ? Number(data.slice(5)) : -1;
     const saved = await readChatJson(env, `news-options:${chatId}`);
     const items = Array.isArray(saved?.items) ? saved.items : [];
     const item = Number.isInteger(index) ? items[index] : null;
@@ -251,14 +270,15 @@ async function processCallback(update, env) {
       await sendMessage(env, chatId, "That news choice expired. Tap 📰 Live News Reel again.", mainMenu());
       return new Response("News choice expired", { status: 410 });
     }
-    if (env.PROMPT_CONTEXT_KV) {
-      await env.PROMPT_CONTEXT_KV.delete(`news-options:${chatId}`);
-    }
-    return dispatchProduction(env, chatId, newsReelPrompt(item), "vertical", {
+    const response = await dispatchProduction(env, chatId, newsReelPrompt(item), "vertical", {
       mode: "news",
       newsItem: item,
       updateId: update.update_id,
     });
+    if (response.ok && env.PROMPT_CONTEXT_KV) {
+      await env.PROMPT_CONTEXT_KV.delete(`news-options:${chatId}`);
+    }
+    return response;
   }
 
   if (data === "menu:daily") {
@@ -275,6 +295,7 @@ async function processCallback(update, env) {
   }
 
   if (data === "menu:reference") {
+    await selectCreationMode(env, chatId, "reel");
     await sendMessage(
       env,
       chatId,
@@ -436,6 +457,9 @@ async function dispatchProduction(env, chatId, prompt, format, options = {}) {
     }
   }
 
+  if (env.PROMPT_CONTEXT_KV?.delete) {
+    await env.PROMPT_CONTEXT_KV.delete(`creation-mode:${chatId}`);
+  }
   const label = options.mode === "news"
     ? "News reel"
     : options.mode === "daily"
@@ -483,7 +507,7 @@ function getReferenceAttachment(message) {
 }
 
 function stripCommand(text) {
-  return text.replace(/^\/(?:video|movie|cinema|reel|product|series)(?:@\w+)?\s*/i, "").trim();
+  return text.replace(/^\/(?:video|movie|cinema|reel|product|series|story)(?:@\w+)?\s*/i, "").trim();
 }
 
 function isFollowUp(text) {
@@ -666,14 +690,15 @@ export default {
       return new Response("Command handled");
     }
 
-    if (/^\/(?:reel|product|series)(?:@\w+)?$/i.test(text)) {
+    if (/^\/(?:reel|product|series|story)(?:@\w+)?$/i.test(text)) {
       const command = text.match(/^\/([a-z]+)/i)?.[1]?.toLowerCase();
       const instructions = command === "product"
         ? "Tell me which IFX Trades product or feature to promote, the target audience and the desired call to action."
         : command === "series"
           ? "Tell me the episode, such as Day One of Trading Gold, and any learning goal to cover."
           : "Add a topic, story or script after /reel.";
-      await sendMessage(env, chatId, instructions, mainMenu());
+      await selectCreationMode(env, chatId, command);
+      await sendMessage(env, chatId, command === "story" ? "Send your story idea and characters, or prefix exact narration with SCRIPT:." : instructions, mainMenu());
       return new Response("Prompt requested");
     }
 
@@ -695,6 +720,7 @@ export default {
     if (/^\/forget(?:@\w+)?$/i.test(text)) {
       if (env.PROMPT_CONTEXT_KV) {
         await env.PROMPT_CONTEXT_KV.delete(`chat:${chatId}`);
+        await env.PROMPT_CONTEXT_KV.delete(`creation-mode:${chatId}`);
       }
       await sendMessage(
         env,
@@ -714,13 +740,22 @@ export default {
     // Never turn a misspelled or unsupported slash command into an expensive
     // production brief. `/stop` previously rendered a full video because the
     // generic command stripper treated it as ordinary prompt text.
-    const productionCommandWithBrief = /^\/(?:video|reel|product|series|movie|cinema)(?:@\w+)?\b/i.test(text);
+    const productionCommandWithBrief = /^\/(?:video|reel|product|series|story|movie|cinema)(?:@\w+)?\b/i.test(text);
     if (/^\//.test(text) && !reference && !productionCommandWithBrief) {
       await sendMessage(env, chatId, "Unknown command. Choose an option below or send a normal topic without a slash.", mainMenu());
       return new Response("Unknown command ignored");
     }
 
-    const prompt = stripCommand(text) || (
+    const explicitCommand = text.match(/^\/(video|movie|cinema|reel|product|series|story)(?:@\w+)?\b/i)?.[1]?.toLowerCase();
+    const selectedMode = explicitCommand || (env.PROMPT_CONTEXT_KV
+      ? await env.PROMPT_CONTEXT_KV.get(`creation-mode:${chatId}`) : null);
+    const productionBrief = stripCommand(text);
+    const modeInstruction = {
+      product: "Create an IFX Trades product commercial. Preserve the supplied brief and its requested claims, audience and CTA.",
+      series: "Create an educational trading series episode. Preserve the supplied episode number and topic.",
+      story: "Create an original story reel with a coherent beginning, turning point and ending. Follow the supplied characters and events.",
+    }[selectedMode];
+    const prompt = (productionBrief && modeInstruction ? `${modeInstruction}\n\n${productionBrief}` : productionBrief) || (
       reference?.kind === "image"
         ? "Create an original video using the attached reference image as a visual asset. Understand its subject and composition, preserve important details, and build a relevant story around it."
         : "Create an original video guided by the attached reference footage. Analyze its editing rhythm, shot structure, framing and visual mood; do not copy its footage or audio."
@@ -833,6 +868,9 @@ export default {
       await env.PROMPT_CONTEXT_KV.put(`active-job:${chatId}`, requestId, { expirationTtl: 7 * 24 * 60 * 60 });
     }
 
+    if (env.PROMPT_CONTEXT_KV?.delete) {
+      await env.PROMPT_CONTEXT_KV.delete(`creation-mode:${chatId}`);
+    }
     if (telegramUpdateId !== null && env.PROMPT_CONTEXT_KV) {
       try {
         await env.PROMPT_CONTEXT_KV.put(

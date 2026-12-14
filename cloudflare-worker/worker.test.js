@@ -482,8 +482,10 @@ test("product and series commands preserve their briefs", async () => {
   await worker.fetch(makeRequest({ chat: { id: 123 }, text: "/product Promote the IFX VPS" }), makeEnv());
   await worker.fetch(makeRequest({ chat: { id: 123 }, text: "/series Day One of Trading Gold" }), makeEnv());
   const dispatches = calls.filter((call) => call.url.includes("dispatches")).map((call) => JSON.parse(call.body));
-  assert.equal(dispatches[0].client_payload.text, "Promote the IFX VPS");
-  assert.equal(dispatches[1].client_payload.text, "Day One of Trading Gold");
+  assert.match(dispatches[0].client_payload.text, /^Create an IFX Trades product commercial/);
+  assert.ok(dispatches[0].client_payload.text.endsWith("Promote the IFX VPS"));
+  assert.match(dispatches[1].client_payload.text, /^Create an educational trading series episode/);
+  assert.ok(dispatches[1].client_payload.text.endsWith("Day One of Trading Gold"));
 });
 
 test("news callback fetches the IFX wire and offers three headline choices", async () => {
@@ -604,3 +606,48 @@ test("rejects callbacks from an unauthorized chat", async () => {
   assert.equal(calls.some((call) => call.url.includes("dispatches")), false);
 });
 
+
+
+test("product menu remembers selection for the next plain brief and consumes it after dispatch", async () => {
+  const calls = [];
+  const kv = memoryKV();
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: String(url).includes("dispatches") ? 204 : 200 });
+  };
+  const env = makeEnv({ PROMPT_CONTEXT_KV: kv });
+  await worker.fetch(makeCallback({ id: "product-mode", data: "menu:product", message: { chat: { id: 123 } } }), env);
+  assert.equal(kv.values.get("creation-mode:123"), "product");
+  await worker.fetch(makeRequest({ chat: { id: 123 }, text: "Tradebook journal for beginners" }, 9876), env);
+  const dispatch = JSON.parse(calls.find((call) => call.url.includes("dispatches")).body);
+  assert.match(dispatch.client_payload.text, /product commercial/);
+  assert.ok(dispatch.client_payload.text.endsWith("Tradebook journal for beginners"));
+  assert.equal(kv.values.has("creation-mode:123"), false);
+});
+
+test("story menu preserves supplied script and explicit reel overrides an earlier mode", async () => {
+  const calls = [];
+  const kv = memoryKV();
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: String(url).includes("dispatches") ? 204 : 200 });
+  };
+  const env = makeEnv({ PROMPT_CONTEXT_KV: kv });
+  await worker.fetch(makeCallback({ id: "story-mode", data: "menu:story", message: { chat: { id: 123 } } }), env);
+  await worker.fetch(makeRequest({ chat: { id: 123 }, text: "SCRIPT:\nA customer returned. She found the lost letter." }, 9877), env);
+  const dispatch = JSON.parse(calls.find((call) => call.url.includes("dispatches")).body);
+  assert.match(dispatch.client_payload.text, /original story reel/);
+  assert.ok(dispatch.client_payload.text.endsWith("SCRIPT:\nA customer returned. She found the lost letter."));
+  kv.values.set("creation-mode:123", "product");
+  calls.length = 0;
+  await worker.fetch(makeRequest({ chat: { id: 123 }, text: "/reel Explain tides" }, 9878), env);
+  assert.equal(JSON.parse(calls.find((call) => call.url.includes("dispatches")).body).client_payload.text, "Explain tides");
+});
+
+test("failed news dispatch preserves the headline selection for a retry", async () => {
+  const kv = memoryKV({ "news-options:123": JSON.stringify({ items: [{ headline: "Gold outlook" }] }) });
+  globalThis.fetch = async (url) => new Response(null, { status: String(url).includes("dispatches") ? 503 : 200 });
+  const response = await worker.fetch(makeCallback({ id: "failed-news", data: "news:0", message: { chat: { id: 123 } } }), makeEnv({ PROMPT_CONTEXT_KV: kv }));
+  assert.equal(response.status, 502);
+  assert.equal(kv.values.has("news-options:123"), true);
+});

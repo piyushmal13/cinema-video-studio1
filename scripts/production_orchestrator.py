@@ -263,6 +263,7 @@ class ProductionOrchestrator:
         self.render_concurrency = render_concurrency
         self.stages = stages
         self.output_format = output_format if output_format in {"vertical", "landscape"} else "vertical"
+        self.repair_feedback: dict[str, Any] = {}
         self.report: dict[str, Any] = {
             "version": 1,
             "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -295,6 +296,10 @@ class ProductionOrchestrator:
         env = os.environ.copy()
         env["CINEMA_ROOT"] = str(self.root)
         env["CINEMA_JOB_ID"] = job_id
+        if self.repair_feedback:
+            env["CINEMA_REPAIR_FEEDBACK"] = json.dumps(self.repair_feedback, ensure_ascii=False)
+        else:
+            env.pop("CINEMA_REPAIR_FEEDBACK", None)
         return env
 
     def _commands(self, stage: str) -> list[list[str]]:
@@ -466,6 +471,19 @@ class ProductionOrchestrator:
                     "reason": attempts[-1]["detail"] if attempts else "unknown",
                 })
                 if stage in {"media_preflight", "quality_gate", "frame_qa", "final_frame"}:
+                    self.repair_feedback = {
+                        "stage": stage,
+                        "detail": (attempts[-1]["detail"] if attempts else "verification failed")[:600],
+                    }
+                    # Carry measured scene defects into the next director pass
+                    # before downstream stages clear their old reports.
+                    for name in ("frame_qa_report.json", "render_quality_report.json"):
+                        try:
+                            review = json.loads((self.root / "out" / name).read_text(encoding="utf-8"))
+                        except (OSError, ValueError):
+                            continue
+                        issues = review.get("critical") or review.get("plan", {}).get("critical_warnings") or review.get("render", {}).get("errors") or []
+                        self.repair_feedback[name] = [str(issue)[:240] for issue in issues[:6]]
                     # A visual/QA failure means regenerate and re-render.
                     recovered = self._retry_from("generate", job_id)
                     if not recovered:

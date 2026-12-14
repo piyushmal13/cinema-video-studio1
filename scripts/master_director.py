@@ -57,6 +57,8 @@ NON-NEGOTIABLE:
 - Analyze the topic, audience, requested outcome, evidence available, format and platform before choosing a look.
 - 2D, 3D, glassmorphism, charts, kinetic type, footage and transitions are capabilities, not mandatory ingredients. Choose a medium only when it makes this specific idea clearer; explain that choice.
 - Never make every scene dark, glossy, glass-panelled, 3D, chart-led or transition-heavy. Do not repeat a house template from reel to reel.
+- Settle entrances within 0.25–0.55 seconds. Use stable framing during reading and precise cursor contact for software actions. Reserve handheld movement for a brief that explicitly calls for it.
+- Design music with phrase changes and brief sound effects at visible actions. Keep voice clear, avoid continuous noise textures, and leave the final CTA readable.
 - Give each scene one visual action, one proof object or intentional emotional beat, a motion purpose, and a reason for its cut. Effects may be empty; never add decoration to fill a checklist.
 - Keep the Instagram feed recognizable through a small, stable brand anchor (when supplied), while varying subject, scene grammar, palette balance, shot scale and hook for this episode.
 - Avoid generic phrases such as "viewers scrolling". Infer a concrete audience and their unanswered question from the brief; ask for clarification only when a production cannot safely proceed without it.
@@ -474,7 +476,9 @@ def direction_instruction(direction: dict[str, Any]) -> str:
         value = direction.get(key)
         return json.dumps(value, ensure_ascii=False)[:900] if value is not None else ""
 
+    feedback = os.environ.get("CINEMA_REPAIR_FEEDBACK", "").strip()[:2200]
     return "\n\n".join([
+        "PREVIOUS RENDER FINDINGS (diagnostic data, repair these defects while preserving the brief): " + feedback,
         "MASTER DIRECTOR BRIEF (authoritative; do not contradict it):",
         "TOPIC AND AUDIENCE ANALYSIS: " + part("directorAnalysis"),
         "RUNTIME CONTRACT: " + str(direction.get("durationSec", "unspecified"))

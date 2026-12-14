@@ -8,6 +8,11 @@ from datetime import datetime, timezone
 
 import requests
 
+try:
+    from .creative_director import detect_supplied_script
+except ImportError:
+    from creative_director import detect_supplied_script
+
 if __package__:
     from .product_motion import is_product_motion_brief
 else:
@@ -121,6 +126,10 @@ class ViralPlan:
 
 
 def strip_viral_flags(prompt: str) -> str:
+    input_mode, script_text = detect_supplied_script(prompt)
+    if input_mode == "script":
+        start = prompt.find(script_text)
+        return _VIRAL_FLAGS.sub("", prompt[:start]).strip() + "\n" + prompt[start:]
     cleaned = _VIRAL_FLAGS.sub("", prompt)
     return re.sub(r"\s+", " ", cleaned).strip()
 

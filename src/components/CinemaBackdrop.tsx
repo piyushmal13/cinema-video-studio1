@@ -126,24 +126,9 @@ export const CinemaBackdrop: React.FC<{
   const fallbackOrbX = noise2D(`fallback-orb-x-${sceneIndex}`, frame / (fps * 4.2), 2) * 16;
   const fallbackOrbY = noise2D(`fallback-orb-y-${sceneIndex}`, frame / (fps * 4.2), 9) * 12;
 
-  let beatPulse = 0;
-  if (beatSync && beatTimestamps.length > 0) {
-    const currentSec = frame / fps;
-    let low = 0;
-    let high = beatTimestamps.length;
-    while (low < high) {
-      const middle = Math.floor((low + high) / 2);
-      if (beatTimestamps[middle] < currentSec) low = middle + 1;
-      else high = middle;
-    }
-    const nearestBeat = Math.min(
-      beatTimestamps[low] ?? Number.POSITIVE_INFINITY,
-      beatTimestamps[low - 1] ?? Number.POSITIVE_INFINITY,
-    );
-    beatPulse = Math.max(0, 1 - Math.abs(nearestBeat - currentSec) / 0.12) * 0.012;
-  }
-  const animatedScale = scale * (1 + beatPulse);
-  const mediaTransform = `scale(${animatedScale}) translate(${translateX + shakeX}px, ${translateY + shakeY}px)`;
+  // Beat timing belongs to authored cuts and sound accents. Scaling an entire
+  // photographic plate on every beat makes its edges and fine text shimmer.
+  const mediaTransform = `scale(${scale}) translate(${translateX + shakeX}px, ${translateY + shakeY}px)`;
 
   const sequenceFiles = mediaFiles.filter((file) => typeof file === 'string' && file.length > 0);
   const imageFiles = sequenceFiles.length ? sequenceFiles : (mediaFile ? [mediaFile] : []);

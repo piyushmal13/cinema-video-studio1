@@ -149,6 +149,7 @@ jobs:
           commands='[
             {"command":"menu","description":"Open the IFX Reels Studio"},
             {"command":"reel","description":"Create a reel from a topic or script"},
+            {"command":"story","description":"Create an original story reel"},
             {"command":"product","description":"Create an IFX Trades product promo"},
             {"command":"series","description":"Create a continuing trading episode"},
             {"command":"news","description":"Choose a live IFX news story"},
