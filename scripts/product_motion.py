@@ -13,6 +13,10 @@ _TREATMENTS = (
     "hero_full_bleed", "floating_panels", "feature_stack",
     "dashboard_grid", "studio_console", "cinema_end_frame",
 )
+_SCENE_TYPES = (
+    "cinema_hero", "split_compare", "step_list",
+    "process_diagram", "editorial_montage", "cinema_outro",
+)
 _BEAT_SLOTS = {
     4: (0, 2, 3, 5),
     5: (0, 1, 2, 3, 5),
@@ -22,6 +26,14 @@ _BEAT_SLOTS = {
 
 def is_product_motion_brief(brief: str, topic_kind: str) -> bool:
     return bool(_PRODUCT.search(brief) and (topic_kind == "commercial" or _PROMO.search(brief)))
+
+
+def has_product_motion(scene: dict[str, Any]) -> bool:
+    motion = scene.get("productMotion")
+    if not isinstance(motion, dict) or motion.get("phase") not in _PHASES:
+        return False
+    items = motion.get("items")
+    return isinstance(items, list) and sum(isinstance(item, str) and bool(item.strip()) for item in items) >= 2
 
 
 def _normalized(value: str) -> str:
@@ -81,6 +93,7 @@ def direct_product_motion(
             motion["exampleNote"] = note
         scene.update({
             "productMotion": motion,
+            "type": _SCENE_TYPES[slot],
             "visualTreatment": _TREATMENTS[slot],
             "mediaMode": "graphic",
             "graphicIntent": "director",

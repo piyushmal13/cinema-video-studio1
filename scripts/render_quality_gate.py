@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import Any
 
 try:
+    from .product_motion import has_product_motion
     from .visual_quality import audit_render, audit_visual_plan
 except ImportError:
+    from product_motion import has_product_motion
     from visual_quality import audit_render, audit_visual_plan
 
 
@@ -286,9 +288,26 @@ def main() -> int:
             and media_preflight["graphic_rescue"].get("applied") is True
         ),
     }
-    report["render"] = enforce_minimum_visible_compositions(
-        audit_render(args.video, expected_scenes=expected_scenes), expected_scenes
-    )
+    workflow_scenes = sum(has_product_motion(scene) for scene in plan_scenes)
+    workflow = workflow_scenes >= max(3, len(plan_scenes) - 1)
+    if workflow:
+        # A match cut deliberately keeps most of the image. Count changes only
+        # at planned boundaries to avoid treating camera motion as a new shot.
+        render = audit_render(args.video, cut_threshold=0.025)
+        cuts = render.get("cuts") or {}
+        if cuts.get("available"):
+            boundaries = [
+                float(scene["startSec"]) for scene in plan_scenes[1:]
+                if isinstance(scene.get("startSec"), (int, float))
+            ]
+            matched = [
+                boundary for boundary in boundaries
+                if any(abs(boundary - observed) <= 0.15 for observed in cuts["cut_times"])
+            ]
+            render["cuts"] = {**cuts, "shot_count": len(matched) + 1, "matched_boundaries": matched}
+    else:
+        render = audit_render(args.video, expected_scenes=expected_scenes)
+    report["render"] = enforce_minimum_visible_compositions(render, expected_scenes)
 
     # A hard-cut edit must actually show the cuts. If most planned boundaries
     # are cuts but the render only contains a couple of visible scene changes,

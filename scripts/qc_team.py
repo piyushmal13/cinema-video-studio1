@@ -72,8 +72,14 @@ def motion_continuity(frame_report: dict[str, Any]) -> dict[str, Any]:
         scene for scene in frame_report.get("scenes", [])
         if isinstance(scene, dict) and int(scene.get("frames", 0) or 0) > 0
     ]
-    frozen = [scene["index"] + 1 for scene in scenes if scene.get("longestFrozenSec", 0) > 1.0]
-    static = [scene["index"] + 1 for scene in scenes if scene.get("meanMotion", 0) < 0.35]
+    frozen = [
+        scene["index"] + 1 for scene in scenes
+        if (scene.get("motionFailures") or {}).get("frozen", scene.get("longestFrozenSec", 0) > 1.0)
+    ]
+    static = [
+        scene["index"] + 1 for scene in scenes
+        if (scene.get("motionFailures") or {}).get("static", scene.get("meanMotion", 0) < 0.35)
+    ]
     passed = bool(scenes) and not frozen and not static
     detail = (
         f"all {len(scenes)} scenes move; longest freeze "

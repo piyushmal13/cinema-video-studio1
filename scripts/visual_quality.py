@@ -10,6 +10,11 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .product_motion import has_product_motion
+else:
+    from product_motion import has_product_motion
+
 
 def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "public") -> dict[str, Any]:
     root = Path(public_dir)
@@ -48,10 +53,8 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         """Reject a treatment name painted over an otherwise empty gradient."""
         if str(scene.get("mediaMode", "")).casefold() != "graphic":
             return False
-        motion = scene.get("productMotion")
-        if isinstance(motion, dict) and isinstance(motion.get("items"), list):
-            if len([item for item in motion["items"] if isinstance(item, str) and item.strip()]) >= 2:
-                return True
+        if has_product_motion(scene):
+            return True
         if str(scene.get("type", "")) in semantic_graphic_types:
             return True
         return bool(
@@ -405,6 +408,8 @@ def audit_audio_timing(streams: list[dict[str, Any]], container_duration: float)
 def audit_render(
     video_path: str | Path,
     expected_scenes: int | None = None,
+    *,
+    cut_threshold: float = 0.28,
 ) -> dict[str, Any]:
     path = Path(video_path)
     if not path.is_file() or path.stat().st_size == 0:
@@ -499,7 +504,7 @@ def audit_render(
                 "and add a continuous camera move or media motion."
             )
 
-    cuts = detect_cuts(path) if duration >= 3 else {"available": False}
+    cuts = detect_cuts(path, cut_threshold) if duration >= 3 else {"available": False}
     if cuts.get("available") and expected_scenes:
         minimum_shots = max(2, round(int(expected_scenes) * 0.6))
         if int(cuts["shot_count"]) < minimum_shots:

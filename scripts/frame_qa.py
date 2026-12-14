@@ -26,6 +26,11 @@ import subprocess
 from pathlib import Path
 from typing import Any, Iterator
 
+if __package__:
+    from .product_motion import has_product_motion
+else:
+    from product_motion import has_product_motion
+
 try:
     import numpy as np
 except ImportError:  # pragma: no cover - reported at runtime
@@ -199,7 +204,7 @@ def analyze(
     black_frames: list[dict[str, Any]] = []
     clipped_frames: list[dict[str, Any]] = []
     per_scene: dict[int, dict[str, Any]] = {}
-    for start, end, _ in scene_windows:
+    for start, end, scene in scene_windows:
         per_scene[len(per_scene)] = {
             "index": len(per_scene),
             "startSec": round(start, 3),
@@ -214,6 +219,8 @@ def analyze(
             "minMotion": None,
             "frozenRun": 0,
             "longestFrozenSec": 0.0,
+            "productMotion": has_product_motion(scene),
+            "productMovingFrames": 0,
             "topBandDetail": 0.0,
             "bottomBandDetail": 0.0,
             "bandFrames": 0,
@@ -245,6 +252,8 @@ def analyze(
                 bucket["maxLuma"] = max(bucket["maxLuma"], mean_luma)
                 bucket["detailSum"] += detail
                 if index > 0:
+                    if bucket["productMotion"] and bucket["frames"] > 1 and motion > limits["frozenDelta"] * 30 / fps:
+                        bucket["productMovingFrames"] += 1
                     bucket["motionSum"] += motion
                     bucket["motionFrames"] += 1
                     bucket["minMotion"] = motion if bucket["minMotion"] is None else min(bucket["minMotion"], motion)
@@ -333,9 +342,19 @@ def analyze(
         scene_warnings: list[str] = []
         if bucket["meanLuma"] < limits["sceneDarkLuma"]:
             scene_errors.append("scene is almost entirely dark")
-        if bucket["meanMotion"] < limits["sceneMotion"]:
+        # A deliberate reading hold follows visible interface motion. Counting
+        # only in-scene motion prevents a hard cut into a still from passing.
+        if bucket["productMotion"]:
+            static = bucket["productMovingFrames"] / fps < 0.16
+            frozen_limit = max(limits["frozenRunSec"], 6.0)
+        else:
+            static = bucket["meanMotion"] < limits["sceneMotion"]
+            frozen_limit = limits["frozenRunSec"]
+        frozen = bucket["longestFrozenSec"] > frozen_limit
+        bucket["motionFailures"] = {"static": static, "frozen": frozen}
+        if static:
             scene_errors.append("scene shows no visible motion; the shot reads as a frozen card")
-        if bucket["longestFrozenSec"] > limits["frozenRunSec"]:
+        if frozen:
             scene_errors.append(
                 f"scene freezes for {bucket['longestFrozenSec']:.2f}s"
             )
@@ -377,6 +396,7 @@ def _finalise_scene(bucket: dict[str, Any], frames_in_scene: int) -> dict[str, A
         "meanMotion": round(bucket.get("meanMotion", 0.0), 3),
         "minMotion": round(bucket["minMotion"], 3) if bucket.get("minMotion") is not None else None,
         "longestFrozenSec": round(bucket.get("longestFrozenSec", 0.0), 2),
+        "motionFailures": bucket.get("motionFailures"),
         "topBandDetail": round(bucket.get("topBandDetail", 0.0), 3),
         "bottomBandDetail": round(bucket.get("bottomBandDetail", 0.0), 3),
         "errors": bucket.get("errors", []) or ([bucket["error"]] if bucket.get("error") else []),

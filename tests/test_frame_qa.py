@@ -93,6 +93,26 @@ class FrameQaTests(unittest.TestCase):
             self.assertIn("no visible motion", joined)
             self.assertTrue(all(not scene["passed"] for scene in report["scenes"]))
 
+    def test_product_reading_hold_requires_in_scene_animation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "product-hold.mp4"
+            storyboard = _scenes(1, 3.0)
+            storyboard["scenes"][0]["productMotion"] = {
+                "phase": "detail",
+                "items": ["Edit the record", "Review the note"],
+                "focus": 1,
+            }
+
+            self.assertTrue(_render(path, "testsrc2=size=240x426:rate=12:duration=0.6,tpad=stop_mode=clone:stop_duration=2.4"))
+            animated = frame_qa.analyze(path, storyboard, width=120)
+            self.assertTrue(animated["passed"], animated["critical"])
+            self.assertGreater(animated["scenes"][0]["longestFrozenSec"], 1.0)
+
+            self.assertTrue(_render(path, "color=c=0x203040:size=240x426:rate=12:duration=3"))
+            static = frame_qa.analyze(path, storyboard, width=120)
+            self.assertFalse(static["passed"])
+            self.assertTrue(static["scenes"][0]["motionFailures"]["static"])
+
     def test_black_film_is_reported_with_a_timestamp(self):
         with tempfile.TemporaryDirectory() as directory:
             video = Path(directory) / "black.mp4"

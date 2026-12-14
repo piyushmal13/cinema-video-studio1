@@ -13,6 +13,14 @@ const poses: Record<ProductMotion['phase'], Pose> = {
   end: { x: 0, y: -26, scale: 0.84, yaw: -9, pitch: 8 },
 };
 const startPose = { x: -65, y: 130, scale: 1.14, yaw: -22, pitch: 13 };
+const drift: Record<ProductMotion['phase'], Pose> = {
+  hook: { x: 26, y: -10, scale: 0.02, yaw: 4, pitch: 0 },
+  fragment: { x: -30, y: 12, scale: 0.04, yaw: -7, pitch: -2 },
+  action: { x: 0, y: -44, scale: 0.12, yaw: 0, pitch: 0 },
+  reveal: { x: 0, y: 36, scale: -0.06, yaw: 0, pitch: 0 },
+  detail: { x: 0, y: -54, scale: 0.13, yaw: 0, pitch: 0 },
+  end: { x: 0, y: 0, scale: 0, yaw: 0, pitch: 0 },
+};
 const paper = '#f5f0e7';
 const ink = '#242721';
 const mono = '"JetBrains Mono", monospace';
@@ -44,16 +52,19 @@ export const ProductMotionStage: React.FC<{
   const detail = phase === 'detail';
   const durationSec = duration / fps;
   const seconds = frame / fps;
-  const stageEase = ease(seconds, 0, Math.min(0.79, durationSec * 0.38));
+  const stageEase = ease(seconds, 0, Math.min(1.25, durationSec * 0.45));
   const arrival = ease(seconds, 0, Math.min(0.42, durationSec * 0.26));
   const from = previous ? poses[previous.phase] : startPose;
+  const inherited = previous ? drift[previous.phase] : drift.end;
   const to = poses[phase];
+  const travel = drift[phase];
+  const followThrough = ease(seconds, durationSec * 0.26, durationSec * 0.9);
   const camera = {
-    x: blend(from.x, to.x, stageEase),
-    y: blend(from.y, to.y, stageEase),
-    scale: blend(from.scale, to.scale, stageEase),
-    yaw: blend(from.yaw, to.yaw, stageEase),
-    pitch: blend(from.pitch, to.pitch, stageEase),
+    x: blend(from.x + inherited.x, to.x, stageEase) + travel.x * followThrough,
+    y: blend(from.y + inherited.y, to.y, stageEase) + travel.y * followThrough,
+    scale: blend(from.scale + inherited.scale, to.scale, stageEase) + travel.scale * followThrough,
+    yaw: blend(from.yaw + inherited.yaw, to.yaw, stageEase) + travel.yaw * followThrough,
+    pitch: blend(from.pitch + inherited.pitch, to.pitch, stageEase) + travel.pitch * followThrough,
   };
   const align = blend(previous?.phase === 'fragment' || previous?.phase === 'hook' || opening ? 0 : 1,
     fragmented ? 0 : 1, stageEase);
@@ -126,7 +137,7 @@ export const ProductMotionStage: React.FC<{
             height: headerHeight, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between',
             alignItems: 'center', borderBottom: '1px solid #b6b4a4', padding: '0 36px',
           }}>
-            <div style={{ fontWeight: 730, fontSize: 35, letterSpacing: '-0.045em' }}>{(branded && brand) || items[0]}</div>
+            <div style={{ fontWeight: 730, fontSize: 35, letterSpacing: '-0.045em' }}>{branded && brand}</div>
             <ArrowDownRight size={31} strokeWidth={1.6} />
           </div>
           <div style={{
