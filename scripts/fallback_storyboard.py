@@ -735,6 +735,7 @@ def build_varied_storyboard(
             # the media admission gate rightly rejected them. Graphics always match
             # the sentence they illustrate.
             "mediaMode": "graphic",
+            "graphicIntent": "fallback",
         })
 
     if gold_day_one:

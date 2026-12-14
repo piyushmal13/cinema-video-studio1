@@ -61,6 +61,10 @@ export interface SceneItem {
   mediaFile?: string;
   mediaFiles?: string[];
   mediaKind?: 'video' | 'image' | 'none';
+  mediaMode?: 'video' | 'image' | 'still' | 'graphic';
+  /** Provenance for media-free graphics. Emergency rescue must remain
+   * distinguishable from a graphic intentionally authored by the director. */
+  graphicIntent?: 'director' | 'user' | 'fallback' | 'rescue';
   visualTreatment?: VisualTreatment;
   shotSize?: string;
   textSide?: 'left' | 'right';

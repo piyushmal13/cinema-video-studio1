@@ -64,6 +64,22 @@ class VisualQualityTests(unittest.TestCase):
         self.assertEqual(report["integrated_lufs"], -14.2)
         self.assertEqual(report["true_peak_dbtp"], -1.4)
 
+    def test_audio_inspection_fails_long_silence_even_when_loudness_is_valid(self):
+        scan = Mock(returncode=0, stdout="", stderr=(
+            "[Parsed_volumedetect] mean_volume: -15.0 dB\n"
+            "[Parsed_volumedetect] max_volume: -2.0 dB\n"
+            "Integrated loudness:\n    I: -14.0 LUFS\n"
+            "True peak:\n    Peak: -2.0 dBFS\n"
+            "[silencedetect] silence_start: 7.5\n"
+        ))
+        with (
+            patch("scripts.visual_quality.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("scripts.visual_quality.subprocess.run", return_value=scan),
+        ):
+            report = inspect_audio_levels("film.mp4")
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["long_silence_intervals"], 1)
+
     def test_audio_inspection_uses_bundled_ffmpeg_when_not_on_path(self):
         scan = Mock(returncode=0, stdout="", stderr=(
             "[Parsed_volumedetect] mean_volume: -14.0 dB\n"
@@ -199,6 +215,45 @@ class VisualQualityTests(unittest.TestCase):
         self.assertTrue(
             any("Media coverage is below 75%" in item for item in report["critical_warnings"])
         )
+
+    def test_plain_graphic_cards_are_not_substantive_visuals(self):
+        scenes = [
+            {
+                "type": "kinetic_type",
+                "headline": f"Card {index}",
+                "mediaKind": "none",
+                "mediaMode": "graphic",
+                "graphicIntent": "rescue",
+                "visualTreatment": "minimal_kinetic",
+            }
+            for index in range(6)
+        ]
+
+        report = audit_visual_plan(scenes, tempfile.gettempdir())
+
+        self.assertEqual(report["substantive_visual_scenes"], 0)
+        self.assertEqual(report["rescued_graphic_scenes"], 6)
+        self.assertTrue(any(
+            "Substantive visual coverage" in item
+            for item in report["critical_warnings"]
+        ))
+
+    def test_semantic_graphics_count_as_substantive_without_invented_media(self):
+        scenes = [
+            {"type": "cinema_hero", "headline": "Hook", "mediaMode": "graphic", "graphicIntent": "fallback"},
+            {"type": "process_diagram", "headline": "Flow", "mediaMode": "graphic", "graphicIntent": "fallback"},
+            {"type": "split_compare", "headline": "Compare", "mediaMode": "graphic", "graphicIntent": "fallback"},
+            {"type": "data_viz", "headline": "Evidence", "mediaMode": "graphic", "graphicIntent": "fallback"},
+        ]
+
+        report = audit_visual_plan(scenes, tempfile.gettempdir())
+
+        self.assertEqual(report["substantive_visual_coverage"], 1.0)
+        self.assertTrue(report["opening_substantive"])
+        self.assertFalse(any(
+            "Substantive visual coverage" in item
+            for item in report["critical_warnings"]
+        ))
 
     def test_cut_detection_parses_ffmpeg_scene_changes(self):
         scan = Mock(

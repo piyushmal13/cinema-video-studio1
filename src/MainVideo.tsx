@@ -31,6 +31,7 @@ import rawVideoData from '../public/video_data.json';
 import { CinemaBackdrop } from './components/CinemaBackdrop';
 import { ThreeDScenes } from './components/ThreeDScenes';
 import { SceneDirector } from './components/SceneDirector';
+import { ViralScene } from './components/ViralScene';
 import { CharacterScene } from './components/animation/CharacterScene';
 import { ShotMotion } from './components/ShotMotion';
 import { SceneChoreography } from './components/SceneChoreography';
@@ -346,6 +347,13 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
           // cast is what makes a cartoon look like a mistake.
           const animated =
             scene.type === 'character_explain' || scene.type === 'cartoon_story';
+          // Missing footage is rescued as an explicitly authored graphic scene.
+          // Those scenes need a full-frame semantic visual, not the normal
+          // lower-third director laid over an empty gradient. ViralScene owns
+          // the complete composition and selects diagrams, comparisons,
+          // timelines, value-free 3D forms and type choreography from the
+          // scene's meaning without inventing market data.
+          const authoredGraphic = String(scene.mediaMode || '').toLowerCase() === 'graphic';
           // Cap the cast at two appearances per film: after that the beat
           // becomes a graphic scene, so the same actor does not carry the reel.
           const castOrdinal = scenes
@@ -399,7 +407,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     accentColor={themeColor}
                     isCinemaMode={Boolean(videoData.isLandscape && videoData.mode === 'cinema')}
                   />
-                  {(!graphicMode || scene.type === 'three_d_globe' || scene.type === 'three_d_product') && (
+                  {!authoredGraphic && (!graphicMode || scene.type === 'three_d_globe' || scene.type === 'three_d_product') && (
                     <ThreeDScenes
                       sceneType={scene.type}
                       themeColor={themeColor}
@@ -407,7 +415,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       sceneIndex={index}
                     />
                   )}
-                  {showCast && (
+                  {!authoredGraphic && showCast && (
                     <CharacterScene
                       accentColor={themeColor}
                       isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
@@ -416,23 +424,34 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       castSeed={productionCastSeed}
                     />
                   )}
-                  <ShotMotion
-                    sceneIndex={index}
-                    sceneStartSec={scene.startSec}
-                    durationInFrames={durationFrames}
-                    cameraMotion={scene.cameraMotion}
-                    accent={textOnly}
-                    craft={craft}
-                  >
-                    <SceneDirector
+                  {authoredGraphic ? (
+                    <ViralScene
                       scene={{ ...scene, craft }}
                       themeColor={themeColor}
-                      sceneIndex={index}
-                      sceneCount={scenes.length}
-                      isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
-                      headingFont={serifHeading ? 'serif' : 'sans'}
+                      index={index}
+                      count={scenes.length}
+                      seed={String(videoData.jobId || videoData.title || 'studio')}
+                      craft={craft}
                     />
-                  </ShotMotion>
+                  ) : (
+                    <ShotMotion
+                      sceneIndex={index}
+                      sceneStartSec={scene.startSec}
+                      durationInFrames={durationFrames}
+                      cameraMotion={scene.cameraMotion}
+                      accent={textOnly}
+                      craft={craft}
+                    >
+                      <SceneDirector
+                        scene={{ ...scene, craft }}
+                        themeColor={themeColor}
+                        sceneIndex={index}
+                        sceneCount={scenes.length}
+                        isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                        headingFont={serifHeading ? 'serif' : 'sans'}
+                      />
+                    </ShotMotion>
+                  )}
                   {/* The interrupt line is a landscape/lower-third device. In the
                       full-frame vertical layout it painted over the headline. */}
                   {!graphicMode && !animated && (

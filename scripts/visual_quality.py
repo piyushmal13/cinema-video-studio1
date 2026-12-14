@@ -38,6 +38,26 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
     # Animated and authored-graphic scenes are finished output, not missing
     # footage. A fully illustrated reel therefore has complete coverage.
     authored_scenes = animated_scenes + graphic_scenes
+    semantic_graphic_types = {
+        "cinema_hero", "cinema_outro", "data_viz", "three_d_bars",
+        "candlestick_chart", "process_diagram", "step_list",
+        "split_compare", "editorial_montage",
+    }
+
+    def is_substantive_graphic(scene: dict[str, Any]) -> bool:
+        """Reject a treatment name painted over an otherwise empty gradient."""
+        if str(scene.get("mediaMode", "")).casefold() != "graphic":
+            return False
+        if str(scene.get("type", "")) in semantic_graphic_types:
+            return True
+        return bool(
+            scene.get("statValue")
+            or scene.get("leftLabel")
+            or scene.get("rightLabel")
+            or len(scene.get("bullets") or []) >= 2
+            or len(scene.get("barValues") or []) >= 2
+            or scene.get("motif")
+        )
     for scene in scenes:
         if not isinstance(scene, dict) or scene.get("mediaKind") not in {"image", "video"}:
             continue
@@ -54,6 +74,29 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
             if scene.get("mediaKind") == "video":
                 video_backed_scenes += 1
             files.extend(scene_files)
+    substantive_graphic_scenes = sum(
+        1 for scene in scenes if isinstance(scene, dict) and is_substantive_graphic(scene)
+    )
+    rescued_graphic_scenes = sum(
+        1 for scene in scenes
+        if isinstance(scene, dict)
+        and str(scene.get("mediaMode", "")).casefold() == "graphic"
+        and str(scene.get("graphicIntent", "")).casefold() == "rescue"
+    )
+    fallback_graphic_scenes = sum(
+        1 for scene in scenes
+        if isinstance(scene, dict)
+        and str(scene.get("mediaMode", "")).casefold() == "graphic"
+        and str(scene.get("graphicIntent", "")).casefold() == "fallback"
+    )
+    substantive_visual_scenes = media_backed_scenes + animated_scenes + substantive_graphic_scenes
+    substantive_visual_coverage = substantive_visual_scenes / len(scenes) if scenes else 0.0
+    if len(scenes) >= 4 and substantive_visual_coverage < 0.67:
+        critical_warnings.append(
+            "Substantive visual coverage is below 67% "
+            f"({substantive_visual_scenes}/{len(scenes)} scenes); "
+            "gradient/title cards are not production-ready visuals."
+        )
     # Animated and 3D scenes are authored output, not missing footage, so
     # coverage is measured against the scenes that are meant to use media.
     media_coverage = (
@@ -79,9 +122,18 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         opening_scene.get("type") in animated_types
         or str(opening_scene.get("mediaMode", "")) == "graphic"
     )
+    opening_substantive = bool(
+        opening_media_backed
+        or opening_scene.get("type") in animated_types
+        or (isinstance(opening_scene, dict) and is_substantive_graphic(opening_scene))
+    )
     if scenes and not opening_media_backed and not opening_authored:
         critical_warnings.append(
             "Opening scene has no real media; the hook must not be a static type card."
+        )
+    if scenes and not opening_substantive:
+        critical_warnings.append(
+            "Opening scene has no substantive visual system; a gradient and headline cannot carry the hook."
         )
     treatments = [str(scene.get("visualTreatment", "")).strip() for scene in scenes]
     treatments = [treatment for treatment in treatments if treatment]
@@ -122,7 +174,13 @@ def audit_visual_plan(scenes: list[dict[str, Any]], public_dir: str | Path = "pu
         "animated_scenes": animated_scenes,
         "graphic_scenes": graphic_scenes,
         "authored_scenes": authored_scenes,
+        "substantive_graphic_scenes": substantive_graphic_scenes,
+        "rescued_graphic_scenes": rescued_graphic_scenes,
+        "fallback_graphic_scenes": fallback_graphic_scenes,
+        "substantive_visual_scenes": substantive_visual_scenes,
+        "substantive_visual_coverage": round(substantive_visual_coverage, 3),
         "opening_authored": opening_authored,
+        "opening_substantive": opening_substantive,
         "media_coverage": round(media_coverage, 3),
         "opening_media_backed": opening_media_backed,
         "visual_treatments": unique_treatments,
@@ -292,6 +350,7 @@ def inspect_audio_levels(video_path: str | Path) -> dict[str, Any]:
             and -18.0 <= integrated_lufs <= -10.0
             and true_peak_dbtp is not None
             and true_peak_dbtp <= -1.0
+            and silence_count == 0
         )
         return {
             "available": True,

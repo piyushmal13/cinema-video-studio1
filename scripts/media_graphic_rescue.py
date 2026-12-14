@@ -123,6 +123,11 @@ def rescue_unbacked_scenes(
         is_animated = scene.get("type") in _ANIMATED_TYPES
         is_graphic = str(scene.get("mediaMode") or "").casefold() == "graphic"
         if is_animated or is_graphic:
+            if is_graphic and not scene.get("graphicIntent"):
+                # A graphic that existed before emergency media rescue was an
+                # authored director choice. Preserve that provenance so the
+                # quality gate does not confuse it with a missing-asset card.
+                scene["graphicIntent"] = "director"
             if graphic_led_fallback and not isinstance(scene.get("graphicRescue"), dict):
                 scene["graphicRescue"] = {
                     "version": 1,
@@ -153,6 +158,7 @@ def rescue_unbacked_scenes(
             scene["mediaFiles"] = unique_paths
             if graphic_led_fallback and str(scene.get("mediaKind") or "").casefold() == "image":
                 scene["mediaMode"] = "graphic"
+                scene["graphicIntent"] = "rescue"
                 scene["graphicRescue"] = {
                     "version": 1,
                     "reason": "Verified moving footage did not meet the coverage floor; retain this verified still as an animated source plate in an authored graphic-led scene.",
@@ -177,6 +183,7 @@ def rescue_unbacked_scenes(
         scene["mediaFiles"] = []
         scene["mediaKind"] = "none"
         scene["mediaMode"] = "graphic"
+        scene["graphicIntent"] = "rescue"
         if genre == "product" and index == len(scenes) - 1:
             treatment = "demo_cta"
         elif genre == "product":

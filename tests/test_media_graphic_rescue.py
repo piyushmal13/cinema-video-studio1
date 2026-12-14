@@ -35,6 +35,7 @@ class MediaGraphicRescueTests(unittest.TestCase):
             self.assertEqual(saved["scenes"][1]["visualTreatment"], "dashboard_grid")
             self.assertEqual(saved["scenes"][2]["visualTreatment"], "demo_cta")
             self.assertEqual(saved["scenes"][2]["mediaMode"], "graphic")
+            self.assertEqual(saved["scenes"][2]["graphicIntent"], "rescue")
 
     def test_general_fallback_uses_distinct_authored_treatments(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -50,6 +51,20 @@ class MediaGraphicRescueTests(unittest.TestCase):
             self.assertEqual(result["rescued_count"], 3)
             self.assertEqual(len({s["visualTreatment"] for s in saved["scenes"]}), 3)
             self.assertTrue(all(s["mediaMode"] == "graphic" for s in saved["scenes"]))
+            self.assertTrue(all(s["graphicIntent"] == "rescue" for s in saved["scenes"]))
+
+    def test_existing_director_graphic_keeps_authored_provenance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "video_data.json"
+            path.write_text(json.dumps({"scenes": [
+                {"type": "process_diagram", "headline": "Flow", "mediaMode": "graphic"},
+            ]}), encoding="utf-8")
+
+            rescue_unbacked_scenes(path, root)
+            saved = json.loads(path.read_text(encoding="utf-8"))
+
+            self.assertEqual(saved["scenes"][0]["graphicIntent"], "director")
 
 
 if __name__ == "__main__":

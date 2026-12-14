@@ -75,6 +75,28 @@ def apply_media_preflight_policy(
     return result
 
 
+def enforce_minimum_visible_compositions(
+    render: dict[str, Any], expected_scenes: int | None
+) -> dict[str, Any]:
+    """Fail collapsed edits regardless of whether transitions are hard cuts."""
+    result = dict(render)
+    cuts = result.get("cuts") or {}
+    if not expected_scenes or expected_scenes < 4 or not cuts.get("available"):
+        return result
+    minimum = max(3, round(expected_scenes * 0.5))
+    if int(cuts.get("shot_count", 0)) >= minimum:
+        return result
+    message = (
+        f"Only {cuts.get('shot_count')} visible compositions were detected "
+        f"for {expected_scenes} planned scenes; delivery requires at least {minimum}."
+    )
+    errors = list(result.get("errors") or [])
+    errors.append(message)
+    result["errors"] = list(dict.fromkeys(errors))
+    result["passed"] = False
+    return result
+
+
 
 def overlapping_boxes(rows: list[dict[str, Any]], threshold: float = 0.30) -> list[dict[str, Any]]:
     words = []
@@ -264,7 +286,9 @@ def main() -> int:
             and media_preflight["graphic_rescue"].get("applied") is True
         ),
     }
-    report["render"] = audit_render(args.video, expected_scenes=expected_scenes)
+    report["render"] = enforce_minimum_visible_compositions(
+        audit_render(args.video, expected_scenes=expected_scenes), expected_scenes
+    )
 
     # A hard-cut edit must actually show the cuts. If most planned boundaries
     # are cuts but the render only contains a couple of visible scene changes,

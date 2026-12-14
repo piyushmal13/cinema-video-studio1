@@ -1,9 +1,33 @@
 import unittest
 
-from scripts.render_quality_gate import OCR_SAMPLE_WIDTH, apply_media_preflight_policy, overlapping_boxes
+from scripts.render_quality_gate import (
+    OCR_SAMPLE_WIDTH,
+    apply_media_preflight_policy,
+    enforce_minimum_visible_compositions,
+    overlapping_boxes,
+)
 
 
 class RenderQualityGateTests(unittest.TestCase):
+    def test_collapsed_scene_edit_fails_regardless_of_transition_style(self):
+        report = enforce_minimum_visible_compositions({
+            "passed": True,
+            "errors": [],
+            "cuts": {"available": True, "shot_count": 2},
+        }, 6)
+
+        self.assertFalse(report["passed"])
+        self.assertTrue(any("2 visible compositions" in item for item in report["errors"]))
+
+    def test_scene_edit_with_enough_visible_compositions_passes(self):
+        report = enforce_minimum_visible_compositions({
+            "passed": True,
+            "errors": [],
+            "cuts": {"available": True, "shot_count": 4},
+        }, 6)
+
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["errors"], [])
     def test_detects_intersecting_text_boxes(self):
         rows = [
             {"level": "5", "text": "ENTRY", "left": "10", "top": "10", "width": "100", "height": "30"},
