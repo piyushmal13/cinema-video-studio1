@@ -60,6 +60,7 @@ def main() -> int:
         "stage": args.stage,
         "message": args.message[:500],
         "notify": not args.quiet,
+        "run_id": os.environ.get("GITHUB_RUN_ID", "").strip(),
     }).encode("utf-8")
     request = urllib.request.Request(
         base + "/internal/progress",

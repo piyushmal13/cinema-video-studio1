@@ -407,6 +407,59 @@ test("sends the studio menu with live news and daily buttons", async () => {
   assert.ok(buttons.some((button) => button.callback_data === "menu:reference"));
   assert.ok(buttons.some((button) => button.callback_data === "menu:product"));
   assert.ok(buttons.some((button) => button.callback_data === "menu:series"));
+  assert.ok(buttons.some((button) => button.callback_data === "menu:stop"));
+});
+
+test("stop command cancels the tracked GitHub run and never queues a render", async () => {
+  const calls = [];
+  const kv = memoryKV({
+    "active-job:123": "telegram-42",
+    "job:telegram-42": JSON.stringify({
+      request_id: "telegram-42",
+      chat_id: "123",
+      stage: "assembly",
+      run_id: "48966834124",
+      message: "Rendering",
+    }),
+  });
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body, method: init?.method });
+    if (String(url).includes("/actions/runs/48966834124/cancel")) {
+      return new Response(null, { status: 202 });
+    }
+    return new Response(null, { status: 200 });
+  };
+
+  const response = await worker.fetch(
+    makeRequest({ chat: { id: 123 }, text: "/stop" }),
+    makeEnv({ PROMPT_CONTEXT_KV: kv })
+  );
+
+  assert.equal(response.status, 200);
+  assert.ok(calls.some((call) => call.url.includes("/actions/runs/48966834124/cancel")));
+  assert.equal(calls.some((call) => call.url.includes("/dispatches")), false);
+  const job = JSON.parse(kv.values.get("job:telegram-42"));
+  assert.equal(job.stage, "cancelled");
+  assert.equal(job.cancel_requested, true);
+});
+
+test("unknown slash commands show the menu and never become production prompts", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: init?.body });
+    return new Response(null, { status: 200 });
+  };
+
+  const response = await worker.fetch(
+    makeRequest({ chat: { id: 123 }, text: "/stpo" }),
+    makeEnv({ PROMPT_CONTEXT_KV: memoryKV() })
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.some((call) => call.url.includes("/dispatches")), false);
+  const sent = JSON.parse(calls.find((call) => call.url.includes("sendMessage")).body);
+  assert.match(sent.text, /Unknown command/i);
+  assert.ok(sent.reply_markup);
 });
 
 test("a bare slash opens the production menu", async () => {

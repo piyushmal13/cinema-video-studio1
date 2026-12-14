@@ -154,6 +154,7 @@ jobs:
             {"command":"news","description":"Choose a live IFX news story"},
             {"command":"daily","description":"Create today’s market update"},
             {"command":"status","description":"Check the latest production"},
+            {"command":"stop","description":"Cancel the active production"},
             {"command":"forget","description":"Clear saved prompt context"}
           ]'
           curl --fail-with-body -sS -X POST \
