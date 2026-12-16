@@ -293,7 +293,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const editingStyle = String(videoData.editingStyle || '');
   const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
   const scenes = videoData.scenes || [];
-  const productMotionActive = scenes.some((scene) => scene.productMotion
+  const selfContainedGraphicActive = scenes.some((scene) => (scene.productMotion || String(scene.mediaMode || '').toLowerCase() === 'graphic')
     && frame >= Math.round(scene.startSec * fps) && frame < Math.round(scene.endSec * fps));
   const productionCastSeed = stableCastSeed(
     `${String(videoData.jobId || videoData.title || 'studio')}|${videoData.brandTag || 'brand'}`,
@@ -357,7 +357,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
           // Those scenes need a full-frame semantic visual, not the normal
           // lower-third director laid over an empty gradient. ViralScene owns
           // the complete composition and selects diagrams, comparisons,
-          // timelines, value-free 3D forms and type choreography from the
+          // supplied data and type choreography from the
           // scene's meaning without inventing market data.
           const authoredGraphic = String(scene.mediaMode || '').toLowerCase() === 'graphic';
           // Cap the cast at two appearances per film: after that the beat
@@ -530,14 +530,14 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         })}
       </TransitionSeries>
 
-      {!productMotionActive && (
+      {!selfContainedGraphicActive && (
         <>
           <ProductionSignature primaryMotif={videoData.motionSignature || ''} accentColor={themeColor} />
           <EditorialAtmosphere />
         </>
       )}
 
-      {videoData.brandTag && !productMotionActive && (
+      {videoData.brandTag && !selfContainedGraphicActive && (
         <div
           style={{
             position: 'absolute',

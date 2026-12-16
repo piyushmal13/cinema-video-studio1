@@ -100,6 +100,44 @@ def enforce_minimum_visible_compositions(
 
 
 
+def inspect_planned_boundaries(video: str, scenes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Measure RGB changes around planned cuts, including equal-luma colours."""
+    import numpy as np
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"available": False}
+    evidence = []
+    try:
+        for previous, scene in zip(scenes, scenes[1:]):
+            boundary = float(scene["startSec"])
+            # Renderer transitions span up to ten 30fps frames centered on
+            # the boundary. Inspect settled frames on both sides of a blend.
+            offset = 0.06 if previous.get("transitionStyle", "cut") == "cut" else 0.22
+            frames = []
+            for timestamp in (max(0, boundary - offset), boundary + offset):
+                result = subprocess.run([
+                    ffmpeg, "-v", "error", "-ss", str(timestamp), "-i", video,
+                    "-vf", "scale=96:96", "-frames:v", "1", "-f", "rawvideo",
+                    "-pix_fmt", "rgb24", "-",
+                ], capture_output=True, timeout=30, check=True)
+                frames.append(np.frombuffer(result.stdout, np.uint8).reshape(96, 96, 3).astype(float))
+            delta = np.abs(frames[0] - frames[1])
+            changed = float((delta.mean(axis=2) > 12).mean())
+            mean = float(delta.mean())
+            evidence.append({
+                "atSec": boundary, "meanRgbDelta": round(mean, 3),
+                "changedArea": round(changed, 3), "visible": mean >= 6 and changed >= 0.12,
+            })
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return {"available": False}
+    return {
+        "available": True, "method": "planned_rgb_boundaries",
+        "shot_count": 1 + sum(item["visible"] for item in evidence),
+        "boundaries": evidence,
+    }
+
+
 def overlapping_boxes(rows: list[dict[str, Any]], threshold: float = 0.30) -> list[dict[str, Any]]:
     words = []
     for row in rows:
@@ -307,6 +345,16 @@ def main() -> int:
             render["cuts"] = {**cuts, "shot_count": len(matched) + 1, "matched_boundaries": matched}
     else:
         render = audit_render(args.video, expected_scenes=expected_scenes)
+    if plan_scenes and len(plan_scenes) >= 4:
+        evidence = inspect_planned_boundaries(args.video, plan_scenes)
+        if evidence.get("available"):
+            render["luma_cuts"] = render.get("cuts")
+            render["cuts"] = evidence
+            if evidence["shot_count"] >= max(2, round(len(plan_scenes) * 0.6)):
+                render["warnings"] = [
+                    warning for warning in render.get("warnings", [])
+                    if not (warning.startswith("Only ") and "shot changes were detected for" in warning)
+                ]
     report["render"] = enforce_minimum_visible_compositions(render, expected_scenes)
 
     # A hard-cut edit must actually show the cuts. If most planned boundaries

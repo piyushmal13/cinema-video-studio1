@@ -1,14 +1,41 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
 
 from scripts.render_quality_gate import (
     OCR_SAMPLE_WIDTH,
     apply_media_preflight_policy,
     enforce_minimum_visible_compositions,
     overlapping_boxes,
+    inspect_planned_boundaries,
 )
 
 
 class RenderQualityGateTests(unittest.TestCase):
+    def test_equal_luma_colour_cut_is_visible_in_rgb(self):
+        red = np.full((96, 96, 3), [255, 0, 0], dtype=np.uint8)
+        green = np.full((96, 96, 3), [0, 130, 0], dtype=np.uint8)
+        with patch("scripts.render_quality_gate.shutil.which", return_value="ffmpeg"), patch(
+            "scripts.render_quality_gate.subprocess.run",
+            side_effect=[SimpleNamespace(stdout=red.tobytes()), SimpleNamespace(stdout=green.tobytes())],
+        ):
+            report = inspect_planned_boundaries("film.mp4", [{"startSec": 0}, {"startSec": 2}])
+        self.assertEqual(report["shot_count"], 2)
+        self.assertGreater(report["boundaries"][0]["changedArea"], 0.9)
+
+    def test_small_caption_change_does_not_count_as_a_composition(self):
+        before = np.zeros((96, 96, 3), dtype=np.uint8)
+        after = before.copy()
+        after[5:12, 5:12] = 255
+        with patch("scripts.render_quality_gate.shutil.which", return_value="ffmpeg"), patch(
+            "scripts.render_quality_gate.subprocess.run",
+            side_effect=[SimpleNamespace(stdout=before.tobytes()), SimpleNamespace(stdout=after.tobytes())],
+        ):
+            report = inspect_planned_boundaries("film.mp4", [{"startSec": 0}, {"startSec": 2}])
+        self.assertEqual(report["shot_count"], 1)
+
     def test_collapsed_scene_edit_fails_regardless_of_transition_style(self):
         report = enforce_minimum_visible_compositions({
             "passed": True,
