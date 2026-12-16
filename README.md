@@ -311,3 +311,14 @@ This workspace also ships a curated free skills library and a question-and-answe
 - `AGENTS.md` — skills-first routing guide for AI agents, including the official n8n protocol.
 - `stack/FREE_STACK.md` — free and open-source stack map with limits; `stack/mcp.example.json` — free MCP client example; `stack/install-free-stack.sh` — readiness check and helpers.
 - `qa/` — Markdown questions and answers grouped by field, with an offline viewer (`qa/index.html`) and CLI (`python3 qa/qa.py`). Start here to solve and file each problem: `qa/<field>/<slug>.md`.
+
+## Project 01: ProfileForge — LinkedIn Authority Engine
+
+`profileforge/` turns a LinkedIn profile's own posts into voice-matched drafts, rendered visuals and an approval queue, then publishes through the official LinkedIn API or a manual export. It runs on the Python standard library (Pillow optional for PNG), SQLite storage and no scraping. See [profileforge/README.md](profileforge/README.md).
+
+```bash
+python3 -m profileforge.server --host 127.0.0.1 --port 8765
+python3 -m unittest discover -s profileforge/tests -v
+```
+
+Importable n8n workflows are in `profileforge/workflows/`.

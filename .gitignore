@@ -26,3 +26,7 @@ agent/
 # Prepared standalone bundle for the N8N-originals repository and vendor cache
 n8n-originals/
 .tmp-vendor/
+
+# ProfileForge runtime data and local secrets
+profileforge/data/
+profileforge/.env

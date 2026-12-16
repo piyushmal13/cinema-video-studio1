@@ -67,3 +67,9 @@ python3 qa/qa.py serve --port 8000
 ```
 
 Then open `qa/index.html` or `http://localhost:8000/`. Start each new problem by searching `qa/` first so the same problem is not solved twice.
+
+## Project 01: ProfileForge — LinkedIn Authority Engine
+
+- Code: `profileforge/` — `server.py` (HTTP + UI), `engine.py` (orchestration and approval state machine), `agents.py` (VoiceAnalyst, Strategist, IdeaMiner, PostWriter, Critic), `ingest.py` (paste / CSV / JSON / demo), `renderer.py` (SVG + PNG), `publisher.py` (official LinkedIn API + manual export), `llm.py` (optional free OpenAI-compatible provider), `static/` (offline UI), `workflows/` (n8n JSON), `tests/`.
+- Run: `python3 -m profileforge.server --host 0.0.0.0 --port 3001` for preview, or `--host 127.0.0.1 --port 8765` locally. Tests: `python3 -m unittest discover -s profileforge/tests -v`.
+- Rules: never bypass the approval gate; never scrape LinkedIn or bypass login; keep LLM and LinkedIn keys in environment variables only (see `profileforge/.env.example`); keep the publisher honest when credentials are missing.
