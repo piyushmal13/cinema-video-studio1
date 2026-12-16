@@ -1,7 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ArrowUpRight, BookOpen, Check, FileText, MousePointer2, PenLine } from 'lucide-react';
-import type { ProductMotion, SceneItem } from '../types';
+import type { MotionTrack, ProductMotion, SceneItem } from '../types';
 
 type Pose = { x: number; y: number; scale: number; yaw: number; pitch: number };
 const poses: Record<ProductMotion['phase'], Pose> = {
@@ -10,7 +10,7 @@ const poses: Record<ProductMotion['phase'], Pose> = {
   action: { x: -10, y: -16, scale: 1.03, yaw: 0, pitch: 0 },
   reveal: { x: 0, y: 6, scale: 0.91, yaw: 0, pitch: 0 },
   detail: { x: 0, y: -12, scale: 1.03, yaw: 0, pitch: 0 },
-  end: { x: 0, y: -26, scale: 0.84, yaw: -9, pitch: 8 },
+  end: { x: 0, y: 26, scale: 0.84, yaw: -9, pitch: 8 },
 };
 const startPose = { x: -32, y: 92, scale: 1.09, yaw: -15, pitch: 7 };
 const drift: Record<ProductMotion['phase'], Pose> = {
@@ -66,7 +66,9 @@ export const ProductMotionStage: React.FC<{
   duration: number;
   themeColor: string;
   brand?: string;
-}> = ({ scene, motion, previous, duration, themeColor, brand }) => {
+  motionTrack?: MotionTrack;
+  shadowIntensity?: number;
+}> = ({ scene, motion, previous, duration, themeColor, brand, motionTrack, shadowIntensity }) => {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const landscape = width > height;
@@ -91,11 +93,30 @@ export const ProductMotionStage: React.FC<{
   const followThrough = ease(seconds, Math.min(0.3, durationSec * 0.14), durationSec * 1.03);
   const swayX = Math.sin(seconds * 1.25) * 8;
   const swayY = Math.cos(seconds * 1.05) * 7;
+  // Motion track from the final-cut desk: the crop travels from the start
+  // focus point to the end focus point while easing in a slow push-in.
+  const track = motionTrack;
+  const trackX = track
+    ? interpolate(followThrough, [0, 1], [
+      (0.5 - (track.start?.x ?? 0.5)) * width * 0.28,
+      (0.5 - (track.end?.x ?? 0.5)) * width * 0.28,
+    ])
+    : 0;
+  const trackY = track
+    ? interpolate(followThrough, [0, 1], [
+      (0.5 - (track.start?.y ?? 0.5)) * height * 0.16,
+      (0.5 - (track.end?.y ?? 0.5)) * height * 0.16,
+    ])
+    : 0;
+  const trackZoom = track
+    ? interpolate(followThrough, [0, 1], [track.zoomStart ?? 1.03, track.zoomEnd ?? 1.12])
+    : 1;
+  const shadowStrength = Math.max(0, Math.min(1, Number(shadowIntensity ?? 0.45) || 0.45));
   const camera = {
-    x: blend(from.x + inherited.x, to.x, stageEase) + travel.x * followThrough + swayX,
-    y: blend(from.y + inherited.y, to.y, stageEase) + travel.y * followThrough + swayY,
-    scale: blend(from.scale + inherited.scale, to.scale, stageEase) + travel.scale * followThrough
-      + Math.sin(seconds * 1.6) * 0.012,
+    x: blend(from.x + inherited.x, to.x, stageEase) + travel.x * followThrough + swayX + trackX,
+    y: blend(from.y + inherited.y, to.y, stageEase) + travel.y * followThrough + swayY + trackY,
+    scale: (blend(from.scale + inherited.scale, to.scale, stageEase) + travel.scale * followThrough
+      + Math.sin(seconds * 1.6) * 0.012) * (1 + (trackZoom - 1) * 0.72),
     yaw: blend(from.yaw + inherited.yaw, to.yaw, stageEase) + travel.yaw * followThrough
       + Math.sin(seconds * 0.9) * 0.8,
     pitch: blend(from.pitch + inherited.pitch, to.pitch, stageEase) + travel.pitch * followThrough
@@ -118,7 +139,7 @@ export const ProductMotionStage: React.FC<{
   const noteProgress = phase === 'action' ? committed
     : phase === 'reveal' || phase === 'detail' ? 1 : 0;
   const stageTop = landscape ? 49 : 58;
-  const endTop = landscape ? 58 : 68;
+  const endTop = landscape ? 62 : 74;
   const panelTop = blend(previous?.phase === 'end' ? endTop : stageTop, end ? endTop : stageTop, stageEase);
   const headlineSize = (landscape ? 83 : 131) * (scene.headline.length > 48 ? 0.65 : scene.headline.length > 26 ? 0.82 : 1);
   const textOpacity = opening ? 1 : 0.48 + arrival * 0.52;
@@ -186,6 +207,12 @@ export const ProductMotionStage: React.FC<{
         backgroundPositionX: `${(seconds * 14) % 86}px`,
       }} />
 
+      {/* Dark top scrim so the headline keeps contrast over the bright glow. */}
+      <div style={{
+        position: 'absolute', left: 0, right: 0, top: 0, height: end ? '58%' : '44%',
+        background: 'linear-gradient(180deg, rgba(5,3,18,0.64) 0%, rgba(5,3,18,0.34) 52%, transparent 100%)',
+        zIndex: 2, pointerEvents: 'none',
+      }} />
       <div style={{
         position: 'absolute', left: landscape ? '7%' : '9%', right: end || !landscape ? '9%' : '54%',
         top: end ? '33%' : landscape ? '28%' : '13%', zIndex: 3,
@@ -201,7 +228,7 @@ export const ProductMotionStage: React.FC<{
         <div style={{
           fontFamily: '"Noto Serif", Georgia, serif', fontSize: headlineSize, lineHeight: 0.99,
           fontWeight: 500, letterSpacing: '-0.055em', textWrap: 'balance', overflowWrap: 'anywhere',
-          color: '#fff7ee', textShadow: `0 18px 54px ${alpha('#05020f', 0.65)}`,
+          color: '#fff7ee', textShadow: `0 2px 8px ${alpha('#05020f', 0.85)}, 0 14px 42px ${alpha('#05020f', 0.72)}, 0 0 90px ${alpha('#05020f', 0.45)}`,
         }}>{scene.headline}</div>
         {scene.subline && (
           <div style={{
@@ -211,6 +238,7 @@ export const ProductMotionStage: React.FC<{
             background: end ? accent : undefined,
             padding: end ? '12px 24px' : 0, borderRadius: end ? 999 : 0,
             boxShadow: end ? `0 18px 44px ${alpha(accent, 0.42)}` : undefined,
+            textShadow: end ? undefined : `0 2px 12px ${alpha('#05020f', 0.85)}`,
           }}>
             {scene.subline}
             {end && <ArrowUpRight size={landscape ? 29 : 39} strokeWidth={1.9} />}
@@ -218,17 +246,24 @@ export const ProductMotionStage: React.FC<{
         )}
       </div>
 
+      {/* Soft feathered contact shadow under the panel; depth scales with the desk's shadow direction. */}
+      <div style={{
+        position: 'absolute', left: landscape ? '70%' : '47%', top: `${panelTop + (end ? 14.4 : 15.8)}%`,
+        width: stageWidth * 0.9, height: 150, transform: 'translate(-50%, -50%)',
+        background: `radial-gradient(ellipse at 50% 50%, ${alpha('#03010a', 0.6 + shadowStrength * 0.32)} 0%, ${alpha('#03010a', 0.28)} 44%, transparent 74%)`,
+        filter: 'blur(20px)', zIndex: 2, opacity: end ? 0.45 : 1, pointerEvents: 'none',
+      }} />
       <div style={{
         position: 'absolute', width: stageWidth, height: panelHeight,
         left: landscape ? '70%' : '47%', top: `${panelTop}%`,
-        opacity: end ? blend(0.72, 0.18, stageEase) : 1,
+        opacity: end ? blend(0.72, 0.34, stageEase) : 1,
         transform: `translate(-50%, -50%) translate(${camera.x}px, ${camera.y}px) perspective(1650px) rotateX(${camera.pitch}deg) rotateY(${camera.yaw}deg) scale(${camera.scale})`,
         transformStyle: 'preserve-3d', zIndex: 4,
       }}>
         <div style={{
           position: 'absolute', inset: 0, backgroundColor: paper, color: ink,
           borderRadius: 25, border: `1px solid ${alpha('#ffffff', 0.9)}`,
-          boxShadow: `0 38px 100px ${alpha('#05020f', 0.72)}, 0 0 0 1px ${alpha(accent, 0.22)}, 0 0 70px ${alpha(accent, 0.22)}`,
+          boxShadow: `0 ${30 + shadowStrength * 20}px ${84 + shadowStrength * 70}px ${alpha('#05020f', 0.6 + shadowStrength * 0.26)}, 0 8px 22px ${alpha('#05020f', 0.42)}, 0 0 0 1px ${alpha(accent, 0.22)}, 0 0 70px ${alpha(accent, 0.22)}`,
           overflow: 'hidden',
         }}>
           {/* Live progress rail on the panel edge. */}
@@ -245,7 +280,7 @@ export const ProductMotionStage: React.FC<{
             <div style={{ display: 'flex', alignItems: 'center', gap: 17, minWidth: 0 }}>
               <FileText size={30} strokeWidth={1.8} style={{ flexShrink: 0, color: accent }} />
               <div style={{ fontWeight: 760, fontSize: 32, letterSpacing: '-0.035em', lineHeight: 1.08 }}>
-                {(branded && brand) || items[activeFocus]}
+                {brand || items[activeFocus]}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 7, paddingLeft: 18 }}>
@@ -260,10 +295,12 @@ export const ProductMotionStage: React.FC<{
           </div>
           <div style={{
             position: 'absolute', bottom: 0, height: noteArea, display: 'flex', flexDirection: 'column',
-            justifyContent: 'center', gap: 13, left: 36, right: 36, color: '#4d4564',
+            justifyContent: 'center', gap: 13, left: 0, right: 0, padding: '0 36px', zIndex: 5,
+            background: `linear-gradient(180deg, ${alpha(paper, 0)} 0%, ${paper} 26%, ${paper} 100%)`,
+            color: '#4d4564',
           }}>
-            <div style={{ fontFamily: mono, fontSize: 19, color: accent, fontWeight: 700 }}>
-              {noteProgress > 0 && motion.exampleNote ? 'ILLUSTRATION · EXAMPLE NOTE' : 'PRODUCT ILLUSTRATION'}
+            <div style={{ fontFamily: mono, fontSize: 19, color: accent, fontWeight: 700, letterSpacing: '0.04em' }}>
+              {motion.exampleNote && noteProgress > 0 ? 'ILLUSTRATION · EXAMPLE NOTE' : 'WORKFLOW · ILLUSTRATION'}
             </div>
             {motion.exampleNote && (
               <div style={{

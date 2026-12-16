@@ -408,6 +408,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                         duration={durationFrames}
                         themeColor={themeColor}
                         brand={videoData.brandTag}
+                        motionTrack={scene.finalCut?.motionTrack}
+                        shadowIntensity={scene.finalCut?.shadowIntensity}
                       />
                     </SceneChoreography>
                   ) : (

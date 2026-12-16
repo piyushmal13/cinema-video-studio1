@@ -153,17 +153,17 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
     const progress = clamp01(frame / (fps * 1.3));
     overlays.push(
       <svg key="diagram" viewBox="0 0 400 700" preserveAspectRatio="none" style={{
-        position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.75,
+        position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.72,
       }}>
         <g stroke={accent} strokeWidth="2" fill="none">
-          <path d="M80 500 L200 380 L320 470" strokeDasharray="460" strokeDashoffset={460 * (1 - progress)} />
-          <path d="M200 380 L200 230" strokeDasharray="180" strokeDashoffset={180 * (1 - clamp01(progress * 1.3 - 0.25))} />
+          <path d="M92 430 L200 330 L312 404" strokeDasharray="460" strokeDashoffset={460 * (1 - progress)} />
+          <path d="M200 330 L200 180" strokeDasharray="180" strokeDashoffset={180 * (1 - clamp01(progress * 1.3 - 0.25))} />
         </g>
         {[
-          { x: 80, y: 500, show: 0.05 },
-          { x: 200, y: 380, show: 0.25 },
-          { x: 320, y: 470, show: 0.45 },
-          { x: 200, y: 230, show: 0.7 },
+          { x: 92, y: 430, show: 0.05 },
+          { x: 200, y: 330, show: 0.25 },
+          { x: 312, y: 404, show: 0.45 },
+          { x: 200, y: 180, show: 0.7 },
         ].map((node, index) => (
           <circle key={index} cx={node.x} cy={node.y} r={progress >= node.show ? 9 : 0}
             fill={index === 3 ? '#fff' : accent} stroke="#fff" strokeWidth="2" />
@@ -261,8 +261,8 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
       <AbsoluteFill
         key="finalcut-vignette"
         style={{
-          background: 'radial-gradient(ellipse at 50% 44%, transparent 42%, rgba(3,6,12,0.34) 74%, rgba(2,4,10,0.82) 100%)',
-          opacity: 0.42 + shadow * 0.42,
+          background: 'radial-gradient(ellipse at 50% 44%, transparent 42%, rgba(3,6,12,0.36) 74%, rgba(2,4,10,0.86) 100%)',
+          opacity: 0.46 + shadow * 0.42,
           mixBlendMode: 'multiply',
         }}
       />,
@@ -273,9 +273,9 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
       <AbsoluteFill
         key="finalcut-grade"
         style={{
-          background: `linear-gradient(135deg, ${warm ? 'rgba(255,178,94,0.16)' : 'rgba(255,255,255,0.05)'} 0%, transparent 42%, ${cool ? 'rgba(0,150,178,0.18)' : 'rgba(12,20,40,0.10)'} 100%)`,
+          background: `linear-gradient(135deg, ${warm ? 'rgba(255,168,84,0.24)' : 'rgba(255,255,255,0.06)'} 0%, transparent 44%, ${cool ? 'rgba(0,142,172,0.26)' : 'rgba(12,20,40,0.12)'} 100%)`,
           mixBlendMode: 'soft-light',
-          opacity: 0.82,
+          opacity: 0.9,
         }}
       />,
     );
@@ -288,34 +288,102 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
       const length = Math.max(0.12, Number(active.durationSec ?? 0.22));
       const progress = clamp01((seconds - active.atSec) / length);
       const strength = clamp01(Number(active.intensity ?? 0.5));
-      const fade = (1 - progress) * strength;
+      const fade = Math.pow(1 - progress, 1.35) * strength;
+      const event = active.event || 'light_pulse';
+      const rand = (n: number) => ((seed * 9301 + n * 49297) % 233280) / 233280;
       overlays.push(
         <React.Fragment key="finalcut-beat">
-          <AbsoluteFill
-            style={{
-              background: `radial-gradient(circle at ${active.event === 'light_pulse' || active.event === 'particle_burst' ? '68% 24%' : '50% 44%'}, #ffffff 0%, ${accent}66 24%, transparent 64%)`,
-              opacity: fade * (active.event === 'shadow_shift' ? 0.10 : 0.22),
-              mixBlendMode: 'screen',
-            }}
-          />
-          {(active.event === 'punch_in' || active.event === 'speed_ramp') && (
+          {event !== 'particle_burst' && (
+            <AbsoluteFill
+              style={{
+                background: `radial-gradient(circle at ${event === 'light_pulse' ? '68% 26%' : '50% 44%'}, #ffffff 0%, ${accent}66 24%, transparent 64%)`,
+                opacity: fade * (event === 'shadow_shift' ? 0.12 : 0.24),
+                mixBlendMode: 'screen',
+              }}
+            />
+          )}
+          {event === 'particle_burst' && (
+            <AbsoluteFill style={{ background: `radial-gradient(circle at 48% 38%, ${accent}44 0%, transparent 54%)`, opacity: fade * 0.55, mixBlendMode: 'screen' }}>
+              {Array.from({ length: 16 }).map((_, index) => {
+                const angle = rand(index) * Math.PI * 2;
+                const distance = (18 + rand(index + 40) * 36) * progress;
+                const size = 4 + rand(index + 80) * 8;
+                return (
+                  <div key={`p-${index}`} style={{
+                    position: 'absolute', left: `${48 + Math.cos(angle) * distance}%`, top: `${38 + Math.sin(angle) * distance * 0.72}%`,
+                    width: size, height: size, borderRadius: '50%',
+                    background: index % 3 === 0 ? '#ffffff' : accent,
+                    boxShadow: `0 0 ${size * 2.2}px ${accent}`,
+                    opacity: fade * (0.75 + rand(index + 120) * 0.25),
+                    transform: `translate(-50%, -50%) scale(${1 - progress * 0.4})`,
+                  }} />
+                );
+              })}
+            </AbsoluteFill>
+          )}
+          {event === 'glitch_hit' && [0, 1, 2, 3].map((index) => {
+            const top = 14 + rand(index + 200) * 66;
+            const shift = (rand(index + 210) - 0.5) * 90 * (0.4 + progress);
+            return (
+              <div key={`g-${index}`} style={{
+                position: 'absolute', left: '-6%', right: '-6%', top: `${top}%`,
+                height: 4 + (index % 2) * 5, background: index % 2 ? '#ffffffdd' : `${accent}cc`,
+                transform: `translateX(${shift}px)`, mixBlendMode: 'screen', opacity: fade * 0.85,
+              }} />
+            );
+          })}
+          {event === 'speed_ramp' && (
+            <AbsoluteFill style={{ overflow: 'hidden' }}>
+              {Array.from({ length: 12 }).map((_, index) => {
+                const angle = (index / 12) * 360 + 9;
+                const radius = 18 + progress * 48 + rand(index + 300) * 14;
+                return (
+                  <div key={`sp-${index}`} style={{
+                    position: 'absolute', left: '50%', top: '46%', width: `${24 + rand(index + 320) * 26}%`, height: 2,
+                    transformOrigin: '0 50%', transform: `rotate(${angle}deg) translateX(${radius * 0.55}%)`,
+                    background: `linear-gradient(90deg, transparent, ${index % 2 ? '#ffffffe6' : accent})`,
+                    opacity: fade * 0.7,
+                  }} />
+                );
+              })}
+            </AbsoluteFill>
+          )}
+          {event === 'shadow_shift' && (
+            <AbsoluteFill
+              style={{
+                background: `linear-gradient(${115 + progress * 40}deg, transparent 34%, rgba(3,6,12,0.52) 50%, transparent 66%)`,
+                transform: `translateX(${(0.5 - progress) * 22}%)`,
+                opacity: 0.75 * (0.4 + strength * 0.6) * (1 - progress * 0.35),
+              }}
+            />
+          )}
+          {event === 'light_pulse' && (
+            <div style={{
+              position: 'absolute', left: `${62 - progress * 24}%`, top: '22%', width: '36%', height: 3,
+              transform: 'rotate(-8deg)',
+              background: `linear-gradient(90deg, transparent, #ffffffdd, ${accent}, transparent)`,
+              filter: 'blur(0.6px)', opacity: fade * 0.9,
+            }} />
+          )}
+          {(event === 'punch_in' || event === 'speed_ramp') && (
             <div
               style={{
                 position: 'absolute', inset: '5%',
                 border: `2px solid ${accent}`,
                 borderRadius: 26,
-                opacity: fade * 0.36,
+                opacity: fade * 0.42,
                 transform: `scale(${0.94 + progress * 0.08})`,
+                boxShadow: `0 0 28px ${accent}55`,
               }}
             />
           )}
-          {active.event === 'caption_pop' && (
+          {event === 'caption_pop' && (
             <div
               style={{
-                position: 'absolute', left: '8%', top: isLandscape ? '18%' : '21%',
-                width: 6 + progress * 54, height: 3,
-                borderRadius: 2, background: accent,
-                opacity: fade * 0.9,
+                position: 'absolute', left: '8%', top: isLandscape ? '18%' : '23%',
+                width: `${6 + progress * 58}%`, height: 5,
+                borderRadius: 3, background: `linear-gradient(90deg, ${accent}, ${accent}cc 55%, transparent)`,
+                boxShadow: `0 0 18px ${accent}88`, opacity: fade * 0.95,
               }}
             />
           )}
