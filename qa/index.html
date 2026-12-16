@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Problem Solver — Questions and Answers by Field</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --ink: #14181f;
+    --muted: #5b6675;
+    --line: #e3e7ee;
+    --accent: #2457e6;
+    --accent-soft: #eaf0ff;
+    --ok: #0f7b4f;
+    --warn: #9a5b00;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1218;
+      --panel: #171c25;
+      --ink: #eef2f8;
+      --muted: #9aa6b8;
+      --line: #2a3240;
+      --accent: #7ea6ff;
+      --accent-soft: #1d2942;
+      --ok: #5fd39c;
+      --warn: #f0b45a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  header {
+    padding: 28px 24px 18px;
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+  h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0; }
+  .layout {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 20px;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px 48px;
+  }
+  aside {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+  .field-btn {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font: inherit;
+  }
+  .field-btn:hover { background: var(--bg); }
+  .field-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .count { color: var(--muted); font-size: 12px; }
+  main { min-width: 0; }
+  .toolbar { display: flex; gap: 10px; margin-bottom: 14px; }
+  input[type="search"] {
+    flex: 1;
+    padding: 11px 13px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
+  }
+  input[type="search"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .meta { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    margin-bottom: 10px;
+    padding: 14px 16px;
+  }
+  .card summary {
+    cursor: pointer;
+    font-weight: 600;
+    list-style: none;
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .card summary::-webkit-details-marker { display: none; }
+  .card summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 18px; }
+  .card[open] summary::after { content: "–"; }
+  .q { flex: 1; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .badge.field { background: var(--bg); color: var(--muted); }
+  .badge.open { background: #fff1d6; color: var(--warn); }
+  @media (prefers-color-scheme: dark) { .badge.open { background: #3a2a12; } }
+  .answer { margin: 12px 0 0; }
+  .details {
+    white-space: pre-wrap;
+    margin: 12px 0 0;
+    padding: 12px;
+    background: var(--bg);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .sources { margin: 10px 0 0; font-size: 12px; color: var(--muted); word-break: break-word; }
+  .sources a { color: var(--accent); }
+  .empty {
+    background: var(--panel);
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+    padding: 28px;
+    text-align: center;
+    color: var(--muted);
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; }
+  footer { max-width: 1180px; margin: 0 auto; padding: 0 24px 32px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; padding: 0 14px 32px; }
+    aside { position: static; display: flex; flex-wrap: wrap; gap: 4px; }
+    .field-btn { width: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Problem Solver — Questions &amp; Answers by Field</h1>
+  <p class="sub">Every solved problem is one Markdown file in <code>qa/&lt;field&gt;/</code>. Search, open a question, read the answer.</p>
+</header>
+<div class="layout">
+  <aside id="fields" aria-label="Fields"></aside>
+  <main>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search questions, answers, tags…" aria-label="Search questions and answers">
+    </div>
+    <p class="meta" id="meta"></p>
+    <div id="list"></div>
+  </main>
+</div>
+<footer>Offline viewer — no network requests, no trackers. Add entries with <code>python3 qa/qa.py add …</code>.</footer>
+<script src="data.js"></script>
+<script>
+(function () {
+  const data = window.QA_DATA || { fields: [], entries: [] };
+  const state = { field: "all", query: "" };
+  const fieldsEl = document.getElementById("fields");
+  const listEl = document.getElementById("list");
+  const metaEl = document.getElementById("meta");
+  const searchEl = document.getElementById("search");
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function renderFields() {
+    fieldsEl.textContent = "";
+    const counts = { all: data.entries.length };
+    data.fields.forEach((f) => (counts[f.id] = 0));
+    data.entries.forEach((e) => (counts[e.field] = (counts[e.field] || 0) + 1));
+    const items = [{ id: "all", name: "All fields" }].concat(data.fields);
+    items.forEach((f) => {
+      const btn = el("button", "field-btn" + (state.field === f.id ? " active" : ""));
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(state.field === f.id));
+      btn.appendChild(el("span", "", f.name));
+      btn.appendChild(el("span", "count", String(counts[f.id] || 0)));
+      btn.addEventListener("click", () => { state.field = f.id; render(); });
+      fieldsEl.appendChild(btn);
+    });
+  }
+
+  function render() {
+    renderFields();
+    const q = state.query.trim().toLowerCase();
+    const fieldNames = Object.fromEntries(data.fields.map((f) => [f.id, f.name]));
+    const entries = data.entries.filter((e) => {
+      if (state.field !== "all" && e.field !== state.field) return false;
+      if (!q) return true;
+      const hay = [e.field, fieldNames[e.field] || "", e.question, e.answer, (e.tags || []).join(" "), e.details || ""].join(" ").toLowerCase();
+      return hay.includes(q);
+    });
+    metaEl.textContent = entries.length + " of " + data.entries.length + " questions" + (q ? ' matching "' + state.query.trim() + '"' : "");
+    listEl.textContent = "";
+    if (!entries.length) {
+      listEl.appendChild(el("div", "empty", data.entries.length ? "No question matches this field and search." : "No entries yet. Add one with python3 qa/qa.py add …"));
+      return;
+    }
+    let lastField = null;
+    entries.forEach((e) => {
+      if (e.field !== lastField && state.field === "all") {
+        lastField = e.field;
+        const heading = el("h2", "", fieldNames[e.field] || e.field);
+        heading.style.fontSize = "14px";
+        heading.style.margin = "18px 0 8px";
+        heading.style.color = "var(--muted)";
+        heading.style.textTransform = "uppercase";
+        heading.style.letterSpacing = "0.04em";
+        listEl.appendChild(heading);
+      }
+      const card = el("details", "card");
+      card.id = e.field + "--" + e.slug;
+      const summary = el("summary");
+      summary.appendChild(el("span", "q", e.question));
+      card.appendChild(summary);
+      const badges = el("div", "badges");
+      badges.appendChild(el("span", "badge field", fieldNames[e.field] || e.field));
+      if (e.status === "open") badges.appendChild(el("span", "badge open", "open"));
+      (e.tags || []).forEach((t) => badges.appendChild(el("span", "badge", "#" + t)));
+      card.appendChild(badges);
+      card.appendChild(el("p", "answer", e.answer));
+      if (e.details && e.details !== "Add notes, commands or caveats here.") {
+        card.appendChild(el("pre", "details", e.details));
+      }
+      if (e.sources && e.sources.length) {
+        const src = el("div", "sources", "Sources: ");
+        e.sources.forEach((s, i) => {
+          if (i) src.appendChild(document.createTextNode(" · "));
+          const a = el("a", "", s);
+          a.href = s;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          src.appendChild(a);
+        });
+        card.appendChild(src);
+      }
+      const file = el("div", "sources", "File: qa/" + e.file + " · updated " + e.updated);
+      card.appendChild(file);
+      listEl.appendChild(card);
+    });
+  }
+
+  searchEl.addEventListener("input", () => { state.query = searchEl.value; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -302,3 +302,12 @@ See [`docs/ZERO_BUDGET_GPU_WORKER_ARCHITECTURE.md`](docs/ZERO_BUDGET_GPU_WORKER_
 ### Live progress and job status
 
 The Telegram coordinator now supports authenticated production-stage callbacks and `/status` job lookup when Cloudflare KV is bound. See [docs/TELEGRAM_PRODUCTION_MACHINE_SETUP.md](docs/TELEGRAM_PRODUCTION_MACHINE_SETUP.md) for the required Cloudflare secrets, GitHub Actions variables, setup commands and end-to-end acceptance test. The repository does not deploy Cloudflare or change the Telegram webhook automatically.
+
+## Free agent skills, stack and problem-solving Q&A base
+
+This workspace also ships a curated free skills library and a question-and-answer base for solving real problems one by one:
+
+- `skills/` — 153 free skills (official and community n8n packs, engineering workflow, design, docs, security, discovery), catalog in `skills/CATALOG.md`, upstream commits and licences in `skills/UPSTREAM.json`. A flat copy is installed in `.claude/skills/`.
+- `AGENTS.md` — skills-first routing guide for AI agents, including the official n8n protocol.
+- `stack/FREE_STACK.md` — free and open-source stack map with limits; `stack/mcp.example.json` — free MCP client example; `stack/install-free-stack.sh` — readiness check and helpers.
+- `qa/` — Markdown questions and answers grouped by field, with an offline viewer (`qa/index.html`) and CLI (`python3 qa/qa.py`). Start here to solve and file each problem: `qa/<field>/<slug>.md`.
