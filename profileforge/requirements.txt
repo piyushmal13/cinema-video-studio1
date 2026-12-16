@@ -1,3 +1,0 @@
-# ProfileForge has no hard third-party dependency. It uses the Python standard library.
-# Pillow is optional: it adds PNG rendering and LinkedIn image upload support.
-Pillow>=10.0.0

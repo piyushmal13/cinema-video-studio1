@@ -1,7 +1,5 @@
 # Cinema AI Film & Reels Studio
 
-> **Start here:** read [START_HERE.md](START_HERE.md) for the workspace map, the free skills library, the Q&A base and Project 01 (ProfileForge v2, prompt-injection shielded LinkedIn authority engine). ProfileForge docs: [profileforge/README.md](profileforge/README.md).
-
 Telegram-first video production built on the existing Cloudflare Worker, GitHub Actions, Python, FFmpeg, Remotion and optional Colab/Kaggle Wan worker. This upgrade improves the current pipeline incrementally rather than replacing the working infrastructure.
 
 ## Telegram prompt understanding
@@ -304,23 +302,3 @@ See [`docs/ZERO_BUDGET_GPU_WORKER_ARCHITECTURE.md`](docs/ZERO_BUDGET_GPU_WORKER_
 ### Live progress and job status
 
 The Telegram coordinator now supports authenticated production-stage callbacks and `/status` job lookup when Cloudflare KV is bound. See [docs/TELEGRAM_PRODUCTION_MACHINE_SETUP.md](docs/TELEGRAM_PRODUCTION_MACHINE_SETUP.md) for the required Cloudflare secrets, GitHub Actions variables, setup commands and end-to-end acceptance test. The repository does not deploy Cloudflare or change the Telegram webhook automatically.
-
-## Free agent skills, stack and problem-solving Q&A base
-
-This workspace also ships a curated free skills library and a question-and-answer base for solving real problems one by one:
-
-- `skills/` — 153 free skills (official and community n8n packs, engineering workflow, design, docs, security, discovery), catalog in `skills/CATALOG.md`, upstream commits and licences in `skills/UPSTREAM.json`. A flat copy is installed in `.claude/skills/`.
-- `AGENTS.md` — skills-first routing guide for AI agents, including the official n8n protocol.
-- `stack/FREE_STACK.md` — free and open-source stack map with limits; `stack/mcp.example.json` — free MCP client example; `stack/install-free-stack.sh` — readiness check and helpers.
-- `qa/` — Markdown questions and answers grouped by field, with an offline viewer (`qa/index.html`) and CLI (`python3 qa/qa.py`). Start here to solve and file each problem: `qa/<field>/<slug>.md`.
-
-## Project 01: ProfileForge — LinkedIn Authority Engine
-
-`profileforge/` turns a LinkedIn profile's own posts into voice-matched drafts, rendered visuals and an approval queue, then publishes through the official LinkedIn API or a manual export. It runs on the Python standard library (Pillow optional for PNG), SQLite storage and no scraping. See [profileforge/README.md](profileforge/README.md).
-
-```bash
-python3 -m profileforge.server --host 127.0.0.1 --port 8765
-python3 -m unittest discover -s profileforge/tests -v
-```
-
-Importable n8n workflows are in `profileforge/workflows/`.
