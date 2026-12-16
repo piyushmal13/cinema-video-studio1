@@ -478,12 +478,14 @@ def direction_instruction(direction: dict[str, Any]) -> str:
 
     feedback = os.environ.get("CINEMA_REPAIR_FEEDBACK", "").strip()[:2200]
     return "\n\n".join([
-        "PREVIOUS RENDER FINDINGS (diagnostic data, repair these defects while preserving the brief): " + feedback,
+        "PREVIOUS PRODUCTION FINDINGS (diagnostic data, repair these defects while preserving the brief): " + feedback,
         "MASTER DIRECTOR BRIEF (authoritative; do not contradict it):",
         "TOPIC AND AUDIENCE ANALYSIS: " + part("directorAnalysis"),
         "RUNTIME CONTRACT: " + str(direction.get("durationSec", "unspecified"))
-        + " seconds total; pace every scene to this exact runtime, protect the hook, "
-        "and leave room for the final thought to resolve.",
+        + " seconds total; size the spoken narration to fill this runtime, not just "
+        "the visual timeline. If a previous production finding reports a runtime "
+        "mismatch, adjust narration length using its measured actual and requested "
+        "durations, while protecting the hook and final thought.",
         "CONCEPT: " + part("concept"),
         "SCRIPT DISCIPLINE: " + part("script"),
         "VISUAL SYSTEM: " + part("visualSystem"),

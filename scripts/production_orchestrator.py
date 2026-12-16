@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -480,6 +481,38 @@ class ProductionOrchestrator:
                     "jobId": job_id,
                     "reason": attempts[-1]["detail"] if attempts else "unknown",
                 })
+                if stage == "generate":
+                    detail = attempts[-1]["detail"] if attempts else "generation verification failed"
+                    self.repair_feedback = {
+                        "stage": stage,
+                        "detail": detail[:600],
+                    }
+                    if "outside the requested" in detail:
+                        try:
+                            video_data = json.loads(
+                                (self.root / "public" / "video_data.json").read_text(
+                                    encoding="utf-8"
+                                )
+                            )
+                        except (OSError, ValueError):
+                            video_data = {}
+                        if isinstance(video_data, dict):
+                            requested = video_data.get("requestedDurationSec")
+                            actual = video_data.get("totalDurationSec")
+                            if (
+                                isinstance(requested, (int, float))
+                                and not isinstance(requested, bool)
+                                and isinstance(actual, (int, float))
+                                and not isinstance(actual, bool)
+                                and math.isfinite(requested)
+                                and math.isfinite(actual)
+                                and requested > 0
+                                and actual > 0
+                            ):
+                                self.repair_feedback.update({
+                                    "requestedDurationSec": requested,
+                                    "actualDurationSec": actual,
+                                })
                 if stage in {"media_preflight", "quality_gate", "frame_qa", "final_frame"}:
                     self.repair_feedback = {
                         "stage": stage,

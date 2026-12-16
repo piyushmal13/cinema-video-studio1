@@ -13,6 +13,8 @@ from edge_tts.exceptions import NoAudioReceived
 
 from scripts import generate_assets
 from scripts import setup_real_audio
+from scripts.master_director import direction_instruction
+from scripts.prompt_intent import parse_prompt_intent
 
 VALID_NARRATION = (
     "Across this short film, viewers get clear context before reaching the conclusion. "
@@ -36,6 +38,36 @@ class GenerateAssetsTests(unittest.TestCase):
         generate_assets._GEMINI_MODEL_COOLDOWN.clear()
         generate_assets.SCENE_MEDIA_FILES.clear()
         generate_assets.SCENE_MEDIA_CREDITS.clear()
+
+    def test_runtime_repair_scales_narration_target_from_measured_duration(self):
+        intent = parse_prompt_intent(
+            "--duration=45s Explain how a shipping port moves cargo",
+        )
+        feedback = json.dumps({
+            "stage": "generate",
+            "detail": "generated runtime 33.7s is outside the requested 45.0s target",
+            "requestedDurationSec": 45,
+            "actualDurationSec": 33.7,
+        })
+
+        repaired, max_words = generate_assets._apply_runtime_repair_feedback(
+            intent, feedback,
+        )
+
+        self.assertEqual(intent.min_narration_words, 115)
+        self.assertEqual(repaired.min_narration_words, 154)
+        self.assertEqual(repaired.target_words, "154 to 162 words (approximately 45 seconds)")
+        self.assertEqual(max_words, 162)
+
+    def test_runtime_repair_instruction_targets_spoken_duration(self):
+        with patch.dict(
+            os.environ,
+            {"CINEMA_REPAIR_FEEDBACK": '{"stage":"generate","detail":"runtime mismatch"}'},
+        ):
+            instruction = direction_instruction({"durationSec": 45})
+
+        self.assertIn("spoken narration to fill this runtime", instruction)
+        self.assertIn("measured actual and requested durations", instruction)
 
     @staticmethod
     def _scenes(count):

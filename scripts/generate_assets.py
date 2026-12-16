@@ -33,6 +33,7 @@ import edge_tts
 from gtts import gTTS
 if __package__:
     from .prompt_intent import (
+        PromptIntent,
         compose_story_prompt,
         parse_prompt_intent,
         validate_storyboard,
@@ -111,6 +112,7 @@ if __package__:
     )
 else:
     from prompt_intent import (
+        PromptIntent,
         compose_story_prompt,
         parse_prompt_intent,
         validate_storyboard,
@@ -2944,6 +2946,61 @@ def enforce_explainer_visuals(
     return scenes
 
 
+def _apply_runtime_repair_feedback(
+    intent: PromptIntent,
+    raw_feedback: str,
+) -> tuple[PromptIntent, int | None]:
+    if not raw_feedback.strip():
+        return intent, None
+    try:
+        feedback = json.loads(raw_feedback)
+    except ValueError as error:
+        raise ValueError("CINEMA_REPAIR_FEEDBACK must contain valid JSON.") from error
+    if not isinstance(feedback, dict):
+        raise ValueError("CINEMA_REPAIR_FEEDBACK must contain a JSON object.")
+    if feedback.get("stage") != "generate" or intent.input_mode == "script":
+        return intent, None
+
+    requested = feedback.get("requestedDurationSec")
+    actual = feedback.get("actualDurationSec")
+    if requested is None and actual is None:
+        return intent, None
+    if (
+        isinstance(requested, bool)
+        or not isinstance(requested, (int, float))
+        or not math.isfinite(requested)
+        or requested <= 0
+        or isinstance(actual, bool)
+        or not isinstance(actual, (int, float))
+        or not math.isfinite(actual)
+        or actual <= 0
+    ):
+        raise ValueError("Generation repair feedback has invalid runtime measurements.")
+
+    target_match = re.fullmatch(
+        r"(\d+) to (\d+) words \(approximately \d+ seconds\)",
+        intent.target_words,
+    )
+    if not target_match:
+        raise ValueError("Could not read the narration word range for runtime repair.")
+
+    scale = max(0.5, min(1.5, requested / actual))
+    minimum_words = max(30, math.ceil(int(target_match.group(1)) * scale))
+    maximum_words = max(
+        minimum_words + 5,
+        math.ceil(int(target_match.group(2)) * scale),
+    )
+    repaired_intent = replace(
+        intent,
+        min_narration_words=minimum_words,
+        target_words=(
+            f"{minimum_words} to {maximum_words} words "
+            f"(approximately {intent.duration_sec} seconds)"
+        ),
+    )
+    return repaired_intent, maximum_words
+
+
 def main():
     offline_mode = os.environ.get("CINEMA_OFFLINE") == "1"
     allow_generated = os.environ.get("CINEMA_GENERATIVE_MEDIA", "").strip().casefold() in {
@@ -3031,6 +3088,15 @@ def main():
         # generic topic classifier.
         topic_kind = "market_update"
     intent = with_default_language(intent, topic_kind, request_mode)
+    intent, repaired_max_narration_words = _apply_runtime_repair_feedback(
+        intent,
+        os.environ.get("CINEMA_REPAIR_FEEDBACK", ""),
+    )
+    max_narration_words = (
+        repaired_max_narration_words
+        if repaired_max_narration_words is not None
+        else round(intent.duration_sec * 2.7)
+    )
     set_active_topic_kind(topic_kind)
 
     # Format brainstorm tree: picks the directing playbook for this brief
@@ -3369,8 +3435,7 @@ def main():
                     is_hinglish,
                     min_words=1 if intent.input_mode == "script" else intent.min_narration_words,
                     max_words=(
-                        None if intent.input_mode == "script"
-                        else round(intent.duration_sec * 2.7)
+                        None if intent.input_mode == "script" else max_narration_words
                     ),
                 ),
             )
@@ -3388,8 +3453,7 @@ def main():
             variation_key=JOB_ID,
             script_mode=intent.input_mode == "script",
             max_narration_words=(
-                None if intent.input_mode == "script"
-                else round(intent.duration_sec * 2.7)
+                None if intent.input_mode == "script" else max_narration_words
             ),
             market_snapshot=market_snapshot,
             request_mode=request_mode,

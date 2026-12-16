@@ -402,6 +402,39 @@ class ProductionOrchestratorTests(unittest.TestCase):
             self.assertEqual(len(report["repairs"]), 1)
             self.assertNotEqual(seen[0], seen[1])
 
+    def test_runtime_generation_retry_receives_measured_duration_feedback(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            generation_feedback = []
+            good = _good_runner(path)
+
+            def runner(command, env):
+                if "generate_assets.py" not in " ".join(command):
+                    return good(command, env)
+
+                generation_feedback.append(env.get("CINEMA_REPAIR_FEEDBACK"))
+                code, output = good(command, env)
+                data_path = path / "public" / "video_data.json"
+                data = json.loads(data_path.read_text(encoding="utf-8"))
+                data["requestedDurationSec"] = 45
+                data["totalDurationSec"] = (
+                    33.7 if len(generation_feedback) == 1 else 42
+                )
+                data_path.write_text(json.dumps(data), encoding="utf-8")
+                return code, output
+
+            report = ProductionOrchestrator(
+                path, runner=runner, max_repairs=1, stages=("generate",),
+            ).run()
+
+            self.assertTrue(report["passed"])
+            self.assertIsNone(generation_feedback[0])
+            feedback = json.loads(generation_feedback[1])
+            self.assertEqual(feedback["stage"], "generate")
+            self.assertEqual(feedback["requestedDurationSec"], 45)
+            self.assertEqual(feedback["actualDurationSec"], 33.7)
+            self.assertIn("outside the requested", feedback["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

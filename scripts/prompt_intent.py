@@ -231,7 +231,8 @@ def parse_prompt_intent(
         raise ValueError("Add a topic, story, or script after the video settings.")
 
     word_count = round(duration_sec * 2.4)
-    min_words = max(30, round(word_count * 0.9))
+    # The previous 45-second floor produced a 33.5-second voiceover in production.
+    min_words = max(30, math.ceil(duration_sec * 2.55))
     max_words = max(min_words + 5, round(word_count * 1.12))
     target_words = (
         f"{min_words} to {max_words} words (approximately {duration_sec} seconds)"
