@@ -22,8 +22,16 @@ class PromptIntentTests(unittest.TestCase):
         self.assertEqual(intent.duration_sec, 90)
         self.assertEqual(intent.voice, "hi-IN-SwaraNeural")
         self.assertIn("90 seconds", intent.target_words)
-        self.assertEqual(intent.min_narration_words, 194)
+        self.assertEqual(intent.min_narration_words, 230)
         self.assertNotIn("/video", intent.prompt)
+
+    def test_45_second_brief_has_enough_narration_for_the_runtime_gate(self):
+        intent = parse_prompt_intent(
+            "/video Make a 45-second vertical reel about ocean science"
+        )
+
+        self.assertEqual(intent.min_narration_words, 115)
+        self.assertIn("115 to 121 words", intent.target_words)
 
     def test_branding_is_opt_in_and_ifx_is_detected_from_explicit_request(self):
         general = parse_prompt_intent("Create a cinematic video about ocean science")

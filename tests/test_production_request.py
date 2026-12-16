@@ -54,10 +54,9 @@ class ProductionRequestTests(unittest.TestCase):
             with self.assertRaises(RequestError):
                 resolve(Path(directory) / "absent.json")
 
-    def test_repository_request_file_is_valid(self):
-        resolved = resolve(REQUEST_PATH)
-        self.assertEqual(resolved["format"], "vertical")
-        self.assertGreaterEqual(len(resolved["prompt"]), 8)
+    def test_repository_request_placeholder_is_rejected(self):
+        with self.assertRaises(RequestError):
+            resolve(REQUEST_PATH)
 
 
 if __name__ == "__main__":
