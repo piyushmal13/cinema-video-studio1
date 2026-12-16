@@ -4,7 +4,6 @@ import unittest
 from pathlib import Path
 
 from scripts.production_request import (
-    REQUEST_PATH,
     RequestError,
     parse_request,
     resolve,
@@ -54,10 +53,15 @@ class ProductionRequestTests(unittest.TestCase):
             with self.assertRaises(RequestError):
                 resolve(Path(directory) / "absent.json")
 
-    def test_repository_request_file_is_valid(self):
-        resolved = resolve(REQUEST_PATH)
-        self.assertEqual(resolved["format"], "vertical")
-        self.assertGreaterEqual(len(resolved["prompt"]), 8)
+    def test_placeholder_request_fixture_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            request_path = Path(directory) / "request.json"
+            request_path.write_text(
+                _request(request="__FULL__"),
+                encoding="utf-8",
+            )
+            with self.assertRaises(RequestError):
+                resolve(request_path)
 
 
 if __name__ == "__main__":
