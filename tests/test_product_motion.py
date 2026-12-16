@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
-from scripts.product_motion import direct_product_motion
+from scripts.product_motion import direct_product_motion, ground_degraded_workflow
 from scripts.visual_quality import audit_visual_plan
 from scripts.viral_engineer import build_viral_plan
 
@@ -64,6 +64,33 @@ class ProductMotionTests(unittest.TestCase):
                 scenes = [{"bullets": ["Logs", "Import"]} for _ in range(6)]
                 direct_product_motion(scenes, brief, kind)
                 self.assertTrue(all("productMotion" not in scene for scene in scenes))
+
+    def test_degraded_promo_keeps_named_product_workflow_and_cta(self):
+        brief = ("Create a Hinglish software product promo for Cinema Video Studio. "
+                 "Workflow: Write brief → Story direction → Render reel → Quality review. "
+                 "Example note: Check clear voice and stable graphics. Use a fast reveal. "
+                 "End with the call to action: Send your brief on Telegram.")
+        original = {"degradedMode": True, "narration": "Generic placeholder",
+                    "scenes": [{"headline": "Generic placeholder"} for _ in range(6)]}
+        result = ground_degraded_workflow(original, brief, "commercial", is_hinglish=True)
+        self.assertEqual(result["title"], "Cinema Video Studio")
+        self.assertEqual(result["explicitWorkflowBrand"], "Cinema Video Studio")
+        self.assertIn("Send your brief on Telegram", result["narration"])
+        self.assertEqual(result["scenes"][-1]["subline"], "Send your brief on Telegram")
+        self.assertNotIn("Generic placeholder", result["narration"])
+        direct_product_motion(result["scenes"], brief, "commercial")
+        self.assertEqual(result["scenes"][0]["productMotion"]["items"],
+                         ["Write brief", "Story direction", "Render reel", "Quality review"])
+        self.assertEqual(result["scenes"][0]["productMotion"]["exampleNote"],
+                         "Check clear voice and stable graphics.")
+
+    def test_workflow_grounding_does_not_replace_nonfallback_or_narrative_briefs(self):
+        for degraded, kind in [(False, "commercial"), (True, "story")]:
+            original = {"degradedMode": degraded, "narration": "Original narration",
+                        "scenes": [{"headline": "Original"} for _ in range(6)]}
+            brief = "Documentary about an app. Workflow: Logs → Review" if kind == "story" else "Software promo. Workflow: Logs → Review"
+            result = ground_degraded_workflow(original, brief, kind, is_hinglish=False)
+            self.assertEqual(result["narration"], "Original narration")
 
     def test_ifx_fixture_passes_visual_admission_as_authored_workflow(self):
         example = Path(__file__).resolve().parents[1] / "examples" / "ifxtrades-workflow.json"

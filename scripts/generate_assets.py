@@ -71,7 +71,7 @@ if __package__:
     from .licensed_score import fetch_licensed_score
     from .timeline_export import export_otio
     from .blender_renderer import render_blender_clip
-    from .product_motion import direct_product_motion
+    from .product_motion import direct_product_motion, ground_degraded_workflow
     from .visual_quality import audit_visual_plan
     from .word_semantics import analyze_words, CONCRETE_HINTS
     from .kokoro_tts import generate_from_environment as generate_kokoro_from_environment
@@ -142,7 +142,7 @@ else:
     from licensed_score import fetch_licensed_score
     from timeline_export import export_otio
     from blender_renderer import render_blender_clip
-    from product_motion import direct_product_motion
+    from product_motion import direct_product_motion, ground_degraded_workflow
     from visual_quality import audit_visual_plan
     from word_semantics import analyze_words, CONCRETE_HINTS
     from kokoro_tts import generate_from_environment as generate_kokoro_from_environment
@@ -3275,6 +3275,8 @@ def main():
         lambda: apply_editor_pass(storyboard, allow_gemini=not offline_mode),
     )
     storyboard = apply_master_direction(storyboard, master_direction)
+    if intent.input_mode == "brief" and request_mode not in {"news", "daily"}:
+        storyboard = ground_degraded_workflow(storyboard, RAW_PROMPT, topic_kind, is_hinglish=is_hinglish)
 
     # A user-supplied script is the canonical voiceover. The model only directs its visuals.
     narration_source = (
@@ -3585,7 +3587,7 @@ def main():
             timeout=4.0,
         ),
         "editorDirection": (style_profile.get("editor_rules") or [])[:5],
-        "brandTag": intent.brand,
+        "brandTag": intent.brand or storyboard.get("explicitWorkflowBrand", ""),
         "themeColor": intent.color,
         "mode": intent.mode,
         "viralMode": viral_plan.archetype,
