@@ -1,4 +1,9 @@
-"""Publish approved posts through the official LinkedIn REST API, or return a manual export."""
+"""Publish approved posts through the official LinkedIn REST API, or return a manual export.
+
+v2 hardening: transient failures (429/5xx/network) retry with exponential backoff,
+every HTTP error carries a status and retryable flag, commentary is control-character
+sanitised, and publish attempts are recorded by the engine for idempotency tracking.
+"""
 from __future__ import annotations
 
 import json
@@ -8,22 +13,29 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any
+from typing import Any, Callable
 
+from . import security
 from .config import Settings
 
 MAX_COMMENTARY = 3000
+RETRYABLE_STATUS = (408, 425, 429, 500, 502, 503, 504)
 
 
 class PublishError(RuntimeError):
     """A publishing error with a safe, user-facing message."""
 
+    def __init__(self, message: str, status: int | None = None, retryable: bool = False):
+        super().__init__(message)
+        self.status = status
+        self.retryable = retryable
+
 
 def build_commentary(post: dict[str, Any]) -> str:
-    body = str(post.get("body") or "").strip()
+    body = security.strip_control(str(post.get("body") or "")).strip()
     tags: list[str] = []
     for raw in post.get("hashtags") or []:
-        tag = re.sub(r"[^A-Za-z0-9_]", "", str(raw).lstrip("#"))
+        tag = security.sanitize_tag(raw)
         if tag and tag not in tags:
             tags.append(tag)
     text = body + ("\n\n" + " ".join("#" + tag for tag in tags[:8]) if tags else "")
@@ -59,18 +71,36 @@ def _http(
             }
     except urllib.error.HTTPError as exc:
         snippet = exc.read()[:300].decode("utf-8", errors="replace")
-        raise PublishError(f"LinkedIn API error {exc.code}: {snippet}") from exc
+        raise PublishError(
+            f"LinkedIn API error {exc.code}: {snippet}", status=exc.code, retryable=exc.code in RETRYABLE_STATUS
+        ) from exc
     except urllib.error.URLError as exc:
-        raise PublishError(f"Network error: {exc.reason}") from exc
+        raise PublishError(f"Network error: {exc.reason}", status=None, retryable=True) from exc
+
+
+def _with_retry(action: Callable[[], dict[str, Any]], settings: Settings) -> dict[str, Any]:
+    attempts = 1 + max(0, settings.publish_retries)
+    for attempt in range(attempts):
+        try:
+            return action()
+        except PublishError as exc:
+            if not exc.retryable or attempt >= attempts - 1:
+                raise
+            if settings.publish_backoff_seconds > 0:
+                time.sleep(settings.publish_backoff_seconds * (2 ** attempt))
+    raise PublishError("Publishing failed after retries.")
 
 
 def _upload_image(settings: Settings, png_bytes: bytes) -> str:
     headers = _auth_headers(settings)
-    init = _http(
-        "POST",
-        f"{settings.linkedin_api_base}/rest/images?action=initializeUpload",
-        headers=headers,
-        data=json.dumps({"initializeUploadRequest": {"owner": settings.linkedin_author_urn}}).encode("utf-8"),
+    init = _with_retry(
+        lambda: _http(
+            "POST",
+            f"{settings.linkedin_api_base}/rest/images?action=initializeUpload",
+            headers=headers,
+            data=json.dumps({"initializeUploadRequest": {"owner": settings.linkedin_author_urn}}).encode("utf-8"),
+        ),
+        settings,
     )
     try:
         value = json.loads(init["body"].decode("utf-8", errors="replace") or "{}").get("value") or {}
@@ -121,7 +151,7 @@ def publish(settings: Settings, post: dict[str, Any]) -> dict[str, Any]:
         if send_image and png_name:
             png_path = settings.images_dir / png_name
             if png_path.is_file():
-                image_urn = _upload_image(settings, png_path.read_bytes())
+                image_urn = _with_retry(lambda: {"image_urn": _upload_image(settings, png_path.read_bytes())}, settings)["image_urn"]
         payload: dict[str, Any] = {
             "author": settings.linkedin_author_urn,
             "commentary": commentary,
@@ -138,14 +168,17 @@ def publish(settings: Settings, post: dict[str, Any]) -> dict[str, Any]:
             payload["content"] = {
                 "media": {
                     "id": image_urn,
-                    "altText": str(post.get("image_prompt") or post.get("hook") or "Post visual")[:120],
+                    "altText": security.sanitize_model_text(post.get("image_prompt") or post.get("hook") or "Post visual", 120),
                 }
             }
-        response = _http(
-            "POST",
-            f"{settings.linkedin_api_base}/rest/posts",
-            headers=_auth_headers(settings),
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        response = _with_retry(
+            lambda: _http(
+                "POST",
+                f"{settings.linkedin_api_base}/rest/posts",
+                headers=_auth_headers(settings),
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            ),
+            settings,
         )
         if response["status"] not in (200, 201):
             return {"published": False, "mode": "error", "message": f"LinkedIn returned HTTP {response['status']}.", "export": export}

@@ -65,7 +65,11 @@
       container.textContent = "";
       const engine = health.engine || {};
       const pub = health.publisher || {};
-      container.appendChild(h("span", { class: "pill " + (engine.llm_configured ? "ok" : "warn"), text: engine.llm_configured ? "Engine · LLM + local" : "Engine · local deterministic" }));
+      const providerText = engine.llm_configured
+        ? "Engine · LLM + local" + (engine.provider_count > 1 ? " (" + engine.provider_count + " providers)" : "")
+        : "Engine · local deterministic";
+      container.appendChild(h("span", { class: "pill " + (engine.llm_configured ? "ok" : "warn"), text: providerText }));
+      container.appendChild(h("span", { class: "pill ok", text: "Shield · screening on" }));
       container.appendChild(h("span", { class: "pill " + (pub.configured ? "ok" : "warn"), text: pub.configured ? "Publisher · LinkedIn API" : "Publisher · manual export" }));
       container.appendChild(h("span", { class: "pill", text: "v" + (health.version || "") }));
     } catch (err) {
@@ -138,7 +142,7 @@
     state.busy = true;
     runBtn.disabled = true;
     runLabel.textContent = "Running multi-agent pipeline…";
-    formNote.textContent = "Scout → VoiceAnalyst → Strategist → IdeaMiner → PostWriter → VisualDirector → Critic → ApprovalGate";
+    formNote.textContent = "Scout → Shield → VoiceAnalyst → Strategist → IdeaMiner → PostWriter → Critic → Reviser → VisualDirector → ApprovalGate";
     try {
       const bundle = await api("/api/profiles", { method: "POST", body: JSON.stringify(payload) });
       state.bundle = bundle;
@@ -188,13 +192,21 @@
     chips.appendChild(h("span", { class: "chip", text: (profile.content_count || 0) + " posts imported" }));
     const cadence = a.stats && a.stats.cadence;
     if (cadence) chips.appendChild(h("span", { class: "chip", text: "≈ " + cadence.posts_per_month + " posts / month" }));
+    const usage = (bundle.metrics && bundle.metrics.llm_usage) || {};
+    if (usage.total_calls) chips.appendChild(h("span", { class: "chip", text: "LLM calls " + usage.total_calls + (usage.cached_calls ? " · " + usage.cached_calls + " cached" : "") }));
+    const safety = a.security || {};
+    chips.appendChild(h("span", { class: "chip " + (safety.injection_signals ? "warn" : "tag"), text: safety.injection_signals ? "Shield · " + safety.injection_signals + " injection signal(s) neutralised" : "Shield · no injection signals" }));
+    const stripLinks = h("div", { class: "strip-links" },
+      profile.url ? h("a", { class: "mini-link", href: profile.url, target: "_blank", rel: "noopener noreferrer", text: "Profile link ↗" }) : null,
+      h("a", { class: "mini-link", href: "/api/profiles/" + profile.id + "/export", download: "profileforge-" + profile.id + ".json", text: "Export JSON" })
+    );
     const strip = h("div", { class: "profile-strip" },
       h("div", null,
         h("h3", { text: profile.name || "Unnamed profile" }),
         h("p", { text: profile.headline || "" }),
         chips
       ),
-      profile.url ? h("a", { class: "mini-link", href: profile.url, target: "_blank", rel: "noopener noreferrer", text: "Profile link ↗" }) : null
+      stripLinks
     );
     body.appendChild(strip);
 
@@ -223,9 +235,27 @@
     ];
     const signalRow = h("div", { class: "signal-row" });
     signals.forEach(([label, value]) => signalRow.appendChild(h("div", { class: "signal" }, h("b", { text: value }), h("span", { text: label }))));
+    const fingerprint = voice.fingerprint || {};
+    const fpLabels = [["directness", "Directness"], ["evidence", "Evidence"], ["storytelling", "Storytelling"], ["conversation", "Conversation"], ["authority", "Authority"]];
+    const fingerprintBars = h("div", { class: "bars" });
+    fpLabels.forEach(([key, label]) => {
+      if (fingerprint[key] === undefined) return;
+      const value = Math.max(0, Math.min(100, Number(fingerprint[key]) || 0));
+      fingerprintBars.appendChild(h("div", { class: "bar-row" },
+        h("span", { text: label }),
+        h("div", { class: "bar-track" }, h("div", { class: "bar-fill", style: "width:" + value + "%" })),
+        h("span", { class: "bar-value", text: String(value) })
+      ));
+    });
     addCard(left, "Voice signature",
       h("p", { class: "voice-summary", text: voice.summary || "" }),
-      signalRow
+      signalRow,
+      fingerprintBars
+    );
+    addCard(left, "Content shield",
+      h("p", { class: "voice-summary", style: "font-size:14.5px;margin:0;", text: safety.injection_signals
+        ? "Screened " + (safety.untrusted_items || 0) + " untrusted item(s). Neutralised " + safety.injection_signals + " prompt-injection signal(s): " + (safety.signals || []).join(", ") + ". Human approval is still required."
+        : "Screened " + (safety.untrusted_items || 0) + " untrusted item(s). No prompt-injection signals found. Drafts still need your approval." })
     );
 
     // themes / pillars
@@ -255,11 +285,49 @@
     });
     addCard(right, "Hooks that earned attention", hookList);
 
-    // proof lines
-    if (a.strongest_lines && a.strongest_lines.length) {
+    // proof bank
+    const proofBank = a.proof_bank || [];
+    if (proofBank.length) {
+      const quotes = h("ul", { class: "quote-list" });
+      proofBank.slice(0, 6).forEach((item) => quotes.appendChild(h("li", null,
+        h("span", { class: "proof-type", text: item.type || "quote" }), " " + (item.text || "")
+      )));
+      addCard(right, "Proof bank from your own posts", quotes);
+    } else if (a.strongest_lines && a.strongest_lines.length) {
       const quotes = h("ul", { class: "quote-list" });
       a.strongest_lines.slice(0, 4).forEach((line) => quotes.appendChild(h("li", { text: "“" + line + "”" })));
       addCard(right, "Proof lines from your own posts", quotes);
+    }
+
+    // content plan
+    if (a.content_plan && a.content_plan.length) {
+      const plan = h("ul", { class: "plan-list" });
+      a.content_plan.slice(0, 6).forEach((slot) => plan.appendChild(h("li", { class: "plan-item" },
+        h("span", { class: "plan-slot", text: "0" + (slot.slot || "?") }),
+        h("span", { class: "plan-format", text: slot.format || "post" }),
+        h("span", { text: (slot.angle || "") + (slot.theme ? " · #" + slot.theme : "") })
+      )));
+      addCard(right, "Content plan · next 6 slots", plan);
+    }
+
+    // feedback memory
+    const feedback = bundle.feedback_summary || {};
+    const totalFeedback = (feedback.approve || 0) + (feedback.edit || 0) + (feedback.reject || 0) + (feedback.publish || 0);
+    if (totalFeedback) {
+      const mem = h("div", { class: "chips" },
+        h("span", { class: "chip tag", text: (feedback.approve || 0) + " approved" }),
+        h("span", { class: "chip", text: (feedback.edit || 0) + " edited" }),
+        h("span", { class: "chip", text: (feedback.reject || 0) + " rejected" }),
+        h("span", { class: "chip", text: (feedback.publish || 0) + " publish actions" })
+      );
+      const reasons = feedback.rejection_reasons || [];
+      if (reasons.length) {
+        const list = h("ul", { class: "angles" });
+        reasons.forEach((item) => list.appendChild(h("li", { text: "“" + (item.reason || "No reason given") + "”" })));
+        addCard(left, "Feedback memory", mem, list);
+      } else {
+        addCard(left, "Feedback memory", mem);
+      }
     }
 
     // angles
@@ -328,10 +396,13 @@
     }
 
     const body = h("div", { class: "post-body" });
+    const prov = post.provenance || {};
     const badges = h("div", { class: "row" },
       h("span", { class: "badge format", text: fmtLabel(post.format) }),
       h("span", { class: "badge status-" + post.status, text: statusLabel(post.status) })
     );
+    if (prov.source) badges.appendChild(h("span", { class: "badge", text: prov.source === "llm" ? "LLM draft" : "Local template" }));
+    if (post.revision_count > 0) badges.appendChild(h("span", { class: "badge", text: "Revised ×" + post.revision_count }));
     body.appendChild(badges);
 
     if (state.editing === post.id) {
@@ -367,9 +438,16 @@
           h("span", { text: "hook " + (critic.hook || 0) }),
           h("span", { text: "specificity " + (critic.specificity || 0) }),
           h("span", { text: "voice " + (critic.voice_match || 0) }),
-          h("span", { text: "CTA " + (critic.cta || 0) })
+          h("span", { text: "CTA " + (critic.cta || 0) }),
+          h("span", { text: "grounding " + (critic.grounding != null ? critic.grounding : 100) }),
+          h("span", { class: "badge", text: critic.passed === false ? "Needs review" : "Pass" })
         );
         criticBox.appendChild(top);
+        const extra = [];
+        if (post.revision_count > 0) extra.push("Reviser pass ×" + post.revision_count + (prov.fixes && prov.fixes.length ? " (" + prov.fixes.join(", ") + ")" : ""));
+        if (post.similarity > 0.72) extra.push("Similarity " + Number(post.similarity).toFixed(2) + " to an existing post");
+        if (post.grounding && post.grounding.unsupported_numbers && post.grounding.unsupported_numbers.length) extra.push("Ungrounded numbers: " + post.grounding.unsupported_numbers.join(", "));
+        if (extra.length) criticBox.appendChild(h("div", { class: "critic-extra" }, ...extra.map((text) => h("span", { text: text }))));
         if (critic.notes && critic.notes.length) {
           const notes = h("ul");
           critic.notes.forEach((note) => notes.appendChild(h("li", { text: note })));
@@ -390,7 +468,8 @@
         actions.appendChild(h("button", { type: "button", class: "btn ghost small", onclick: () => { state.editing = post.id; renderBundle(); }, text: "Edit" }));
         actions.appendChild(h("button", { type: "button", class: "btn danger small", onclick: () => rejectPost(post.id), text: "Reject" }));
       } else if (post.status === "approved") {
-        actions.appendChild(h("button", { type: "button", class: "btn primary small", onclick: () => publishPost(post.id), text: "Publish to LinkedIn" }));
+        const pubReady = state.health && state.health.publisher && state.health.publisher.configured;
+        actions.appendChild(h("button", { type: "button", class: "btn primary small", onclick: () => publishPost(post.id), text: pubReady ? "Publish to LinkedIn" : "Prepare manual export" }));
         actions.appendChild(h("button", { type: "button", class: "btn ghost small", onclick: () => { state.editing = post.id; renderBundle(); }, text: "Edit" }));
         actions.appendChild(h("button", { type: "button", class: "btn danger small", onclick: () => rejectPost(post.id), text: "Reject" }));
       } else if (post.status === "rejected") {

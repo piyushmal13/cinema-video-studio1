@@ -25,12 +25,12 @@
     <div class="hero-copy">
       <p class="eyebrow">Project 01 · N8N-originals</p>
       <h1>Turn a LinkedIn profile into a <em>voice-matched</em> authority engine.</h1>
-      <p class="lede">Import your own posts. ProfileForge reverse-engineers your voice, runs a multi-agent drafting pipeline, renders a custom visual for every post, and queues everything for your approval before anything goes live.</p>
+      <p class="lede">Import your own posts. ProfileForge screens untrusted text, reverse-engineers your voice, builds a proof bank and content plan, runs a grounded multi-agent pipeline with a critic and reviser, renders a custom visual for every post, and queues everything for your approval before anything goes live.</p>
     </div>
     <ol class="steps" aria-label="How it works">
       <li><span>01</span><div><strong>Ingest</strong><small>Paste posts, CSV export or JSON. No scraping.</small></div></li>
-      <li><span>02</span><div><strong>Analyze</strong><small>Voice, themes, hooks, proof lines and gaps.</small></div></li>
-      <li><span>03</span><div><strong>Forge</strong><small>Writer, visual director and critic agents.</small></div></li>
+      <li><span>02</span><div><strong>Analyze</strong><small>Shield screen, voice fingerprint, proof bank and content plan.</small></div></li>
+      <li><span>03</span><div><strong>Forge</strong><small>Writer, critic, reviser and visual director agents.</small></div></li>
       <li><span>04</span><div><strong>Approve &amp; publish</strong><small>Human approval gate. Manual or LinkedIn API.</small></div></li>
     </ol>
   </section>
@@ -69,7 +69,7 @@
         <button type="button" class="btn ghost" id="demo-btn">Load demo profile</button>
         <button type="submit" class="btn primary" id="run-btn"><span id="run-label">Analyze &amp; generate drafts</span></button>
       </div>
-      <p class="form-note" id="form-note">ProfileForge does not scrape LinkedIn. Use your own data export (for example Shares.csv from “Get a copy of your data”), paste your posts, or try the fictional demo profile. Nothing is published without your approval.</p>
+      <p class="form-note" id="form-note">ProfileForge does not scrape LinkedIn. Use your own data export (for example Shares.csv from “Get a copy of your data”), paste your posts, or try the fictional demo profile. Untrusted text is screened for prompt injection, numbers are checked against your source posts, and nothing is published without your approval.</p>
     </form>
   </section>
 
@@ -102,7 +102,7 @@
 </main>
 
 <footer class="footer wrap">
-  <span>ProfileForge v1.0 · Local-first, free-first.</span>
+  <span>ProfileForge v2.0 · Local-first, free-first, prompt-injection shielded.</span>
   <span>Approved publishing only. Never share your access tokens.</span>
 </footer>
 

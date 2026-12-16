@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ProfileForge HTTP server: JSON API + static single-page UI.
+"""ProfileForge HTTP server v2: hardened JSON API + static single-page UI.
 
 Run:
     python3 -m profileforge.server --host 0.0.0.0 --port 8765
@@ -11,14 +11,16 @@ import json
 import os
 import re
 import sys
+import threading
+import time
 import traceback
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
 from . import engine
 from .config import STATIC_DIR, VERSION, Settings
 
-MAX_BODY = 2_000_000
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
@@ -26,10 +28,50 @@ CONTENT_TYPES = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
 }
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; "
+        "object-src 'none'; base-uri 'none'; form-action 'self'"
+    ),
+}
+
+
+class RateLimiter:
+    """In-memory sliding-window limiter for mutating requests."""
+
+    def __init__(self, per_minute: int, window_seconds: float = 60.0):
+        self.limit = max(1, int(per_minute))
+        self.window = window_seconds
+        self._hits: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str) -> tuple[bool, int]:
+        now = time.monotonic()
+        with self._lock:
+            hits = [stamp for stamp in self._hits.get(key, []) if now - stamp < self.window]
+            if len(hits) >= self.limit:
+                self._hits[key] = hits
+                retry = max(1, int(self.window - (now - hits[0])) + 1)
+                return False, retry
+            hits.append(now)
+            self._hits[key] = hits
+            if len(self._hits) > 256:
+                for other in list(self._hits):
+                    fresh = [stamp for stamp in self._hits[other] if now - stamp < self.window]
+                    if fresh:
+                        self._hits[other] = fresh
+                    else:
+                        del self._hits[other]
+            return True, 0
 
 
 class Handler(BaseHTTPRequestHandler):
     settings: Settings
+    rate_limiter: RateLimiter
     server_version = "ProfileForge/" + VERSION
     protocol_version = "HTTP/1.1"
 
@@ -37,32 +79,40 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("profileforge: " + format % args + "\n")
 
     # ---- response helpers ----
-    def _send(self, status: int, body: bytes | str = b"", content_type: str = "application/json; charset=utf-8", extra: dict[str, str] | None = None) -> None:
+    def _send(
+        self,
+        status: int,
+        body: bytes | str = b"",
+        content_type: str = "application/json; charset=utf-8",
+        extra: dict[str, str] | None = None,
+    ) -> None:
         payload = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
+        for key, value in SECURITY_HEADERS.items():
+            self.send_header(key, value)
+        self.send_header("X-Request-Id", self.request_id)
         for key, value in (extra or {}).items():
             self.send_header(key, value)
         self.end_headers()
         if payload and self.command != "HEAD":
             self.wfile.write(payload)
 
-    def _json(self, status: int, payload: object) -> None:
-        self._send(status, json.dumps(payload, ensure_ascii=False), extra={"Cache-Control": "no-store"})
+    def _json(self, status: int, payload: object, extra: dict[str, str] | None = None) -> None:
+        headers = {"Cache-Control": "no-store", **(extra or {})}
+        self._send(status, json.dumps(payload, ensure_ascii=False), extra=headers)
 
     def _error(self, status: int, message: str) -> None:
-        self._json(status, {"error": message})
+        self._json(status, {"error": message, "request_id": self.request_id})
 
     def _read_json(self) -> dict:
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError as exc:
             raise ValueError("Invalid Content-Length header.") from exc
-        if length < 0 or length > MAX_BODY:
-            raise ValueError("Request body is too large (limit 2 MB).")
+        if length < 0 or length > self.settings.max_body_bytes:
+            raise ValueError(f"Request body is too large (limit {self.settings.max_body_bytes} bytes).")
         raw = self.rfile.read(length) if length else b""
         if not raw:
             return {}
@@ -75,6 +125,7 @@ class Handler(BaseHTTPRequestHandler):
         return data
 
     def _handle(self, callback) -> None:
+        self.request_id = uuid.uuid4().hex[:12]
         try:
             callback()
         except engine.NotFoundError as exc:
@@ -83,8 +134,11 @@ class Handler(BaseHTTPRequestHandler):
             self._error(409, str(exc))
         except ValueError as exc:
             self._error(400, str(exc))
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         except Exception:
             traceback.print_exc()
+            sys.stderr.write(f"profileforge: request_id={self.request_id} internal error\n")
             self._error(500, "Internal server error.")
 
     # ---- static and images ----
@@ -138,11 +192,23 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self._json(200, engine.health(self.settings))
             return
+        if path == "/api/metrics":
+            self._json(200, engine.get_metrics(self.settings))
+            return
         if path == "/api/demo":
             self._json(200, engine.get_demo(self.settings))
             return
         if path == "/api/profiles":
             self._json(200, {"profiles": engine.list_profiles(self.settings)})
+            return
+        match = re.fullmatch(r"/api/profiles/([A-Za-z0-9_-]+)/export", path)
+        if match:
+            profile_id = match.group(1)
+            export = engine.export_bundle(self.settings, profile_id)
+            self._json(
+                200, export,
+                extra={"Content-Disposition": f'attachment; filename="profileforge-{profile_id}.json"'},
+            )
             return
         match = re.fullmatch(r"/api/profiles/([A-Za-z0-9_-]+)", path)
         if match:
@@ -158,6 +224,15 @@ class Handler(BaseHTTPRequestHandler):
         self._handle(self._route_post)
 
     def _route_post(self) -> None:
+        client = self.client_address[0] if self.client_address else "unknown"
+        allowed, retry_after = self.rate_limiter.allow(client)
+        if not allowed:
+            self._json(
+                429,
+                {"error": "Too many requests. Retry shortly.", "request_id": self.request_id},
+                extra={"Retry-After": str(retry_after)},
+            )
+            return
         path = urlparse(self.path).path
         if path == "/api/profiles":
             payload = self._read_json()
@@ -165,8 +240,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         match = re.fullmatch(r"/api/profiles/([A-Za-z0-9_-]+)/run", path)
         if match:
-            self._read_json()
-            self._json(200, engine.run_pipeline(self.settings, match.group(1)))
+            payload = self._read_json()
+            use_llm = bool(payload.get("use_llm", True))
+            self._json(200, engine.run_pipeline(self.settings, match.group(1), use_llm=use_llm))
             return
         match = re.fullmatch(r"/api/posts/([A-Za-z0-9_-]+)/(approve|reject|edit|publish)", path)
         if match:
@@ -197,6 +273,7 @@ def create_server(settings: Settings, host: str = "127.0.0.1", port: int = 8765)
         pass
 
     BoundHandler.settings = settings
+    BoundHandler.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     server = ThreadingHTTPServer((host, port), BoundHandler)
     server.daemon_threads = True
     return server
@@ -212,9 +289,11 @@ def main() -> int:
     server = create_server(settings, args.host, args.port)
     mode = "LLM + deterministic" if settings.llm_configured else "local deterministic"
     publisher_mode = "LinkedIn API" if settings.publisher_configured else "manual export"
+    providers = len(settings.llm_providers)
     print(f"ProfileForge {VERSION}")
-    print(f"  Engine:    {mode}")
+    print(f"  Engine:    {mode} ({providers} provider(s), budget {settings.llm_daily_budget}/day)")
     print(f"  Publisher: {publisher_mode}")
+    print(f"  Shield:    prompt-injection screening + grounding + approval gate")
     print(f"  Data:      {settings.data_dir}")
     print(f"  UI:        http://{'localhost' if args.host in ('0.0.0.0', '127.0.0.1') else args.host}:{args.port}/")
     try:

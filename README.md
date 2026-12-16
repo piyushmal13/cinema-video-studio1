@@ -1,5 +1,7 @@
 # Cinema AI Film & Reels Studio
 
+> **Start here:** read [START_HERE.md](START_HERE.md) for the workspace map, the free skills library, the Q&A base and Project 01 (ProfileForge v2, prompt-injection shielded LinkedIn authority engine). ProfileForge docs: [profileforge/README.md](profileforge/README.md).
+
 Telegram-first video production built on the existing Cloudflare Worker, GitHub Actions, Python, FFmpeg, Remotion and optional Colab/Kaggle Wan worker. This upgrade improves the current pipeline incrementally rather than replacing the working infrastructure.
 
 ## Telegram prompt understanding

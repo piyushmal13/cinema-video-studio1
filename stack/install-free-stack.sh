@@ -92,8 +92,9 @@ case "$MODE" in
   --print-install) print_install ;;
   --skills) sync_skills ;;
   --qa) cd "$ROOT" && python3 qa/qa.py build ;;
+  --upstream) python3 "$ROOT/stack/track_upstream.py" ;;
   -h|--help)
-    echo "Usage: bash stack/install-free-stack.sh [--check|--print-install|--skills|--qa]"
+    echo "Usage: bash stack/install-free-stack.sh [--check|--print-install|--skills|--qa|--upstream]"
     ;;
   *) echo "Unknown option: $MODE" >&2; exit 2 ;;
 esac

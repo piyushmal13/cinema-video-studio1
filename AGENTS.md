@@ -1,5 +1,7 @@
 # Agent guide: skills-first, free-first
 
+**Start here:** read `START_HERE.md` first — it gives the workspace map, read order, commands, invariants and current status in two minutes. Skills update tracking lives at `stack/UPSTREAM_STATUS.md` (refresh with `python3 stack/track_upstream.py`).
+
 This workspace has a curated library of 153 free agent skills in `skills/`. A flat copy is installed in `.claude/skills/` for local agent discovery. The catalog is in `skills/CATALOG.md`.
 
 ## How to load a skill
@@ -68,8 +70,9 @@ python3 qa/qa.py serve --port 8000
 
 Then open `qa/index.html` or `http://localhost:8000/`. Start each new problem by searching `qa/` first so the same problem is not solved twice.
 
-## Project 01: ProfileForge — LinkedIn Authority Engine
+## Project 01: ProfileForge v2 — LinkedIn Authority Engine
 
-- Code: `profileforge/` — `server.py` (HTTP + UI), `engine.py` (orchestration and approval state machine), `agents.py` (VoiceAnalyst, Strategist, IdeaMiner, PostWriter, Critic), `ingest.py` (paste / CSV / JSON / demo), `renderer.py` (SVG + PNG), `publisher.py` (official LinkedIn API + manual export), `llm.py` (optional free OpenAI-compatible provider), `static/` (offline UI), `workflows/` (n8n JSON), `tests/`.
+- Docs first: `profileforge/README.md` → `profileforge/docs/HANDOFF.md` → `docs/ARCHITECTURE.md` → `docs/SECURITY.md` → `docs/OPERATIONS.md` → `CHANGELOG.md`.
+- Code: `profileforge/` — `server.py` (hardened HTTP + rate limit + CSP), `engine.py` (orchestration, approval state machine, revision loop, feedback memory, export/metrics), `agents.py` (VoiceAnalyst, Strategist, IdeaMiner, PostWriter, Critic, Reviser + Shield), `security.py` (prompt-injection screening, untrusted-data wrapping, grounding, similarity), `ingest.py` (paste / CSV / JSON / demo), `renderer.py` (SVG + PNG), `publisher.py` (official LinkedIn API with retries + idempotent ledger + manual export), `llm.py` (free-first primary + 3 fallback provider chain with cache, retries, circuit breaker and daily budget), `db.py` (SQLite migrations v2), `static/` (offline UI), `workflows/` (n8n JSON), `tests/` (44 tests).
 - Run: `python3 -m profileforge.server --host 0.0.0.0 --port 3001` for preview, or `--host 127.0.0.1 --port 8765` locally. Tests: `python3 -m unittest discover -s profileforge/tests -v`.
-- Rules: never bypass the approval gate; never scrape LinkedIn or bypass login; keep LLM and LinkedIn keys in environment variables only (see `profileforge/.env.example`); keep the publisher honest when credentials are missing.
+- Rules: never bypass the approval gate; never scrape LinkedIn or bypass login; wrap any untrusted text in `security.wrap_untrusted` before it enters an LLM prompt; keep LLM and LinkedIn keys in environment variables only (see `profileforge/.env.example`); keep the publisher honest when credentials are missing; update docs and a Q&A entry when behaviour changes.

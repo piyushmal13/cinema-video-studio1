@@ -97,7 +97,7 @@ Do not rotate accounts, evade quotas or keep idle free sessions alive against pr
 
 ## Installed skills
 
-153 skills are already in `skills/` and `.claude/skills/`. See `skills/CATALOG.md` for the full list and `skills/UPSTREAM.json` for pinned commits and licences. The n8n packs are the core:
+153 skills are already in `skills/` and `.claude/skills/`. See `skills/CATALOG.md` for the full list and `skills/UPSTREAM.json` for pinned commits and licences. Upstream update status is tracked for free in `stack/UPSTREAM_STATUS.md` (refresh with `python3 stack/track_upstream.py`; it uses `git ls-remote`, needs no API key and never modifies `skills/`). The n8n packs are the core:
 
 - Official: 15 skills from n8n-io/skills.
 - Community: 15 skills from czlonkowski/n8n-skills.
@@ -120,6 +120,9 @@ bash stack/install-free-stack.sh --skills
 
 # Validate and rebuild the Q&A viewer data
 bash stack/install-free-stack.sh --qa
+
+# Refresh upstream skill update status (free, no API key; writes stack/UPSTREAM_STATUS.md/.json)
+bash stack/install-free-stack.sh --upstream
 ```
 
 ## What is not installed here
