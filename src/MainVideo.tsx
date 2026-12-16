@@ -435,6 +435,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     beatTimestamps={videoData.beatTimestamps}
                     accentColor={themeColor}
                     isCinemaMode={Boolean(videoData.isLandscape && videoData.mode === 'cinema')}
+                    motionTrack={scene.finalCut?.motionTrack}
+                    colorGrade={scene.finalCut?.colorGrade}
                   />
                   {!authoredGraphic && (!graphicMode || scene.type === 'three_d_globe' || scene.type === 'three_d_product') && (
                     <ThreeDScenes

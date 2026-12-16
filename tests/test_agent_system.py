@@ -14,8 +14,8 @@ from scripts.agent_system import (
 
 class AgentSystemTests(unittest.TestCase):
     def test_registry_has_unique_named_departments(self):
-        self.assertEqual(len(DEPARTMENTS), 36)
-        self.assertEqual(len({item.key for item in DEPARTMENTS}), 36)
+        self.assertEqual(len(DEPARTMENTS), 42)
+        self.assertEqual(len({item.key for item in DEPARTMENTS}), 42)
 
     def test_qc_team_keys_exist_in_the_registry(self):
         keys = {item.key for item in DEPARTMENTS}
@@ -69,7 +69,7 @@ class AgentSystemTests(unittest.TestCase):
         self.assertEqual(manifest["summary"]["completed_invocations"], 2)
         producer = next(item for item in manifest["departments"] if item["key"] == "executive_producer")
         self.assertEqual(producer["status"], "completed")
-        self.assertEqual(manifest["summary"]["unique_departments_total"], 36)
+        self.assertEqual(manifest["summary"]["unique_departments_total"], 42)
 
     def test_dependencies_must_complete_before_downstream_agent_runs(self):
         plan = build_department_plan("Create a short film")

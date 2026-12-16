@@ -122,6 +122,55 @@ def _save_format(path: Path) -> tuple[str, dict]:
     return "JPEG", {"quality": 92, "optimize": True, "progressive": True}
 
 
+def focus_track(path: str | Path) -> dict | None:
+    """Estimate a start/end camera focus path from image saliency.
+
+    Returns normalized focus anchors for the first and last third of a shot.
+    The renderer uses this path for measured pan/tilt and crop tracking.
+    """
+    target_path = Path(path)
+    if not target_path.is_file() or target_path.stat().st_size < 1000:
+        return None
+    try:
+        with Image.open(target_path) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            image.thumbnail((640, 640))
+            width, height = image.size
+            if width < 60 or height < 60:
+                return None
+            regions = (
+                (0, 0, int(width * 0.58), height),
+                (int(width * 0.42), 0, width, height),
+                (0, 0, width, int(height * 0.58)),
+                (0, int(height * 0.42), width, height),
+            )
+            points: list[tuple[float, float]] = []
+            for box in regions:
+                point = _salient_center(image.crop(box))
+                if point is None:
+                    continue
+                left = box[0] / max(1, width)
+                top = box[1] / max(1, height)
+                rw = (box[2] - box[0]) / max(1, width)
+                rh = (box[3] - box[1]) / max(1, height)
+                points.append((left + point[0] * rw, top + point[1] * rh))
+            if len(points) < 2:
+                return None
+            start_x = _clamp((points[0][0] + points[2][0]) / 2, 0.15, 0.85)
+            start_y = _clamp((points[0][1] + points[2][1]) / 2, 0.15, 0.85)
+            end_x = _clamp((points[1][0] + points[3][0]) / 2, 0.15, 0.85)
+            end_y = _clamp((points[1][1] + points[3][1]) / 2, 0.15, 0.85)
+            spread = ((end_x - start_x) ** 2 + (end_y - start_y) ** 2) ** 0.5
+            return {
+                "start": {"x": round(start_x, 3), "y": round(start_y, 3)},
+                "end": {"x": round(end_x, 3), "y": round(end_y, 3)},
+                "confidence": round(_clamp(0.55 + min(0.35, spread * 2.2), 0.55, 0.9), 2),
+                "source": "saliency_path",
+            }
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 def frame_image(path: str | Path, orientation: str = "vertical") -> bool:
     """Crop/resize an image in place to the delivery aspect ratio.
 

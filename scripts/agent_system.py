@@ -50,6 +50,12 @@ DEPARTMENTS: tuple[Department, ...] = (
     Department("vfx_supervisor", "VFX & Motion FX Supervisor", "Assign playbook VFX cues, camera cycles, transitions, sound accents and visual energy per scene.", ("visual_art_director",)),
     Department("keyframe_choreographer", "Keyframe Choreographer", "Author beat-synced keyframes, pattern interrupts and loop rhyme for every scene.", ("storyboard_director",)),
     Department("master_approval_editor", "Master Editor-in-Chief", "Score and repair the final storyboard, playbook coverage and edit plan before render.", ("scriptwriter", "storyboard_director", "visual_art_director", "vfx_supervisor")),
+    Department("deep_research_analyst", "Deep Research Analyst", "Collect bounded open-source research, key facts, counter-assumptions and visual proof leads.", ("executive_producer",), "network_research", True),
+    Department("apple_product_film_director", "Clean Product Film Director", "Propose an Apple-keynote-style product cut with macro beauty, soft shadow and precise cursor choreography.", ("master_approval_editor",)),
+    Department("cinematic_vfx_director", "Cinematic VFX Trailer Director", "Propose a high-impact trailer cut with volumetric light, speed ramps and dramatic shadow.", ("master_approval_editor",)),
+    Department("kinetic_editorial_director", "Kinetic Editorial Director", "Propose a fast-retention editorial cut with kinetic type, split screens and beat-synced pulses.", ("master_approval_editor",)),
+    Department("film_color_director", "Film Colour & Shadow Director", "Propose a filmic colour cut with warm skin tones, halation, shaped shadow and soft grain.", ("master_approval_editor",)),
+    Department("final_cut_producer", "Final Cut Producer", "Score four finishing proposals, pick the winning cut and merge specialist scenes into one final production plan.", ("apple_product_film_director", "cinematic_vfx_director", "kinetic_editorial_director", "film_color_director")),
     Department("asset_researcher", "Rights-aware Asset Researcher", "Find relevant assets and preserve source, licence and attribution metadata.", ("storyboard_director",), "asset_providers", True),
     Department("cgi_supervisor", "2D / 3D & CGI Supervisor", "Route motion graphics and generated shots to compatible compute.", ("visual_art_director",), "gpu_worker", True),
     Department("audio_director", "Voice & Sound Director", "Direct voice, timing, score, sound effects and loudness.", ("scriptwriter",)),
@@ -110,7 +116,10 @@ def build_department_plan(
     for department in DEPARTMENTS:
         active = True
         reason = "required for the production workflow"
-        if department.key in {"trend_intelligence", "social_intelligence"}:
+        if department.key == "deep_research_analyst":
+            active = os.environ.get("CINEMA_DEEP_RESEARCH_ENABLED", "1").casefold() not in {"0", "false", "no"}
+            reason = "bounded open-source deep research is part of the default production path" if active else "deep research disabled by configuration"
+        elif department.key in {"trend_intelligence", "social_intelligence"}:
             active = bool(re.search(r"\b(trend|viral|competitor|creator|reference research)\b", prompt, re.I))
             reason = "activated by trend/competitor research request" if active else "not requested; no unverified trend claims will be made"
         elif department.key == "reference_analyst":

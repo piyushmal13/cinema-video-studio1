@@ -49,6 +49,48 @@ export interface ProductMotion {
   exampleNote?: string;
 }
 
+export interface MotionTrack {
+  start?: { x?: number; y?: number };
+  end?: { x?: number; y?: number };
+  zoomStart?: number;
+  zoomEnd?: number;
+  confidence?: number;
+  source?: string;
+  smoothing?: string;
+  trackedAtFps?: number;
+}
+
+export interface MicroBeat {
+  atSec: number;
+  durationSec?: number;
+  event?: string;
+  intensity?: number;
+  onBeat?: boolean;
+}
+
+export interface FinalCutDirection {
+  desk?: string;
+  primaryDesk?: string;
+  storyRole?: string;
+  shotSize?: string;
+  lens?: string;
+  lighting?: string;
+  shadowStyle?: string;
+  colorGrade?: string;
+  palette?: string;
+  cameraMotion?: string;
+  motionStyle?: string;
+  transitionStyle?: string;
+  vfxCue?: string;
+  typography?: string;
+  sfxLayer?: string;
+  musicDynamics?: string;
+  motionTrack?: MotionTrack;
+  microBeats?: MicroBeat[];
+  shadowIntensity?: number;
+  blendReason?: string;
+}
+
 export interface SceneItem {
   type: SceneType;
   startSec: number;
@@ -113,6 +155,8 @@ export interface SceneItem {
   beatLabel?: string;
   vfxCue?: string;
   playbookKey?: string;
+  /** Final-cut direction from scripts/cinematic_studio.py. */
+  finalCut?: FinalCutDirection;
   /** Master approval score from scripts/master_approval.py. */
   masterApproval?: { approved?: boolean; score?: number; repairsApplied?: string[] };
   /** Animated character direction for character_explain / cartoon_story. */
@@ -156,6 +200,7 @@ export interface VideoProps extends Record<string, unknown> {
   storyShape?: string;
   playbookKey?: string;
   playbookTitle?: string;
+  finalCut?: { winner?: string; winnerTitle?: string; winnerScore?: number; blends?: unknown[] };
   masterApproval?: { approved?: boolean; score?: number; repairsApplied?: string[] };
   motionSignature?: string;
   motionMotifs?: string[];

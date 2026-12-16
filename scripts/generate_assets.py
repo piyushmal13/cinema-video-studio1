@@ -68,6 +68,11 @@ if __package__:
     from .agent_system import AgentCoordinator, build_department_plan, evidence_preflight
     from .format_playbooks import apply_playbook_to_scenes, playbook_instruction, resolve_playbook, specialist_brief
     from .master_approval import approve_and_repair_storyboard
+    from .cinematic_studio import (
+        apply_selected_cut, build_edit_timeline, propose_final_cut,
+        select_final_cut, update_motion_track, write_final_cut_report,
+    )
+    from .deep_research import collect_deep_research, write_deep_research_report
     from .creative_intelligence import run_intelligence_sync
     from .product_intelligence import audit_configured_products
     from .media_memory import MediaUsageLedger
@@ -96,7 +101,7 @@ if __package__:
         has_stock_video_keys,
         resolve_concrete_subject,
     )
-    from .smart_framing import frame_image
+    from .smart_framing import focus_track, frame_image
     from .key_rotation import KeyPool, keys_from_env
     from .free_llm import (
         available_providers as free_llm_providers,
@@ -141,6 +146,11 @@ else:
     from agent_system import AgentCoordinator, build_department_plan, evidence_preflight
     from format_playbooks import apply_playbook_to_scenes, playbook_instruction, resolve_playbook, specialist_brief
     from master_approval import approve_and_repair_storyboard
+    from cinematic_studio import (
+        apply_selected_cut, build_edit_timeline, propose_final_cut,
+        select_final_cut, update_motion_track, write_final_cut_report,
+    )
+    from deep_research import collect_deep_research, write_deep_research_report
     from creative_intelligence import run_intelligence_sync
     from product_intelligence import audit_configured_products
     from media_memory import MediaUsageLedger
@@ -169,7 +179,7 @@ else:
         has_stock_video_keys,
         resolve_concrete_subject,
     )
-    from smart_framing import frame_image
+    from smart_framing import focus_track, frame_image
     from key_rotation import KeyPool, keys_from_env
     from free_llm import (
         available_providers as free_llm_providers,
@@ -3116,6 +3126,45 @@ def main():
     else:
         agent_coordinator.mark_skipped("research_librarian", "external intelligence disabled by configuration")
 
+    deep_research_report = {
+        "schema_version": 1,
+        "enabled": False,
+        "mode": "skipped",
+        "sourcesFound": 0,
+        "sources": [],
+        "notice": "No external deep research context was collected for this job.",
+    }
+    deep_research_planned = any(
+        item["key"] == "deep_research_analyst" and item["status"] == "planned"
+        for item in agent_coordinator.plan["departments"]
+    )
+    if deep_research_planned and not offline_mode:
+        deep_research_report = agent_coordinator.run(
+            "deep_research_analyst",
+            lambda: collect_deep_research(
+                subject_text,
+                existing_context=trending_context,
+                playbook=playbook,
+                timeout=4.0,
+            ),
+        )
+        research_context_block = str(deep_research_report.get("context", "") or "")
+        if research_context_block:
+            trending_context = "\n".join(
+                part for part in (trending_context, research_context_block) if part
+            )
+        write_deep_research_report("out/deep_research_report.json", deep_research_report)
+        print(
+            "Deep research: "
+            f"{deep_research_report.get('sourcesFound', 0)} open source(s), "
+            f"mode={deep_research_report.get('mode')}."
+        )
+    else:
+        agent_coordinator.mark_skipped(
+            "deep_research_analyst",
+            "offline mode: external deep research is disabled" if offline_mode else "not activated for this brief",
+        )
+
     product_intelligence_report = {
         "targets_checked": 0,
         "successful_targets": 0,
@@ -3424,6 +3473,34 @@ def main():
         f"({'approved' if master_approval.get('approved') else 'needs attention'}), "
         f"repairs={len(master_approval.get('repairsApplied', []))}."
     )
+
+    # Four final-cut desks compete with complete per-scene directions. The
+    # final-cut producer picks the winning desk and blends specialist scenes.
+    cut_department_map = {
+        "apple_product_film": "apple_product_film_director",
+        "cinematic_vfx_trailer": "cinematic_vfx_director",
+        "kinetic_editorial": "kinetic_editorial_director",
+        "film_documentary_color": "film_color_director",
+    }
+    cut_proposals = {}
+    for desk_key, department_key in cut_department_map.items():
+        cut_proposals[desk_key] = agent_coordinator.run(
+            department_key,
+            lambda desk_key=desk_key: propose_final_cut(
+                desk_key, scenes, playbook, subject_text, JOB_ID
+            ),
+        )
+    selected_cut = agent_coordinator.run(
+        "final_cut_producer",
+        lambda: select_final_cut(
+            cut_proposals, playbook, scenes, subject_text, JOB_ID
+        ),
+    )
+    scenes, final_cut = apply_selected_cut(scenes, selected_cut)
+    print(
+        f"Final cut winner: {final_cut.get('winnerTitle')} "
+        f"({final_cut.get('winnerScore')} pts, blends={len(final_cut.get('blends', []))})."
+    )
     news_media_assignments: dict[int, dict[str, str]] = {}
     if market_snapshot.get("available") and request_mode in {"news", "daily"}:
         try:
@@ -3607,6 +3684,13 @@ def main():
         if credit:
             scene["mediaCredit"] = credit
         scene["visualSeed"] = stable_visual_seed(JOB_ID, idx, query)
+        if media_kind == "image" and media_file:
+            media_on_disk = os.path.join("public", str(media_file).lstrip("/"))
+            if os.path.isfile(media_on_disk):
+                measured_track = focus_track(media_on_disk)
+                if measured_track:
+                    update_motion_track(scene, measured_track)
+        scene["sceneIndex"] = idx
         timed_scenes.append(scene)
 
     beat_snaps = snap_scene_boundaries_to_beats(timed_scenes, beat_timestamps)
@@ -3624,6 +3708,14 @@ def main():
         beats=beat_timestamps,
             total_duration=total_duration,
         ),
+    )
+
+    final_cut_timeline = build_edit_timeline(timed_scenes)
+    final_cut["editTimeline"] = final_cut_timeline
+    write_final_cut_report("out/final_cut_competition.json", final_cut, final_cut_timeline)
+    print(
+        f"Final cut timeline: {len(final_cut_timeline)} micro-beats across "
+        f"{len(timed_scenes)} scenes."
     )
 
     # Visual audit is diagnostic: a weak asset is reported instead of being disguised as success.
@@ -3731,6 +3823,13 @@ def main():
             "captionStyle": playbook.get("captionStyle", "documentary"),
         },
         "masterApproval": master_approval,
+        "finalCut": final_cut,
+        "deepResearch": {
+            "enabled": deep_research_report.get("enabled", False),
+            "mode": deep_research_report.get("mode", "skipped"),
+            "sourcesFound": deep_research_report.get("sourcesFound", 0),
+            "sources": deep_research_report.get("sources", []),
+        },
         "voiceProvider": VOICE_PROVIDER,
         "degradedMode": bool(storyboard.get("degradedMode", False)),
         "requestMode": request_mode,
@@ -3809,6 +3908,10 @@ def main():
             str(scene.get("shotFamily", "")) for scene in timed_scenes
         ],
         "playbookKey": playbook.get("key", ""),
+        "finalCutWinner": final_cut.get("winner", ""),
+        "finalCutScore": final_cut.get("winnerScore"),
+        "finalCutTimelineEvents": len(final_cut_timeline),
+        "deepResearchSources": deep_research_report.get("sourcesFound", 0),
         "formatSpecialist": format_specialist_output,
         "masterApprovalScore": master_approval.get("score"),
         "masterApprovalPassed": master_approval.get("approved"),

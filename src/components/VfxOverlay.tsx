@@ -252,6 +252,78 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
     );
   }
 
+  // Final-cut director layer: per-second micro-beats drive a restrained
+  // cinematic pulse, shaped shadow vignette and a soft warm/cool grade wash.
+  const cut = scene.finalCut;
+  if (cut) {
+    const shadow = clamp01(Number(cut.shadowIntensity ?? 0.45));
+    overlays.push(
+      <AbsoluteFill
+        key="finalcut-vignette"
+        style={{
+          background: 'radial-gradient(ellipse at 50% 44%, transparent 42%, rgba(3,6,12,0.34) 74%, rgba(2,4,10,0.82) 100%)',
+          opacity: 0.42 + shadow * 0.42,
+          mixBlendMode: 'multiply',
+        }}
+      />,
+    );
+    const warm = /warm/i.test(cut.colorGrade || cut.palette || '');
+    const cool = /teal|cool/i.test(cut.colorGrade || cut.palette || '');
+    overlays.push(
+      <AbsoluteFill
+        key="finalcut-grade"
+        style={{
+          background: `linear-gradient(135deg, ${warm ? 'rgba(255,178,94,0.16)' : 'rgba(255,255,255,0.05)'} 0%, transparent 42%, ${cool ? 'rgba(0,150,178,0.18)' : 'rgba(12,20,40,0.10)'} 100%)`,
+          mixBlendMode: 'soft-light',
+          opacity: 0.82,
+        }}
+      />,
+    );
+    const beats = cut.microBeats || [];
+    const active = beats.find((beat) => {
+      const length = Math.max(0.12, Number(beat.durationSec ?? 0.22));
+      return seconds >= beat.atSec && seconds <= beat.atSec + length + 0.12;
+    });
+    if (active) {
+      const length = Math.max(0.12, Number(active.durationSec ?? 0.22));
+      const progress = clamp01((seconds - active.atSec) / length);
+      const strength = clamp01(Number(active.intensity ?? 0.5));
+      const fade = (1 - progress) * strength;
+      overlays.push(
+        <React.Fragment key="finalcut-beat">
+          <AbsoluteFill
+            style={{
+              background: `radial-gradient(circle at ${active.event === 'light_pulse' || active.event === 'particle_burst' ? '68% 24%' : '50% 44%'}, #ffffff 0%, ${accent}66 24%, transparent 64%)`,
+              opacity: fade * (active.event === 'shadow_shift' ? 0.10 : 0.22),
+              mixBlendMode: 'screen',
+            }}
+          />
+          {(active.event === 'punch_in' || active.event === 'speed_ramp') && (
+            <div
+              style={{
+                position: 'absolute', inset: '5%',
+                border: `2px solid ${accent}`,
+                borderRadius: 26,
+                opacity: fade * 0.36,
+                transform: `scale(${0.94 + progress * 0.08})`,
+              }}
+            />
+          )}
+          {active.event === 'caption_pop' && (
+            <div
+              style={{
+                position: 'absolute', left: '8%', top: isLandscape ? '18%' : '21%',
+                width: 6 + progress * 54, height: 3,
+                borderRadius: 2, background: accent,
+                opacity: fade * 0.9,
+              }}
+            />
+          )}
+        </React.Fragment>,
+      );
+    }
+  }
+
   // Universal subtle accent corner ticks keep the frame alive even on plain cues.
   const breathe = 0.35 + 0.2 * Math.sin(seconds * 2.2 + (seed % 5));
   overlays.push(

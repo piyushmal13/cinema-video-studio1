@@ -11,7 +11,7 @@ import {
   useVideoConfig,
 } from 'remotion';
 import { noise2D } from '@remotion/noise';
-import type { CameraMotion, SceneType, VisualTreatment } from '../types';
+import type { CameraMotion, MotionTrack, SceneType, VisualTreatment } from '../types';
 
 const sceneAccentColors: Record<SceneType, string> = {
   cinema_hero: '#D4AF37',
@@ -53,6 +53,8 @@ export const CinemaBackdrop: React.FC<{
   beatTimestamps?: number[];
   accentColor: string;
   isCinemaMode?: boolean;
+  motionTrack?: MotionTrack;
+  colorGrade?: string;
 }> = ({
   mediaFile,
   mediaFiles = [],
@@ -66,6 +68,8 @@ export const CinemaBackdrop: React.FC<{
   beatTimestamps = [],
   accentColor,
   isCinemaMode = false,
+  motionTrack,
+  colorGrade = '',
 }) => {
   const frame = useCurrentFrame();
   const { durationInFrames, fps, width, height } = useVideoConfig();
@@ -128,6 +132,19 @@ export const CinemaBackdrop: React.FC<{
       break;
   }
 
+  // Measured saliency motion track: keep the strongest subject anchored while
+  // the crop travels from the start focus point to the end focus point.
+  const track = motionTrack;
+  const trackStartX = track ? (0.5 - (track.start?.x ?? 0.5)) * width * 0.42 : 0;
+  const trackStartY = track ? (0.5 - (track.start?.y ?? 0.5)) * height * 0.34 : 0;
+  const trackEndX = track ? (0.5 - (track.end?.x ?? 0.5)) * width * 0.42 : 0;
+  const trackEndY = track ? (0.5 - (track.end?.y ?? 0.5)) * height * 0.34 : 0;
+  const trackedX = interpolate(eased, [0, 1], [trackStartX, trackEndX]);
+  const trackedY = interpolate(eased, [0, 1], [trackStartY, trackEndY]);
+  const zoomStart = track?.zoomStart ?? 1.0;
+  const zoomEnd = track?.zoomEnd ?? 1.06;
+  const trackBoost = track ? interpolate(eased, [0, 1], [zoomStart, zoomEnd]) / 1.06 : 1;
+
   // Slow camera float: a real camera operator drifts, never vibrates.
   const floatX = noise2D(`media-float-x-${sceneIndex}`, frame / (fps * 2.6), 1) * 10;
   const floatY = noise2D(`media-float-y-${sceneIndex}`, sceneIndex + 5, frame / (fps * 2.8)) * 8;
@@ -137,7 +154,7 @@ export const CinemaBackdrop: React.FC<{
   const fallbackOrbX = noise2D(`fallback-orb-x-${sceneIndex}`, frame / (fps * 4.2), 2) * 16;
   const fallbackOrbY = noise2D(`fallback-orb-y-${sceneIndex}`, frame / (fps * 4.2), 9) * 12;
 
-  const mediaTransform = `scale(${scale * pop}) translate(${translateX + floatX}px, ${translateY + floatY}px) rotate(${rotation}deg)`;
+  const mediaTransform = `scale(${scale * pop * trackBoost}) translate(${translateX + floatX + trackedX}px, ${translateY + floatY + trackedY}px) rotate(${rotation}deg)`;
 
   const sequenceFiles = mediaFiles.filter((file) => typeof file === 'string' && file.length > 0);
   const imageFiles = sequenceFiles.length ? sequenceFiles : (mediaFile ? [mediaFile] : []);
@@ -183,11 +200,16 @@ export const CinemaBackdrop: React.FC<{
   // sharp photograph of an exchange-rate board underneath produced OCR
   // collisions with the overlay numbers, so graphic beats deliberately soften
   // their source image into texture instead of competing typography.
+  const gradeLift = /warm|teal|film|grain/i.test(colorGrade)
+    ? ' saturate(1.06) contrast(1.04)'
+    : /clean|neutral|soft/i.test(colorGrade)
+      ? ' saturate(1.03) contrast(1.02)'
+      : ' saturate(1.12) contrast(1.06)';
   const photoFilter = GRAPHIC_TREATMENTS.has(visualTreatment) || visualTreatment === 'comparative_split'
     ? 'blur(9px) saturate(0.58) contrast(0.88) brightness(0.46)'
     : LIGHT_TREATMENTS.has(visualTreatment)
-      ? 'saturate(1.08) contrast(1.04) brightness(0.98)'
-      : 'saturate(1.2) contrast(1.1) brightness(0.92)';
+      ? `saturate(1.1) contrast(1.06) brightness(0.98)${gradeLift}`
+      : `saturate(1.24) contrast(1.12) brightness(0.93)${gradeLift}`;
 
   return (
     <AbsoluteFill style={{ overflow: 'hidden', background: '#05070B' }}>
