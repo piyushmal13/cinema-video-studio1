@@ -1,0 +1,1000 @@
+{
+  "schema_version": 1,
+  "name": "Cinema AI Format Brainstorm Directory",
+  "purpose": "One brainstorm tree per content format; every tree drives script, storyboard, VFX, sound, voice and edit.",
+  "stack": "100% free and local: deterministic playbooks + free LLM providers + Remotion + FFmpeg + faster-whisper",
+  "playbooks": [
+    {
+      "key": "news_highlight",
+      "title": "News Highlight Flash",
+      "summary": "Fast, high-trust news reel that makes one headline impossible to miss and explains why it matters.",
+      "audience": "viewers who need the verified headline, the key number and the consequence in under 30 seconds",
+      "beats": [
+        {
+          "index": 1,
+          "role": "news_hook",
+          "label": "Breaking Hook",
+          "intent": "State the single verified change with urgency and zero hype.",
+          "visual": "full-bleed news photo or wire shot with headline bar",
+          "vfx": "impact_flash",
+          "sound": "boom"
+        },
+        {
+          "index": 2,
+          "role": "headline_proof",
+          "label": "Headline Proof",
+          "intent": "Show the source, timestamp or document that proves the headline.",
+          "visual": "wire photo, document crop or verified data card",
+          "vfx": "news_ticker",
+          "sound": "pulse"
+        },
+        {
+          "index": 3,
+          "role": "context",
+          "label": "Context",
+          "intent": "Give the minimum background a first-time viewer needs.",
+          "visual": "map, timeline or location footage",
+          "vfx": "light_sweep",
+          "sound": "whoosh"
+        },
+        {
+          "index": 4,
+          "role": "key_detail",
+          "label": "Key Detail",
+          "intent": "Explain the one number, quote or mechanism that drives the story.",
+          "visual": "data callout or macro detail shot",
+          "vfx": "data_focus",
+          "sound": "pulse"
+        },
+        {
+          "index": 5,
+          "role": "impact",
+          "label": "Who Is Affected",
+          "intent": "Make the practical consequence concrete for the audience.",
+          "visual": "real people, street or market reaction shot",
+          "vfx": "speed_lines",
+          "sound": "whoosh"
+        },
+        {
+          "index": 6,
+          "role": "caveat",
+          "label": "Verification & Caveat",
+          "intent": "State what is confirmed, what is still unknown and avoid speculation.",
+          "visual": "source card, official statement or records",
+          "vfx": "grid_surge",
+          "sound": "pulse"
+        },
+        {
+          "index": 7,
+          "role": "takeaway",
+          "label": "Takeaway",
+          "intent": "Close with one sentence the viewer can repeat and a clean end card.",
+          "visual": "branded end frame with source line",
+          "vfx": "lens_flare",
+          "sound": "boom"
+        }
+      ],
+      "hookFormulas": [
+        "Name the single biggest change in the first 1.5 seconds.",
+        "Open on the number or named event that changed today, then say what it means.",
+        "Start with the consequence for the viewer before the background."
+      ],
+      "typography": {
+        "display": "condensed uppercase sans with a bold accent keyword",
+        "kicker": "BREAKING / CONFIRMED / WATCH labels",
+        "weights": "900 display, 700 labels, 400 subline",
+        "rules": "Headline at most 5 words; put the source in a lower strip."
+      },
+      "palette": "signal red, electric white, ink navy, one rare electric cyan accent",
+      "cameraCycle": [
+        "zoom_in",
+        "pan_right",
+        "dolly_push",
+        "tilt_up",
+        "zoom_in",
+        "pan_left",
+        "drift_diagonal"
+      ],
+      "transitionCycle": [
+        "cut",
+        "push",
+        "flash",
+        "cut",
+        "wipe",
+        "cut",
+        "dissolve"
+      ],
+      "vfxStack": [
+        "impact_flash",
+        "news_ticker",
+        "data_focus",
+        "speed_lines",
+        "light_sweep"
+      ],
+      "soundCues": "tight news pulse, low impact on the headline, tick on data, clean whoosh on context shifts; no constant noise bed",
+      "voice": {
+        "tone": "confident newsroom anchor",
+        "pace": "brisk but clear, 2.8-3.2 words per second",
+        "emphasis": "verb and number",
+        "pause": "micro-pause before the consequence"
+      },
+      "retentionRules": [
+        "First frame carries the headline and motion; never open on a slow logo.",
+        "Every 3-4 seconds introduce a new fact, number or affected group.",
+        "Keep pictures matched to the exact spoken claim; label stock footage as file footage when needed."
+      ],
+      "negativeRules": [
+        "No unverified numbers, causes, quotes or predictions.",
+        "No panic words, fake urgency sirens or invented eyewitness claims."
+      ],
+      "captionStyle": "ticker"
+    },
+    {
+      "key": "explainer",
+      "title": "Deep Explainer",
+      "summary": "A clear visual explanation that starts from a question and builds one mechanism step at a time.",
+      "audience": "curious viewers who have heard the term but cannot yet explain how it works",
+      "beats": [
+        {
+          "index": 1,
+          "role": "question_hook",
+          "label": "Question Hook",
+          "intent": "Ask the sharp question the viewer already has.",
+          "visual": "real subject shot or bold question typography",
+          "vfx": "type_glitch",
+          "sound": "whoosh"
+        },
+        {
+          "index": 2,
+          "role": "misconception",
+          "label": "What People Miss",
+          "intent": "Show the common but incomplete mental model.",
+          "visual": "before-state footage or simple comparison",
+          "vfx": "split_mask",
+          "sound": "pulse"
+        },
+        {
+          "index": 3,
+          "role": "step_one",
+          "label": "Mechanism Step 1",
+          "intent": "Explain the first cause in plain words.",
+          "visual": "labelled diagram over real footage",
+          "vfx": "diagram_build",
+          "sound": "pulse"
+        },
+        {
+          "index": 4,
+          "role": "step_two",
+          "label": "Mechanism Step 2",
+          "intent": "Connect the second cause to the first.",
+          "visual": "process closeup with animated flow line",
+          "vfx": "grid_surge",
+          "sound": "whoosh"
+        },
+        {
+          "index": 5,
+          "role": "proof",
+          "label": "Evidence",
+          "intent": "Show the concrete example that proves the mechanism.",
+          "visual": "real demonstration, data or sourced example",
+          "vfx": "data_focus",
+          "sound": "boom"
+        },
+        {
+          "index": 6,
+          "role": "implication",
+          "label": "Why It Matters",
+          "intent": "Translate the mechanism into one everyday consequence.",
+          "visual": "real-world consequence shot",
+          "vfx": "light_sweep",
+          "sound": "whoosh"
+        },
+        {
+          "index": 7,
+          "role": "recap",
+          "label": "One-Line Recap",
+          "intent": "Restate the mechanism in one memorable sentence.",
+          "visual": "clean recap card or hero return shot",
+          "vfx": "particle_bloom",
+          "sound": "pulse"
+        }
+      ],
+      "hookFormulas": [
+        "Ask the exact question the viewer is afraid to ask.",
+        "Show a surprising result first, then promise the hidden mechanism.",
+        "Name a common belief and say it misses one link."
+      ],
+      "typography": {
+        "display": "bold geometric sans with one highlighted keyword",
+        "kicker": "numbered STEP 01 / STEP 02 labels",
+        "weights": "800 display, 700 step labels, 500 body",
+        "rules": "One idea per card; diagram labels at most 3 words each."
+      },
+      "palette": "deep indigo, warm cream, vivid coral and mint semantic accents",
+      "cameraCycle": [
+        "dolly_push",
+        "pan_right",
+        "zoom_in",
+        "tilt_down",
+        "drift_diagonal",
+        "zoom_out",
+        "pan_left"
+      ],
+      "transitionCycle": [
+        "wipe",
+        "dissolve",
+        "cut",
+        "push",
+        "cut",
+        "dissolve",
+        "cut"
+      ],
+      "vfxStack": [
+        "diagram_build",
+        "type_glitch",
+        "grid_surge",
+        "data_focus",
+        "particle_bloom"
+      ],
+      "soundCues": "short type ticks on each step, soft click when a diagram link appears, one clean impact on the proof",
+      "voice": {
+        "tone": "friendly expert teacher",
+        "pace": "measured, 2.4-2.8 words per second",
+        "emphasis": "key noun and action verb",
+        "pause": "short breath after each mechanism step"
+      },
+      "retentionRules": [
+        "Promise the answer in the hook and reveal it only in the final third.",
+        "Each step adds one new visual layer; never repeat an earlier diagram unchanged.",
+        "Use a concrete object or example in every abstract beat."
+      ],
+      "negativeRules": [
+        "No jargon without a plain-language translation.",
+        "No decorative 3D shapes that do not explain the mechanism."
+      ],
+      "captionStyle": "karaoke"
+    },
+    {
+      "key": "product_ad",
+      "title": "Product Advertisement Film",
+      "summary": "A high-converting product film that shows the pain, proves the product, answers one objection and lands one CTA.",
+      "audience": "the specific buyer deciding if this product solves their daily problem",
+      "beats": [
+        {
+          "index": 1,
+          "role": "pain",
+          "label": "Pain",
+          "intent": "Show the real friction point the user feels every day.",
+          "visual": "operator hands, messy tabs or manual work",
+          "vfx": "impact_flash",
+          "sound": "boom"
+        },
+        {
+          "index": 2,
+          "role": "old_way",
+          "label": "Broken Old Way",
+          "intent": "Show why the old workaround fails.",
+          "visual": "split screen or repeated manual steps",
+          "vfx": "speed_lines",
+          "sound": "whoosh"
+        },
+        {
+          "index": 3,
+          "role": "reveal",
+          "label": "Product Reveal",
+          "intent": "Reveal the product as one clean connected surface.",
+          "visual": "hero product interface or product closeup",
+          "vfx": "lens_flare",
+          "sound": "boom"
+        },
+        {
+          "index": 4,
+          "role": "feature_proof_1",
+          "label": "Feature Proof 1",
+          "intent": "Show one verified feature doing its real job.",
+          "visual": "cursor or finger action on the exact control",
+          "vfx": "ui_highlight",
+          "sound": "pulse"
+        },
+        {
+          "index": 5,
+          "role": "feature_proof_2",
+          "label": "Feature Proof 2",
+          "intent": "Show a second verified feature that completes the workflow.",
+          "visual": "macro interface detail with callout",
+          "vfx": "data_focus",
+          "sound": "pulse"
+        },
+        {
+          "index": 6,
+          "role": "objection",
+          "label": "Objection Answer",
+          "intent": "Resolve the biggest practical doubt with visual proof.",
+          "visual": "comparison or simple setup shot",
+          "vfx": "split_mask",
+          "sound": "whoosh"
+        },
+        {
+          "index": 7,
+          "role": "cta",
+          "label": "Call To Action",
+          "intent": "Show one decisive next step and the brand lockup.",
+          "visual": "clean branded end frame with one CTA",
+          "vfx": "particle_bloom",
+          "sound": "boom"
+        }
+      ],
+      "hookFormulas": [
+        "Open on the exact annoying workflow the product removes.",
+        "Show the mess before the magic in the first two seconds.",
+        "Start with the outcome the product delivers, then show how."
+      ],
+      "typography": {
+        "display": "premium modern sans with tight tracking and one accent phrase",
+        "kicker": "PROBLEM / SOLUTION / RESULT micro labels",
+        "weights": "900 hero, 700 UI callouts, 500 supporting line",
+        "rules": "On-screen copy shorter than narration; one CTA only; no paragraph blocks."
+      },
+      "palette": "product-led palette with supplied brand colour as accent; avoid an all-dark template",
+      "cameraCycle": [
+        "zoom_in",
+        "dolly_push",
+        "pan_right",
+        "zoom_in",
+        "tilt_up",
+        "pan_left",
+        "zoom_out"
+      ],
+      "transitionCycle": [
+        "cut",
+        "push",
+        "wipe",
+        "cut",
+        "flash",
+        "push",
+        "dissolve"
+      ],
+      "vfxStack": [
+        "ui_highlight",
+        "lens_flare",
+        "speed_lines",
+        "particle_bloom",
+        "impact_flash"
+      ],
+      "soundCues": "subtle UI tick on each verified interaction, low impact on the reveal, soft riser into the CTA",
+      "voice": {
+        "tone": "calm confident product guide",
+        "pace": "2.5-2.9 words per second",
+        "emphasis": "outcome word and product name",
+        "pause": "clean beat before the CTA"
+      },
+      "retentionRules": [
+        "Product must appear before the 40% mark and stay visually dominant in proof beats.",
+        "Every feature mention must be supported by an actual visual action.",
+        "Final frame holds the brand name and one CTA long enough to read."
+      ],
+      "negativeRules": [
+        "Never invent features, customers, metrics, awards or integrations.",
+        "Never claim guaranteed income, virality or results."
+      ],
+      "captionStyle": "minimal"
+    },
+    {
+      "key": "tutorial_series",
+      "title": "Day-Wise Tutorial Series",
+      "summary": "A step-by-step lesson episode (for example Forex Day 1) that teaches one practice session and teases the next day.",
+      "audience": "beginners following a structured series who want one actionable lesson per episode",
+      "beats": [
+        {
+          "index": 1,
+          "role": "episode_promise",
+          "label": "Episode Promise",
+          "intent": "State the one skill learned in this episode.",
+          "visual": "bold episode number card over real subject",
+          "vfx": "type_glitch",
+          "sound": "boom"
+        },
+        {
+          "index": 2,
+          "role": "setup",
+          "label": "Setup",
+          "intent": "Show what tool, chart or material the learner needs.",
+          "visual": "screen recording or real desk setup",
+          "vfx": "ui_highlight",
+          "sound": "pulse"
+        },
+        {
+          "index": 3,
+          "role": "step_one",
+          "label": "Step 1 - Read",
+          "intent": "Walk through the first action slowly.",
+          "visual": "zoomed interface with highlighted control",
+          "vfx": "data_focus",
+          "sound": "pulse"
+        },
+        {
+          "index": 4,
+          "role": "step_two",
+          "label": "Step 2 - Plan",
+          "intent": "Show how to define risk or the next rule.",
+          "visual": "checklist overlay on real screen",
+          "vfx": "diagram_build",
+          "sound": "whoosh"
+        },
+        {
+          "index": 5,
+          "role": "step_three",
+          "label": "Step 3 - Practice",
+          "intent": "Demonstrate the practice action in sequence.",
+          "visual": "macro screen interaction with cursor trace",
+          "vfx": "ui_highlight",
+          "sound": "pulse"
+        },
+        {
+          "index": 6,
+          "role": "mistake",
+          "label": "Common Mistake",
+          "intent": "Warn about the one error beginners make here.",
+          "visual": "split comparison or warning callout",
+          "vfx": "split_mask",
+          "sound": "whoosh"
+        },
+        {
+          "index": 7,
+          "role": "next_day",
+          "label": "Recap & Next Episode",
+          "intent": "Summarize today and preview the next lesson.",
+          "visual": "two-line recap card and episode end frame",
+          "vfx": "light_sweep",
+          "sound": "boom"
+        }
+      ],
+      "hookFormulas": [
+        "Open with the exact skill the viewer will perform by the end of this episode.",
+        "Show the finished practice result first, then rewind to Day 1 steps.",
+        "Name the beginner mistake this episode prevents."
+      ],
+      "typography": {
+        "display": "friendly rounded sans with numbered step chips",
+        "kicker": "DAY 01 / STEP 1 OF 3 labels",
+        "weights": "800 headline, 700 step chips, 500 notes",
+        "rules": "Use DAY label once in the opening and once in the end frame; keep steps to 3 short lines."
+      },
+      "palette": "bright teal, warm yellow, clean white and charcoal text for lesson clarity",
+      "cameraCycle": [
+        "zoom_in",
+        "zoom_out",
+        "pan_right",
+        "zoom_in",
+        "pan_left",
+        "tilt_down",
+        "drift_diagonal"
+      ],
+      "transitionCycle": [
+        "push",
+        "cut",
+        "wipe",
+        "cut",
+        "push",
+        "cut",
+        "dissolve"
+      ],
+      "vfxStack": [
+        "step_counter",
+        "ui_highlight",
+        "diagram_build",
+        "split_mask",
+        "light_sweep"
+      ],
+      "soundCues": "soft step confirmation clicks, gentle whoosh between steps, warm resolve chime on the next-day teaser",
+      "voice": {
+        "tone": "patient encouraging coach",
+        "pace": "slow and clear, 2.2-2.6 words per second",
+        "emphasis": "step number and action verb",
+        "pause": "pause after each instruction for comprehension"
+      },
+      "retentionRules": [
+        "Keep the lesson promise visible in the first scene and pay it off before the last.",
+        "One action per scene; show the exact interface or object before naming it.",
+        "Always include a clear Day/Episode marker and a next-episode hook."
+      ],
+      "negativeRules": [
+        "Never present a practice trade or lesson as financial advice or a guaranteed strategy.",
+        "Never invent prices, broker names, profit numbers or results."
+      ],
+      "captionStyle": "karaoke"
+    },
+    {
+      "key": "market_update",
+      "title": "Market Update Desk",
+      "summary": "Data-grounded market update that separates verified moves, causes, risk and what to watch next.",
+      "audience": "traders who need a verified snapshot, mechanism and risk context without hype",
+      "beats": [
+        {
+          "index": 1,
+          "role": "market_hook",
+          "label": "Market Hook",
+          "intent": "Name the verified move and the session.",
+          "visual": "live market snapshot or trading desk footage",
+          "vfx": "data_focus",
+          "sound": "boom"
+        },
+        {
+          "index": 2,
+          "role": "verified_move",
+          "label": "Verified Move",
+          "intent": "Show the sourced price or percentage from the feed.",
+          "visual": "chart or quote card with source and time",
+          "vfx": "news_ticker",
+          "sound": "pulse"
+        },
+        {
+          "index": 3,
+          "role": "driver",
+          "label": "Driver",
+          "intent": "Explain the verified event or data behind the move.",
+          "visual": "economic calendar, headline or macro footage",
+          "vfx": "diagram_build",
+          "sound": "whoosh"
+        },
+        {
+          "index": 4,
+          "role": "context",
+          "label": "Context",
+          "intent": "Compare with the previous session or wider market.",
+          "visual": "multiple charts or sector map",
+          "vfx": "grid_surge",
+          "sound": "pulse"
+        },
+        {
+          "index": 5,
+          "role": "risk",
+          "label": "Risk & Caveat",
+          "intent": "Show what could invalidate the read.",
+          "visual": "volatility gauge or calendar warning",
+          "vfx": "split_mask",
+          "sound": "pulse"
+        },
+        {
+          "index": 6,
+          "role": "watch_next",
+          "label": "What To Watch",
+          "intent": "List the next scheduled event or level to watch.",
+          "visual": "calendar card with clean type",
+          "vfx": "light_sweep",
+          "sound": "whoosh"
+        },
+        {
+          "index": 7,
+          "role": "takeaway",
+          "label": "Desk Takeaway",
+          "intent": "Close with a neutral, sourced summary.",
+          "visual": "branded desk end card with source line",
+          "vfx": "lens_flare",
+          "sound": "boom"
+        }
+      ],
+      "hookFormulas": [
+        "Open with the verified biggest market move and its timestamp.",
+        "Name the one event driving today's board before explaining it."
+      ],
+      "typography": {
+        "display": "clean newsroom sans with tabular numbers",
+        "kicker": "symbol, session and source labels",
+        "weights": "800 numbers, 700 labels, 500 context",
+        "rules": "Every number carries source and timestamp; no directional call without evidence."
+      },
+      "palette": "dark navy desk, emerald up accent, coral down accent, warm gold brand accent",
+      "cameraCycle": [
+        "zoom_in",
+        "pan_right",
+        "dolly_push",
+        "pan_left",
+        "zoom_in",
+        "tilt_up",
+        "drift_diagonal"
+      ],
+      "transitionCycle": [
+        "cut",
+        "wipe",
+        "cut",
+        "dissolve",
+        "cut",
+        "wipe",
+        "dissolve"
+      ],
+      "vfxStack": [
+        "data_focus",
+        "news_ticker",
+        "grid_surge",
+        "diagram_build",
+        "light_sweep"
+      ],
+      "soundCues": "restrained ticker ticks, low desk impact on sourced numbers, quiet tail under risk",
+      "voice": {
+        "tone": "measured market desk anchor",
+        "pace": "steady, 2.6-3.0 words per second",
+        "emphasis": "verified value and time",
+        "pause": "slow down on risk and caveats"
+      },
+      "retentionRules": [
+        "Every market claim must map to the verified snapshot, source and timestamp.",
+        "Never fabricate a chart, candle or price."
+      ],
+      "negativeRules": [
+        "No profit promises, no buy/sell calls without explicit sourced basis.",
+        "No alarmist predictions."
+      ],
+      "captionStyle": "ticker"
+    },
+    {
+      "key": "story_documentary",
+      "title": "Character & Documentary Story",
+      "summary": "A human story built from observed details, a turning point and an earned emotional resolution.",
+      "audience": "viewers drawn to real people, decisions and places",
+      "beats": [
+        {
+          "index": 1,
+          "role": "cold_open",
+          "label": "Cold Open",
+          "intent": "Show one observed moment that raises a question.",
+          "visual": "real hands, object or place in natural light",
+          "vfx": "film_grain",
+          "sound": "whoosh"
+        },
+        {
+          "index": 2,
+          "role": "context",
+          "label": "Context",
+          "intent": "Place the person or event in time and setting.",
+          "visual": "wide location footage",
+          "vfx": "light_sweep",
+          "sound": "pulse"
+        },
+        {
+          "index": 3,
+          "role": "challenge",
+          "label": "Challenge",
+          "intent": "Show the obstacle in concrete action.",
+          "visual": "close detail of the difficult task",
+          "vfx": "split_mask",
+          "sound": "pulse"
+        },
+        {
+          "index": 4,
+          "role": "turning_point",
+          "label": "Turning Point",
+          "intent": "Reveal the decision or change.",
+          "visual": "motivated camera move to a new place",
+          "vfx": "impact_flash",
+          "sound": "boom"
+        },
+        {
+          "index": 5,
+          "role": "detail",
+          "label": "Observed Detail",
+          "intent": "Slow down on the evidence of change.",
+          "visual": "macro detail with shallow depth",
+          "vfx": "data_focus",
+          "sound": "pulse"
+        },
+        {
+          "index": 6,
+          "role": "resolution",
+          "label": "Resolution",
+          "intent": "Show the after-state without exaggeration.",
+          "visual": "wide after-state scene",
+          "vfx": "particle_bloom",
+          "sound": "whoosh"
+        },
+        {
+          "index": 7,
+          "role": "theme",
+          "label": "Theme Line",
+          "intent": "Close with one quiet universal thought.",
+          "visual": "restrained end card over hero image",
+          "vfx": "lens_flare",
+          "sound": "boom"
+        }
+      ],
+      "hookFormulas": [
+        "Open on a small concrete gesture or object that carries the whole story.",
+        "Start with the decision that changed everything, then step back."
+      ],
+      "typography": {
+        "display": "refined serif for chapter moments, clean sans for captions",
+        "kicker": "location and time stamps in small mono",
+        "weights": "600 serif display, 700 mono labels",
+        "rules": "Very little on-screen text; let the image and narration carry the beat."
+      },
+      "palette": "natural daylight tones, restrained filmic contrast, one warm accent",
+      "cameraCycle": [
+        "drift_diagonal",
+        "pan_left",
+        "zoom_in",
+        "handheld",
+        "dolly_push",
+        "pan_right",
+        "tilt_up"
+      ],
+      "transitionCycle": [
+        "dissolve",
+        "cut",
+        "dissolve",
+        "cut",
+        "fade_soft",
+        "dissolve",
+        "cut"
+      ],
+      "vfxStack": [
+        "film_grain",
+        "light_sweep",
+        "split_mask",
+        "particle_bloom",
+        "lens_flare"
+      ],
+      "soundCues": "room tone, cloth or object foley, music bloom at the turning point, natural tail",
+      "voice": {
+        "tone": "intimate documentary narrator",
+        "pace": "unhurried, 2.2-2.6 words per second",
+        "emphasis": "image and emotion words",
+        "pause": "protect pauses at the turning point"
+      },
+      "retentionRules": [
+        "One clear question in the opening; answer it in the resolution.",
+        "Every beat uses a different physical subject, place or scale."
+      ],
+      "negativeRules": [
+        "Never invent quotes, people, events or locations.",
+        "Never turn a real story into a fake reenactment without labelling it."
+      ],
+      "captionStyle": "documentary"
+    },
+    {
+      "key": "travel",
+      "title": "Cinematic Travel Reel",
+      "summary": "A sensory destination film that sells the feeling of a place and gives one practical reason to go.",
+      "audience": "viewers deciding whether this place belongs on their next trip",
+      "beats": [
+        {
+          "index": 1,
+          "role": "arrival_hook",
+          "label": "Arrival Hook",
+          "intent": "Show the destination's strongest first impression.",
+          "visual": "wide golden-hour establishing shot",
+          "vfx": "lens_flare",
+          "sound": "whoosh"
+        },
+        {
+          "index": 2,
+          "role": "place_context",
+          "label": "Place Context",
+          "intent": "Tell the viewer where this is and what makes it distinct.",
+          "visual": "aerial or moving street footage",
+          "vfx": "light_sweep",
+          "sound": "pulse"
+        },
+        {
+          "index": 3,
+          "role": "sensory_detail",
+          "label": "Sensory Detail",
+          "intent": "Show food, texture, sound or local craft.",
+          "visual": "macro food or market detail",
+          "vfx": "film_grain",
+          "sound": "pulse"
+        },
+        {
+          "index": 4,
+          "role": "hidden_gem",
+          "label": "Hidden Gem",
+          "intent": "Reveal one less obvious spot or moment.",
+          "visual": "walking POV into a quiet street",
+          "vfx": "speed_lines",
+          "sound": "whoosh"
+        },
+        {
+          "index": 5,
+          "role": "practical_tip",
+          "label": "Practical Tip",
+          "intent": "Give one useful timing, budget or route tip.",
+          "visual": "map card or simple label over footage",
+          "vfx": "ui_highlight",
+          "sound": "pulse"
+        },
+        {
+          "index": 6,
+          "role": "emotional_peak",
+          "label": "Emotional Peak",
+          "intent": "Let the viewer feel the best moment of the trip.",
+          "visual": "slow-motion wide shot or golden-hour pan",
+          "vfx": "particle_bloom",
+          "sound": "boom"
+        },
+        {
+          "index": 7,
+          "role": "invitation",
+          "label": "Invitation",
+          "intent": "End with a clean destination card and next step.",
+          "visual": "destination title frame with one line",
+          "vfx": "light_sweep",
+          "sound": "pulse"
+        }
+      ],
+      "hookFormulas": [
+        "Open on the single most cinematic view of the destination.",
+        "Start with a surprising sensory detail, then reveal the place."
+      ],
+      "typography": {
+        "display": "elegant wide-tracked serif or light sans for place names",
+        "kicker": "city and country lower-third",
+        "weights": "600 display, 700 small location labels",
+        "rules": "Place name once per scene, large; practical tip in one short line."
+      },
+      "palette": "sun-warmed highlights, deep sky blue, natural foliage green",
+      "cameraCycle": [
+        "pan_right",
+        "drift_diagonal",
+        "zoom_out",
+        "tilt_up",
+        "dolly_push",
+        "pan_left",
+        "zoom_in"
+      ],
+      "transitionCycle": [
+        "dissolve",
+        "cut",
+        "push",
+        "dissolve",
+        "cut",
+        "wipe",
+        "dissolve"
+      ],
+      "vfxStack": [
+        "lens_flare",
+        "light_sweep",
+        "film_grain",
+        "speed_lines",
+        "particle_bloom"
+      ],
+      "soundCues": "ambient location tone, soft swell on the wide reveal, light whoosh on location changes",
+      "voice": {
+        "tone": "warm travel storyteller",
+        "pace": "relaxed, 2.3-2.7 words per second",
+        "emphasis": "place name and sensory adjective",
+        "pause": "let the view breathe before the tip"
+      },
+      "retentionRules": [
+        "Every scene is a new view, texture or practical reason to visit.",
+        "No repeated skyline or generic beach shot."
+      ],
+      "negativeRules": [
+        "Never invent prices, opening hours, safety claims or availability.",
+        "Do not add a brand or CTA unless the brief asks for it."
+      ],
+      "captionStyle": "documentary"
+    },
+    {
+      "key": "technology",
+      "title": "Technology Deep Dive",
+      "summary": "A clear technology film that separates what the tech is, how it works, its real proof and its limits.",
+      "audience": "curious viewers who want to understand what the technology actually changes",
+      "beats": [
+        {
+          "index": 1,
+          "role": "claim_hook",
+          "label": "Capability Hook",
+          "intent": "Show the concrete capability in action.",
+          "visual": "real device, lab or demo footage",
+          "vfx": "type_glitch",
+          "sound": "boom"
+        },
+        {
+          "index": 2,
+          "role": "what_it_is",
+          "label": "What It Is",
+          "intent": "Define the technology in one plain sentence.",
+          "visual": "clean diagram or component macro",
+          "vfx": "diagram_build",
+          "sound": "pulse"
+        },
+        {
+          "index": 3,
+          "role": "how_it_works",
+          "label": "How It Works",
+          "intent": "Break the mechanism into two visual steps.",
+          "visual": "animated flow over real hardware",
+          "vfx": "grid_surge",
+          "sound": "whoosh"
+        },
+        {
+          "index": 4,
+          "role": "real_proof",
+          "label": "Real-World Proof",
+          "intent": "Show a documented use case, not a hypothetical.",
+          "visual": "real installation or sourced demo",
+          "vfx": "data_focus",
+          "sound": "boom"
+        },
+        {
+          "index": 5,
+          "role": "limitation",
+          "label": "Limitation",
+          "intent": "State the boundary or cost honestly.",
+          "visual": "comparison or constraint visual",
+          "vfx": "split_mask",
+          "sound": "pulse"
+        },
+        {
+          "index": 6,
+          "role": "impact",
+          "label": "What Changes",
+          "intent": "Explain the practical implication for people.",
+          "visual": "everyday consequence footage",
+          "vfx": "light_sweep",
+          "sound": "whoosh"
+        },
+        {
+          "index": 7,
+          "role": "takeaway",
+          "label": "Tech Takeaway",
+          "intent": "Close with one clear grounded statement.",
+          "visual": "clean end card over subject shot",
+          "vfx": "particle_bloom",
+          "sound": "pulse"
+        }
+      ],
+      "hookFormulas": [
+        "Open with the concrete capability that sounds impossible, then ground it.",
+        "Name the common assumption about the tech and show what it really does."
+      ],
+      "typography": {
+        "display": "precise geometric sans with mono technical labels",
+        "kicker": "spec and version micro labels only when sourced",
+        "weights": "800 headline, 700 mono labels, 500 body",
+        "rules": "Diagrams at most 4 nodes; no fake stats."
+      },
+      "palette": "cool steel blue, electric violet, warm white and one signal green",
+      "cameraCycle": [
+        "zoom_in",
+        "pan_right",
+        "dolly_push",
+        "tilt_up",
+        "drift_diagonal",
+        "pan_left",
+        "zoom_out"
+      ],
+      "transitionCycle": [
+        "wipe",
+        "cut",
+        "dissolve",
+        "push",
+        "cut",
+        "wipe",
+        "dissolve"
+      ],
+      "vfxStack": [
+        "diagram_build",
+        "grid_surge",
+        "type_glitch",
+        "data_focus",
+        "particle_bloom"
+      ],
+      "soundCues": "clean digital ticks on mechanism steps, low impact on proof, light air transition",
+      "voice": {
+        "tone": "clear tech correspondent",
+        "pace": "2.5-2.9 words per second",
+        "emphasis": "capability verb and boundary word",
+        "pause": "pause before the limitation"
+      },
+      "retentionRules": [
+        "Show the real object early; explain after the viewer has seen it.",
+        "Always include one honest limitation before the takeaway."
+      ],
+      "negativeRules": [
+        "Never invent benchmarks, specs, partners or release dates.",
+        "No sci-fi visuals that contradict the real technology."
+      ],
+      "captionStyle": "karaoke"
+    }
+  ]
+}

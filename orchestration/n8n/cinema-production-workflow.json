@@ -1,0 +1,90 @@
+{
+  "name": "Cinema AI Studio - Telegram to GitHub Production",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "id": "telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "cinema-telegram-bot",
+          "name": "Cinema Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/piyushmal13/cinema-video-studio1/dispatches",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Accept", "value": "application/vnd.github+json" },
+            { "name": "User-Agent", "value": "Cinema-n8n-Orchestrator" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"event_type\": \"telegram_video_request\",\n  \"client_payload\": {\n    \"text\": {{ JSON.stringify($json.message.text || $json.message.caption || '') }},\n    \"chat_id\": {{ JSON.stringify(String($json.message.chat.id)) }},\n    \"format\": \"{{ ($json.message.text || '').toLowerCase().includes('16:9') || ($json.message.text || '').toLowerCase().includes('landscape') ? 'landscape' : 'vertical' }}\",\n    \"request_id\": \"telegram-n8n-{{ Date.now() }}\"\n  }\n}",
+        "options": {}
+      },
+      "id": "github-dispatch",
+      "name": "Dispatch GitHub Production",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cinema-github-token",
+          "name": "GitHub Dispatch Token (Authorization: Bearer <token>)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "=🎬 Production queued on GitHub Actions.\n\nTopic: {{ ($json.message.text || '').slice(0, 140) }}\n\nThe studio will select the format tree, direct the story, align the voice and deliver the finished reel here.",
+        "additionalFields": {}
+      },
+      "id": "telegram-reply",
+      "name": "Telegram Queued Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [760, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "cinema-telegram-bot",
+          "name": "Cinema Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{ "node": "Dispatch GitHub Production", "type": "main", "index": 0 }]]
+    },
+    "Dispatch GitHub Production": {
+      "main": [[{ "node": "Telegram Queued Reply", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    { "name": "cinema-ai" },
+    { "name": "free-stack" }
+  ]
+}

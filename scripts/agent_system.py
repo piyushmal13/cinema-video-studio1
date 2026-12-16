@@ -42,6 +42,14 @@ DEPARTMENTS: tuple[Department, ...] = (
     Department("visual_art_director", "Visual Art Director", "Set adaptable visual grammar, palette, typography and camera language.", ("storyboard_director",)),
     Department("software_product_architect", "Senior Software Product Architect", "Extract the exact product workflow, CTA and constraints from a software promo brief.", ("executive_producer",)),
     Department("motion_graphic_designer", "Motion Graphic Designer", "Direct the colour system, workflow illustration and continuous motion of designed scenes.", ("visual_art_director",), "local"),
+    Department("format_playbook_architect", "Content Format Playbook Architect", "Select the format brainstorm tree (news, explainer, ad, tutorial, market, story, travel, tech) and its story beats.", ("executive_producer",)),
+    Department("news_highlight_editor", "News Highlight Editor", "Apply breaking-news hook, verification and ticker rules for news highlight reels.", ("format_playbook_architect",)),
+    Department("explainer_curriculum_designer", "Explainer Curriculum Designer", "Build a step-by-step question, mechanism and proof sequence for explainer videos.", ("format_playbook_architect",)),
+    Department("advertising_strategist", "Advertising & Offer Strategist", "Map pain, product proof, objection handling and one CTA for advertisement films.", ("format_playbook_architect",)),
+    Department("tutorial_series_designer", "Tutorial Series Designer", "Structure day-wise episodes, steps, common mistakes and next-episode hooks.", ("format_playbook_architect",)),
+    Department("vfx_supervisor", "VFX & Motion FX Supervisor", "Assign playbook VFX cues, camera cycles, transitions, sound accents and visual energy per scene.", ("visual_art_director",)),
+    Department("keyframe_choreographer", "Keyframe Choreographer", "Author beat-synced keyframes, pattern interrupts and loop rhyme for every scene.", ("storyboard_director",)),
+    Department("master_approval_editor", "Master Editor-in-Chief", "Score and repair the final storyboard, playbook coverage and edit plan before render.", ("scriptwriter", "storyboard_director", "visual_art_director", "vfx_supervisor")),
     Department("asset_researcher", "Rights-aware Asset Researcher", "Find relevant assets and preserve source, licence and attribution metadata.", ("storyboard_director",), "asset_providers", True),
     Department("cgi_supervisor", "2D / 3D & CGI Supervisor", "Route motion graphics and generated shots to compatible compute.", ("visual_art_director",), "gpu_worker", True),
     Department("audio_director", "Voice & Sound Director", "Direct voice, timing, score, sound effects and loudness.", ("scriptwriter",)),
@@ -72,7 +80,8 @@ DEPARTMENT_BY_KEY = {department.key: department for department in DEPARTMENTS}
 
 _MARKET = re.compile(r"\b(market update|today'?s market|forex|xauusd|gold price|nifty|nasdaq|trading news|economic calendar)\b", re.I)
 _PRODUCT = re.compile(r"\b(product|tradebook|feature|website|landing page|campaign|advertisement|ad film)\b", re.I)
-_EDUCATION = re.compile(r"\b(day\s*\d+|lesson|academy|tutorial|teach|beginner|course|explainer)\b", re.I)
+_EDUCATION = re.compile(r"\b(day\s*\d+|day\s+one|lesson|academy|tutorial|teach|beginner|course|explainer|step by step)\b", re.I)
+_NEWS = re.compile(r"\b(breaking news|news highlight|news flash|headline news|current affairs)\b", re.I)
 
 
 def detect_production_mode(prompt: str, topic_kind: str = "") -> str:
@@ -83,6 +92,8 @@ def detect_production_mode(prompt: str, topic_kind: str = "") -> str:
         return "product_campaign"
     if _EDUCATION.search(text):
         return "education_series"
+    if _NEWS.search(text):
+        return "news_highlight"
     return "original_film"
 
 
