@@ -362,7 +362,8 @@ _TOPIC_MAP = {
 
 
 def _normalise(text: str) -> str:
-    return f" {re.sub(r'\s+', ' ', str(text or '').casefold())} "
+    collapsed = re.sub(r"\s+", " ", str(text or "").casefold()).strip()
+    return " " + collapsed + " "
 
 
 def brainstorm_directory() -> dict[str, Any]:
