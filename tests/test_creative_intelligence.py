@@ -46,7 +46,7 @@ class CreativeIntelligenceTests(unittest.TestCase):
             library = CreativeIntelligenceLibrary(f"{directory}/intel.db")
             library.record_metrics("https://example.com/reel/1", {"views": 125000, "likes": 1200, "unknown": 99})
             self.assertEqual(library.summary()["observations"], 1)
-            with library._connect() as db:
+            with library._session() as db:
                 row = db.execute("SELECT payload_json FROM intelligence_observations").fetchone()
             self.assertIn('"views": 125000', row["payload_json"])
             self.assertNotIn("unknown", row["payload_json"])
