@@ -2,7 +2,9 @@
 
 ## Architecture
 
-One Executive Producer / Central Director owns the production contract and final decision. Twenty specialist departments are represented in `scripts/agent_system.py`. The coordinator records real executions, durations, errors and explicit capability gaps in `out/agent_manifest.json`.
+One Executive Producer / Central Director owns the production contract and final decision. Twenty-eight specialist departments are represented in `scripts/agent_system.py`. The coordinator records real executions, durations, errors and explicit capability gaps in `out/agent_manifest.json`.
+
+Software product briefs also run through two dedicated specialists before and after the storyboard: a **Senior Software Product Architect** reads the exact workflow labels, product name, example note and CTA from the brief, and a **Motion Graphic Designer** owns the colour field, workflow illustration and continuous camera motion of designed scenes.
 
 This is a structured multi-agent workflow, not twenty parallel paid model calls. Existing deterministic Python functions and already-configured model providers remain the workers. The default execution uses local logic wherever possible; model calls are bounded and optional. The Research Librarian now syncs a bounded public RSS/Atom feed set into a cache-backed SQLite Creative Intelligence Library and labels all retrieved items as research leads until independently verified. Product campaigns also activate a same-host, robots-aware public-site auditor that captures visible feature evidence without inventing outcomes.
 
@@ -22,7 +24,9 @@ This is a structured multi-agent workflow, not twenty parallel paid model calls.
 12. Storyboard Director
 13. Visual Art Director
 14. Rights-aware Asset Researcher
-15. 2D / 3D & CGI Supervisor
+13. Senior Software Product Architect
+14. 2D / 3D & CGI Supervisor
+15. Motion Graphic Designer
 16. Voice & Sound Director
 17. Senior Film Editor
 18. Independent Film Critic

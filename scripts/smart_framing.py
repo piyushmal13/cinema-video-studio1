@@ -68,6 +68,47 @@ def _face_center(image: Image.Image) -> tuple[float, float] | None:
         return None
 
 
+def _salient_center(image: Image.Image) -> tuple[float, float] | None:
+    """Find the visually strongest area without a face or a model.
+
+    The image is reduced to a small luminance grid. Cells with strong edges and
+    local contrast (text, products, screens, people) receive more weight than
+    empty sky or blurred background, and the weighted centre becomes the crop
+    anchor. This is a framing heuristic, not object recognition.
+    """
+    try:
+        from PIL import ImageFilter
+        probe = ImageOps.grayscale(image.copy())
+        probe.thumbnail((64, 64))
+        edges = probe.filter(ImageFilter.FIND_EDGES)
+        width, height = probe.size
+        if width < 4 or height < 4:
+            return None
+        pixels = list(edges.getdata())
+        total_weight = 0.0
+        sum_x = 0.0
+        sum_y = 0.0
+        for y in range(1, height - 1):
+            for x in range(1, width - 1):
+                value = pixels[y * width + x]
+                if value < 18:
+                    continue
+                # Centre-weighted so a busy corner cannot pull the crop away.
+                edge_bias = 0.55 + 0.45 * (1.0 - abs(x / (width - 1) - 0.5) * 2.0)
+                weight = (value - 12) * edge_bias
+                total_weight += weight
+                sum_x += weight * x
+                sum_y += weight * y
+        if total_weight <= 0:
+            return None
+        return (
+            (sum_x / total_weight) / max(1, width - 1),
+            (sum_y / total_weight) / max(1, height - 1),
+        )
+    except Exception:
+        return None
+
+
 def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
@@ -102,7 +143,17 @@ def frame_image(path: str | Path, orientation: str = "vertical") -> bool:
             source_ratio = width / height
             if abs(source_ratio - target_ratio) / target_ratio <= 0.02:
                 return False
-            center_x, center_y = _face_center(image) or (0.5, 0.5)
+            face = _face_center(image)
+            if face is not None:
+                center_x, center_y = face
+            else:
+                salient = _salient_center(image)
+                if salient is None:
+                    center_x, center_y = 0.5, 0.5
+                else:
+                    # Blend with the centre so a single busy edge stays balanced.
+                    center_x = _clamp(salient[0] * 0.72 + 0.5 * 0.28, 0.12, 0.88)
+                    center_y = _clamp(salient[1] * 0.72 + 0.5 * 0.28, 0.12, 0.88)
             if source_ratio > target_ratio:
                 crop_width = max(1, round(height * target_ratio))
                 crop_height = height

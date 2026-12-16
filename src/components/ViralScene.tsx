@@ -198,6 +198,7 @@ export const ViralScene: React.FC<{
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const portrait = height > width;
+  const seconds = frame / fps;
   const headline = String(scene.headline || '').trim();
   const subline = String(scene.subline || '').trim();
   const end = scene.type === 'cinema_outro' && !(scene.bullets?.length || scene.barValues?.length || scene.leftLabel || scene.rightLabel);
@@ -206,13 +207,58 @@ export const ViralScene: React.FC<{
   const size = portrait ? headline.length > 70 ? 69 : headline.length > 42 ? 82 : 98 : 74;
   const headlineIn = enter(frame, 0, 20);
   const diagramSettle = enter(frame, 0, Math.min(fps * 1.5, (scene.endSec - scene.startSec) * fps * 0.45));
+  const diagramFloat = Math.sin(seconds * 1.2) * 7;
   const color = /^#[0-9a-f]{6}$/i.test(themeColor) ? themeColor : '#c3d8d7';
+  const rgb = [
+    parseInt(color.slice(1, 3), 16),
+    parseInt(color.slice(3, 5), 16),
+    parseInt(color.slice(5, 7), 16),
+  ];
+  const tint = (opacity: number) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${opacity})`;
 
   return (
     <AbsoluteFill style={{
       overflow: 'hidden', fontFamily: '"Inter", sans-serif', color: ink,
-      background: hasMedia ? 'transparent' : end ? '#e9eeeb' : compare ? '#253a40' : '#172b31',
+      background: hasMedia ? 'transparent'
+        : end ? `linear-gradient(135deg, #fff7ec 0%, ${tint(0.2)} 52%, #e8e2ff 100%)`
+        : compare ? 'linear-gradient(135deg, #2a1450 0%, #1b2559 52%, #0d3340 100%)'
+        : 'linear-gradient(140deg, #25104f 0%, #132b60 56%, #0a3a4c 100%)',
     }}>
+      {!hasMedia && !end && (
+        <>
+          {/* Moving colour field keeps authored graphics alive even on a still beat. */}
+          <div style={{
+            position: 'absolute', width: '78%', height: '78%', left: '-22%', top: '-26%',
+            borderRadius: '50%', filter: 'blur(62px)', opacity: 0.62,
+            background: `radial-gradient(circle, ${tint(0.95)} 0%, ${tint(0)} 68%)`,
+            transform: `translate(${Math.sin(seconds * 0.8) * 60}px, ${Math.cos(seconds * 0.6) * 44}px)`,
+          }} />
+          <div style={{
+            position: 'absolute', width: '72%', height: '72%', right: '-18%', bottom: '-24%',
+            borderRadius: '50%', filter: 'blur(68px)', opacity: 0.56,
+            background: 'radial-gradient(circle, rgba(124,92,255,0.95) 0%, rgba(124,92,255,0) 68%)',
+            transform: `translate(${Math.cos(seconds * 0.55 + 1) * 54}px, ${Math.sin(seconds * 0.72) * 46}px)`,
+          }} />
+          <div style={{
+            position: 'absolute', inset: 0, opacity: 0.12,
+            backgroundImage: 'linear-gradient(rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.35) 1px, transparent 1px)',
+            backgroundSize: '46px 46px',
+            backgroundPosition: `${(seconds * 9) % 46}px ${(seconds * 6) % 46}px`,
+          }} />
+          {Array.from({ length: 12 }, (_, mote) => {
+            const top = (mote * 41 + 9 - seconds * (5 + (mote % 4) * 2) + 100) % 100;
+            const left = (mote * 29 + 13 + Math.sin(seconds * 0.9 + mote) * 3 + 100) % 100;
+            return (
+              <div key={`mote-${mote}`} style={{
+                position: 'absolute', left: `${left}%`, top: `${top}%`,
+                width: 6 + (mote % 3) * 3, height: 6 + (mote % 3) * 3, borderRadius: '50%',
+                background: mote % 3 === 0 ? '#22d3ee' : mote % 3 === 1 ? '#ffb84d' : color,
+                opacity: 0.24 + 0.26 * (0.5 + 0.5 * Math.sin(seconds * 2.4 + mote)),
+              }} />
+            );
+          })}
+        </>
+      )}
       {scene.mediaKind === 'image' && scene.mediaFile && (
         <>
           <Img src={staticFile(scene.mediaFile)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -241,7 +287,7 @@ export const ViralScene: React.FC<{
           position: 'absolute', left: portrait ? '8%' : '51%', right: portrait ? '8%' : '7%',
           top: portrait ? (end ? '48%' : '45%') : '28%', bottom: portrait ? '20%' : '17%',
           display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start',
-          transform: `translateY(${(1 - diagramSettle) * 38}px) scale(${0.96 + diagramSettle * 0.04})`,
+          transform: `translateY(${(1 - diagramSettle) * 38 + diagramFloat}px) scale(${0.96 + diagramSettle * 0.04 + Math.sin(seconds * 0.9) * 0.006})`,
           transformOrigin: '50% 50%',
         }}>
           <Graphic scene={scene} color={end ? '#345b65' : color} frame={frame} />

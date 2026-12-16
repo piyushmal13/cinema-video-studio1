@@ -362,16 +362,26 @@ class ProductionOrchestrator:
         if stage == "quality_gate":
             return verify_report("render_quality_report.json")(self.root)
         if stage == "frame_qa":
-            verified, detail = verify_report("qc_team_report.json")(self.root)
-            if not verified:
-                return verified, detail
             try:
                 payload = json.loads((self.root / "out" / "qc_team_report.json").read_text(encoding="utf-8"))
             except (OSError, ValueError) as error:
                 return False, f"qc_team_report.json missing or invalid: {error}"
+            if not isinstance(payload, dict):
+                return False, "qc_team_report.json did not explicitly pass"
             failed = payload.get("failed")
-            if failed:
-                return False, "QC specialists failed: " + ", ".join(str(item) for item in failed)
+            if payload.get("passed") is not True or failed:
+                details: list[str] = []
+                for check in payload.get("checks", []) or []:
+                    if not isinstance(check, dict) or check.get("status") == "passed":
+                        continue
+                    key = str(check.get("key") or check.get("name") or "specialist")
+                    message = str(check.get("detail") or "").strip()
+                    details.append(f"{key} ({message[:240]})" if message else key)
+                if not details and failed:
+                    details = [str(item) for item in failed]
+                if details:
+                    return False, "QC specialists failed: " + "; ".join(details)[:700]
+                return False, "qc_team_report.json did not explicitly pass"
             return True, f"{payload.get('specialists', 0)} QC specialists passed every frame check"
         if stage == "final_frame":
             return verify_report("final_frame_report.json")(self.root)

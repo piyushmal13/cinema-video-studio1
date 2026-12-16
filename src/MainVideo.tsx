@@ -389,14 +389,26 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
               <TransitionSeries.Sequence durationInFrames={durationFrames}>
                 <AbsoluteFill>
                   {scene.productMotion ? (
-                    <ProductMotionStage
-                      scene={scene}
-                      motion={scene.productMotion}
-                      previous={scenes[index - 1]?.productMotion}
-                      duration={durationFrames}
-                      themeColor={themeColor}
-                      brand={videoData.brandTag}
-                    />
+                    <SceneChoreography
+                      sceneIndex={index}
+                      sceneStartSec={scene.startSec}
+                      durationInFrames={durationFrames}
+                      cameraMotion={scene.cameraMotion}
+                      beatTimestamps={videoData.beatTimestamps}
+                      craft={craft}
+                      accentColor={themeColor}
+                      mood={scene.mood}
+                      effects={scene.effects}
+                    >
+                      <ProductMotionStage
+                        scene={scene}
+                        motion={scene.productMotion}
+                        previous={scenes[index - 1]?.productMotion}
+                        duration={durationFrames}
+                        themeColor={themeColor}
+                        brand={videoData.brandTag}
+                      />
+                    </SceneChoreography>
                   ) : (
                   <SceneChoreography
                     sceneIndex={index}

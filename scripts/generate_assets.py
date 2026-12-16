@@ -13,8 +13,20 @@ import tempfile
 import time
 import unicodedata
 import urllib.parse
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
+
+VIVID_ACCENTS = (
+    "#FF5A5F", "#FF8A3D", "#FFC53D", "#2DD4BF",
+    "#38BDF8", "#818CF8", "#C084FC", "#F472B6",
+)
+
+
+def _vivid_accent_color(prompt: str, job_id: str) -> str:
+    """Pick a bold, readable accent so unbranded reels never look grey."""
+    digest = hashlib.sha256(f"{job_id}\0{prompt}".encode("utf-8")).hexdigest()
+    return VIVID_ACCENTS[int(digest[:8], 16) % len(VIVID_ACCENTS)]
 
 import requests
 import edge_tts
@@ -71,7 +83,7 @@ if __package__:
     from .licensed_score import fetch_licensed_score
     from .timeline_export import export_otio
     from .blender_renderer import render_blender_clip
-    from .product_motion import direct_product_motion, ground_degraded_workflow
+    from .product_motion import direct_product_motion, extract_workflow_contract, ground_degraded_workflow
     from .visual_quality import audit_visual_plan
     from .word_semantics import analyze_words, CONCRETE_HINTS
     from .kokoro_tts import generate_from_environment as generate_kokoro_from_environment
@@ -142,7 +154,7 @@ else:
     from licensed_score import fetch_licensed_score
     from timeline_export import export_otio
     from blender_renderer import render_blender_clip
-    from product_motion import direct_product_motion, ground_degraded_workflow
+    from product_motion import direct_product_motion, extract_workflow_contract, ground_degraded_workflow
     from visual_quality import audit_visual_plan
     from word_semantics import analyze_words, CONCRETE_HINTS
     from kokoro_tts import generate_from_environment as generate_kokoro_from_environment
@@ -168,12 +180,15 @@ VOICE_PROVIDER = "unknown"
 # Delivery direction per narrator: pace and pitch are what make a read feel
 # like a person rather than the same flat TTS preset on every upload.
 VOICE_PROSODY = {
-    "en-US-AndrewMultilingualNeural": ("+2%", "-2Hz"),
-    "en-US-AvaMultilingualNeural": ("+6%", "+1Hz"),
-    "en-US-EmmaMultilingualNeural": ("+4%", "+0Hz"),
-    "en-US-BrianMultilingualNeural": ("+1%", "-3Hz"),
-    "en-GB-SoniaNeural": ("+5%", "+2Hz"),
-    "en-GB-RyanNeural": ("+2%", "-1Hz"),
+    "en-US-AndrewMultilingualNeural": ("+0%", "-2Hz"),
+    "en-US-AvaMultilingualNeural": ("+4%", "+1Hz"),
+    "en-US-EmmaMultilingualNeural": ("+2%", "+0Hz"),
+    "en-US-BrianMultilingualNeural": ("-1%", "-3Hz"),
+    "en-GB-SoniaNeural": ("+3%", "+2Hz"),
+    "en-GB-RyanNeural": ("+0%", "-1Hz"),
+    "hi-IN-MadhurNeural": ("-3%", "-1Hz"),
+    "hi-IN-SwaraNeural": ("+0%", "+1Hz"),
+    "en-IN-PrabhatNeural": ("-1%", "-1Hz"),
 }
 RAW_PROMPT = os.environ.get("PROMPT", "Create a cinematic short film on how AI is transforming global finance").strip()
 JOB_ID = os.environ.get("CINEMA_JOB_ID", "").strip() or str(time.time_ns())
@@ -668,7 +683,11 @@ def generate_storyboard(
     market_snapshot: dict | None = None,
     request_mode: str = "standard",
 ) -> dict:
-    minimum_words = max(1 if script_mode else 60, min_narration_words)
+    # House minimum is 60 words for the default runtime. When a caller passes an
+    # explicit shorter-duration minimum (for example 52 words for a 24-second
+    # reel), honour it instead of rejecting a script the brief itself asked for.
+    floor = 60 if min_narration_words <= 5 else 30
+    minimum_words = max(1 if script_mode else floor, min_narration_words)
     variation_key = variation_key or JOB_ID
     variation_instruction = (
         f"\n\nCreative variation key: {variation_key}. This is a new production. "
@@ -817,7 +836,11 @@ def generate_storyboard(
         "Do not wrap it in Markdown and do not omit the narration or scenes."
     )
     free_tier_exhausted = False
-    post_prompt = f"{user_prompt}{json_instruction}"
+    # Keep the keyless request small enough for the public gateway. Full
+    # context is still sent to keyed providers; an oversized body is what made
+    # Pollinations answer 413/414 while every other provider was rate-limited.
+    post_system = sys_prompt[:6000]
+    post_prompt = f"{user_prompt[:6000]}{json_instruction}"
     for post_attempt in range(2):
         try:
             post_response = requests.post(
@@ -829,7 +852,7 @@ def generate_storyboard(
                 json={
                     "model": free_model,
                     "messages": [
-                        {"role": "system", "content": sys_prompt},
+                        {"role": "system", "content": post_system},
                         {"role": "user", "content": post_prompt},
                     ],
                     "response_format": {"type": "json_object"},
@@ -891,13 +914,15 @@ def generate_storyboard(
                     "json": "true",
                     "seed": stable_visual_seed(JOB_ID, attempt, retry_prompt),
                 }
-                # Keep the URL inside the usual gateway limit; the long director
-                # instructions can travel as the documented `system` parameter.
-                if len(prompt_text) > 6000:
-                    path_prompt = retry_prompt
-                    params["system"] = sys_prompt
-                else:
-                    path_prompt = prompt_text
+                # The GET endpoint carries the prompt in the URL. Gateways reject
+                # URLs above a few kilobytes (HTTP 414), so keep the path prompt
+                # short and send the director notes only when they still fit.
+                path_prompt = prompt_text
+                if len(urllib.parse.quote(path_prompt, safe="")) > 2800:
+                    path_prompt = retry_prompt[:1800]
+                system_note = sys_prompt[:1200]
+                if len(urllib.parse.quote(path_prompt, safe="")) + len(urllib.parse.quote(system_note, safe="")) < 5200:
+                    params["system"] = system_note
                 url = "https://text.pollinations.ai/" + urllib.parse.quote(path_prompt, safe="")
                 response = requests.get(
                     url,
@@ -2795,8 +2820,8 @@ async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
             communicate = edge_tts.Communicate(
                 cleaned_text,
                 candidate_voice,
-                rate=VOICE_PROSODY.get(candidate_voice, ("+3%", "-1Hz"))[0],
-                pitch=VOICE_PROSODY.get(candidate_voice, ("+3%", "-1Hz"))[1],
+                rate=os.environ.get("CINEMA_VOICE_RATE") or VOICE_PROSODY.get(candidate_voice, ("+0%", "-1Hz"))[0],
+                pitch=os.environ.get("CINEMA_VOICE_PITCH") or VOICE_PROSODY.get(candidate_voice, ("+0%", "-1Hz"))[1],
                 boundary="WordBoundary",
             )
             with open(temporary_path, "wb") as audio_file:
@@ -2942,6 +2967,21 @@ def main():
             variation_key=JOB_ID,
         ),
     )
+    if intent.brand == "" and intent.color == "#A8B2C0" and not re.search(
+        r"--color=", RAW_PROMPT, re.IGNORECASE
+    ):
+        # Unbranded productions still get a deliberate, colourful art direction.
+        intent = replace(intent, color=_vivid_accent_color(RAW_PROMPT, JOB_ID))
+    workflow_contract = agent_coordinator.run(
+        "software_product_architect",
+        lambda: extract_workflow_contract(RAW_PROMPT),
+    )
+    if workflow_contract.get("is_workflow_promo"):
+        print(
+            "Software product contract: "
+            f"{len(workflow_contract['labels'])} workflow labels, "
+            f"CTA={'yes' if workflow_contract.get('cta') else 'no'}."
+        )
     # Short-form films need trend awareness even when the operator forgets the
     # --trending flag. Keep the lookup bounded and optional so a blocked or slow
     # trends endpoint can never fail a render.
@@ -3276,7 +3316,11 @@ def main():
     )
     storyboard = apply_master_direction(storyboard, master_direction)
     if intent.input_mode == "brief" and request_mode not in {"news", "daily"}:
-        storyboard = ground_degraded_workflow(storyboard, RAW_PROMPT, topic_kind, is_hinglish=is_hinglish)
+        storyboard = ground_degraded_workflow(
+            storyboard, RAW_PROMPT, topic_kind, is_hinglish=is_hinglish,
+            target_seconds=route.duration_sec if intent.input_mode != "script" else None,
+            min_words=intent.min_narration_words if intent.input_mode != "script" else None,
+        )
 
     # A user-supplied script is the canonical voiceover. The model only directs its visuals.
     narration_source = (
@@ -3394,7 +3438,10 @@ def main():
 
     if request_mode not in {"news", "daily"}:
         product_brief = intent.script_text if intent.input_mode == "script" else RAW_PROMPT
-        scenes = direct_product_motion(scenes, product_brief, topic_kind)
+        scenes = agent_coordinator.run(
+            "motion_graphic_designer",
+            lambda: direct_product_motion(scenes, product_brief, topic_kind),
+        )
 
     asset_dir = os.environ.get("CINEMA_AUDIO_ASSET_DIR", "assets/audio")
     beat_track = os.path.join(

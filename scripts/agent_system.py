@@ -40,6 +40,8 @@ DEPARTMENTS: tuple[Department, ...] = (
     Department("hook_engineer", "Hook & Retention Engineer", "Design opening, resets, payoff and loop without misleading clickbait.", ("scriptwriter",)),
     Department("storyboard_director", "Storyboard Director", "Convert narration into purposeful, timed, filmable shots.", ("scriptwriter",)),
     Department("visual_art_director", "Visual Art Director", "Set adaptable visual grammar, palette, typography and camera language.", ("storyboard_director",)),
+    Department("software_product_architect", "Senior Software Product Architect", "Extract the exact product workflow, CTA and constraints from a software promo brief.", ("executive_producer",)),
+    Department("motion_graphic_designer", "Motion Graphic Designer", "Direct the colour system, workflow illustration and continuous motion of designed scenes.", ("visual_art_director",), "local"),
     Department("asset_researcher", "Rights-aware Asset Researcher", "Find relevant assets and preserve source, licence and attribution metadata.", ("storyboard_director",), "asset_providers", True),
     Department("cgi_supervisor", "2D / 3D & CGI Supervisor", "Route motion graphics and generated shots to compatible compute.", ("visual_art_director",), "gpu_worker", True),
     Department("audio_director", "Voice & Sound Director", "Direct voice, timing, score, sound effects and loudness.", ("scriptwriter",)),

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AbsoluteFill,
+  Easing,
   Img,
   Loop,
   OffthreadVideo,
@@ -70,65 +71,73 @@ export const CinemaBackdrop: React.FC<{
   const { durationInFrames, fps, width, height } = useVideoConfig();
   const totalMotionFrames = Math.max(1, motionDurationInFrames ?? durationInFrames);
   const progress = Math.min(1, Math.max(0, frame / totalMotionFrames));
+  // Eased travel gives the shot a cinematic settle instead of a linear slide.
+  const eased = Easing.inOut(Easing.cubic)(progress);
   const backdropAccent = sceneType ? sceneAccentColors[sceneType] : accentColor;
+  // Every shot opens with a short punch-in pop, like a senior editor landing
+  // a cut, then continues moving for the whole beat.
+  const introFrames = Math.max(1, Math.min(14, Math.round(fps * 0.5)));
+  const pop = interpolate(frame, [0, introFrames], [1.07, 1], {
+    extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic),
+  });
 
   let scale = 1.035;
   let translateX = 0;
   let translateY = 0;
   switch (cameraMotion) {
     case 'zoom_in':
-      scale = interpolate(progress, [0, 1], [1.015, 1.17]);
+      scale = interpolate(eased, [0, 1], [1.03, 1.2]);
       break;
     case 'zoom_out':
-      scale = interpolate(progress, [0, 1], [1.18, 1.025]);
+      scale = interpolate(eased, [0, 1], [1.22, 1.035]);
       break;
     case 'pan_left':
-      scale = 1.14;
-      translateX = interpolate(progress, [0, 1], [width * 0.035, -width * 0.035]);
+      scale = 1.18;
+      translateX = interpolate(eased, [0, 1], [width * 0.045, -width * 0.045]);
       break;
     case 'pan_right':
-      scale = 1.14;
-      translateX = interpolate(progress, [0, 1], [-width * 0.035, width * 0.035]);
+      scale = 1.18;
+      translateX = interpolate(eased, [0, 1], [-width * 0.045, width * 0.045]);
       break;
     case 'dolly_push':
-      scale = interpolate(progress, [0, 1], [1.0, 1.23]);
-      translateY = interpolate(progress, [0, 1], [height * 0.012, -height * 0.018]);
+      scale = interpolate(eased, [0, 1], [1.0, 1.26]);
+      translateY = interpolate(eased, [0, 1], [height * 0.016, -height * 0.022]);
       break;
     case 'tilt_up':
-      scale = 1.12;
-      translateY = interpolate(progress, [0, 1], [height * 0.035, -height * 0.035]);
+      scale = 1.16;
+      translateY = interpolate(eased, [0, 1], [height * 0.045, -height * 0.045]);
       break;
     case 'tilt_down':
-      scale = 1.12;
-      translateY = interpolate(progress, [0, 1], [-height * 0.035, height * 0.035]);
+      scale = 1.16;
+      translateY = interpolate(eased, [0, 1], [-height * 0.045, height * 0.045]);
       break;
     case 'drift_diagonal':
-      scale = 1.16;
-      translateX = interpolate(progress, [0, 1], [-width * 0.025, width * 0.025]);
-      translateY = interpolate(progress, [0, 1], [height * 0.02, -height * 0.02]);
+      scale = 1.18;
+      translateX = interpolate(eased, [0, 1], [-width * 0.035, width * 0.035]);
+      translateY = interpolate(eased, [0, 1], [height * 0.028, -height * 0.028]);
       break;
     case 'handheld':
-      scale = 1.12;
-      translateX = interpolate(progress, [0, 1], [width * 0.012, -width * 0.012]);
-      translateY = interpolate(progress, [0, 1], [-height * 0.008, height * 0.008]);
+      scale = 1.15;
+      translateX = interpolate(progress, [0, 1], [width * 0.02, -width * 0.02]);
+      translateY = interpolate(progress, [0, 1], [-height * 0.014, height * 0.014]);
       break;
     case 'static':
-      scale = 1.015;
+      // An intentional hold still breathes; a completely frozen plate fails QC.
+      scale = interpolate(eased, [0, 1], [1.025, 1.065]);
+      translateX = interpolate(eased, [0, 1], [-width * 0.006, width * 0.006]);
       break;
   }
 
-  // A real handheld camera drifts, it does not vibrate every frame. The old
-  // high-frequency noise here was one of the two sources of the shaking reel.
-  const shakeX = 0;
-  const shakeY = 0;
+  // Slow camera float: a real camera operator drifts, never vibrates.
+  const floatX = noise2D(`media-float-x-${sceneIndex}`, frame / (fps * 2.6), 1) * 10;
+  const floatY = noise2D(`media-float-y-${sceneIndex}`, sceneIndex + 5, frame / (fps * 2.8)) * 8;
+  const rotation = noise2D(`media-rot-${sceneIndex}`, frame / (fps * 3.6), 3) * 0.55;
   const fallbackDriftX = noise2D(`fallback-x-${sceneIndex}`, frame / (fps * 3.4), 0) * 9;
   const fallbackDriftY = noise2D(`fallback-y-${sceneIndex}`, sceneIndex + 7, frame / (fps * 3.4)) * 7;
   const fallbackOrbX = noise2D(`fallback-orb-x-${sceneIndex}`, frame / (fps * 4.2), 2) * 16;
   const fallbackOrbY = noise2D(`fallback-orb-y-${sceneIndex}`, frame / (fps * 4.2), 9) * 12;
 
-  // Beat timing belongs to authored cuts and sound accents. Scaling an entire
-  // photographic plate on every beat makes its edges and fine text shimmer.
-  const mediaTransform = `scale(${scale}) translate(${translateX + shakeX}px, ${translateY + shakeY}px)`;
+  const mediaTransform = `scale(${scale * pop}) translate(${translateX + floatX}px, ${translateY + floatY}px) rotate(${rotation}deg)`;
 
   const sequenceFiles = mediaFiles.filter((file) => typeof file === 'string' && file.length > 0);
   const imageFiles = sequenceFiles.length ? sequenceFiles : (mediaFile ? [mediaFile] : []);
@@ -178,7 +187,7 @@ export const CinemaBackdrop: React.FC<{
     ? 'blur(9px) saturate(0.58) contrast(0.88) brightness(0.46)'
     : LIGHT_TREATMENTS.has(visualTreatment)
       ? 'saturate(1.08) contrast(1.04) brightness(0.98)'
-      : 'saturate(1.14) contrast(1.10) brightness(0.9)';
+      : 'saturate(1.2) contrast(1.1) brightness(0.92)';
 
   return (
     <AbsoluteFill style={{ overflow: 'hidden', background: '#05070B' }}>
