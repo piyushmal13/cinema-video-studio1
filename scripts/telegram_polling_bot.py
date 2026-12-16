@@ -159,14 +159,24 @@ class TelegramPollingBot:
             self.send_message(
                 chat_id,
                 "🎬 *Cinema AI Film & Reels Studio*\n\n"
-                "Send any topic, brief, or full script. The studio automatically sources real HD cinematography B-roll, "
-                "synthesizes neural voiceover, formats animated safe-zone captions, and renders the film.\n\n"
+                "Send any topic, brief, or full script. The studio picks a format tree automatically, "
+                "writes the script, sources HD B-roll and graphics, synthesizes voiceover with word alignment, "
+                "adds playbook VFX and renders the film.\n\n"
+                "Format trees:\n"
+                "• News Highlight — verified headline, source and impact\n"
+                "• Deep Explainer — question, mechanism steps, proof\n"
+                "• Product Ad — pain, product proof, objection, CTA\n"
+                "• Tutorial Series — day-wise steps and next-episode hook\n"
+                "• Market Update, Documentary Story, Travel, Technology\n\n"
                 "Commands:\n"
                 "• `/video <topic>` — 9:16 vertical short (Reels / TikTok / Shorts)\n"
                 "• `/movie <topic>` — 16:9 widescreen cinematic film\n"
+                "• `/news`, `/ad`, `/explain`, `/tutorial` — force a format hint\n"
                 "• `/status` — check system and renderer status\n\n"
-                "Example:\n"
-                "`/video Breakthroughs in nuclear fusion clean energy`"
+                "Examples:\n"
+                "`/video Breaking news: RBI policy decision explained`\n"
+                "`/video Forex trading kaise karte hain - Day 1 beginner lesson`\n"
+                "`/video Product promo for Cinema Video Studio workflow`"
             )
             return
 
@@ -183,19 +193,37 @@ class TelegramPollingBot:
             return
 
         format_type = "landscape" if re.search(r"^/movie\b|--landscape|--movie|\b(?:landscape|16:9|widescreen)\b", text, re.I) else "vertical"
-        clean_prompt = re.sub(r"^/(?:video|movie|cinema|reel)(?:@\w+)?\s*", "", text, flags=re.I).strip()
+        forced_hint = ""
+        hint_match = re.match(r"^/(news|ad|explain|explainer|tutorial)(?:@\w+)?\b", text, re.I)
+        if hint_match:
+            forced_hint = {
+                "news": "Breaking news highlight: ",
+                "ad": "Product advertisement: ",
+                "explain": "Explain plainly: ",
+                "explainer": "Explain plainly: ",
+                "tutorial": "Step by step tutorial lesson: ",
+            }[hint_match.group(1).casefold()]
+        clean_prompt = re.sub(r"^/(?:video|movie|cinema|reel|news|ad|explain|explainer|tutorial)(?:@\w+)?\s*", "", text, flags=re.I).strip()
         if not clean_prompt:
             clean_prompt = text
+        dispatch_prompt = (forced_hint + clean_prompt).strip() if forced_hint else clean_prompt
+        try:
+            from format_playbooks import resolve_playbook
+            playbook = resolve_playbook(dispatch_prompt)
+            story_tree = f"{playbook.get('title', 'Auto')} ({len(playbook.get('beats', []))} beats)"
+        except Exception:
+            story_tree = "Auto format tree"
 
         self.send_message(
             chat_id,
             f"🎬 *Video Production Started*\n"
             f"• Format: {'Widescreen (16:9)' if format_type == 'landscape' else 'Vertical (9:16)'}\n"
+            f"• Story tree: {story_tree}\n"
             f"• Topic: \"{clean_prompt[:120]}\"\n\n"
-            f"Directing narrative, sourcing HD cinematography B-roll, and synthesizing audio..."
+            f"Directing narrative, selecting VFX and voice direction, sourcing HD B-roll, and synthesizing aligned audio..."
         )
 
-        ok, msg = self.dispatch_github_workflow(clean_prompt, chat_id, format_type)
+        ok, msg = self.dispatch_github_workflow(dispatch_prompt, chat_id, format_type)
         if ok:
             self.send_message(chat_id, f"🚀 Job queued successfully on GitHub Actions. Video will be delivered here once rendered.")
         else:

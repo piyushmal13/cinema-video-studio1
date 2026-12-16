@@ -38,6 +38,7 @@ import { ShotMotion } from './components/ShotMotion';
 import { SceneChoreography } from './components/SceneChoreography';
 import { EditorialAtmosphere } from './components/EditorialAtmosphere';
 import { ProductMotionStage } from './components/ProductMotionStage';
+import { VfxOverlay } from './components/VfxOverlay';
 import { ProductionSignature } from './components/ProductionSignature';
 import { VideoProps, SceneItem } from './types';
 import { readableTextColor } from './utils/color';
@@ -500,6 +501,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   )}
                   </SceneChoreography>
                   )}
+                  <VfxOverlay
+                    scene={scene}
+                    themeColor={themeColor}
+                    isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                  />
                   {index > 0 && !videoData.masterAudioFile && sfxFile && (
                     <Sequence
                       from={0}

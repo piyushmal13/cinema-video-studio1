@@ -66,6 +66,8 @@ if __package__:
         apply_master_direction, build_master_direction, direction_instruction,
     )
     from .agent_system import AgentCoordinator, build_department_plan, evidence_preflight
+    from .format_playbooks import apply_playbook_to_scenes, playbook_instruction, resolve_playbook, specialist_brief
+    from .master_approval import approve_and_repair_storyboard
     from .creative_intelligence import run_intelligence_sync
     from .product_intelligence import audit_configured_products
     from .media_memory import MediaUsageLedger
@@ -137,6 +139,8 @@ else:
         apply_master_direction, build_master_direction, direction_instruction,
     )
     from agent_system import AgentCoordinator, build_department_plan, evidence_preflight
+    from format_playbooks import apply_playbook_to_scenes, playbook_instruction, resolve_playbook, specialist_brief
+    from master_approval import approve_and_repair_storyboard
     from creative_intelligence import run_intelligence_sync
     from product_intelligence import audit_configured_products
     from media_memory import MediaUsageLedger
@@ -3019,6 +3023,39 @@ def main():
     intent = with_default_language(intent, topic_kind, request_mode)
     set_active_topic_kind(topic_kind)
 
+    # Format brainstorm tree: picks the directing playbook for this brief
+    # (news highlight, explainer, product ad, day-wise tutorial, market,
+    # story, travel or technology) and runs the matching format specialist.
+    playbook = agent_coordinator.run(
+        "format_playbook_architect",
+        lambda: resolve_playbook(subject_text, topic_kind, request_mode),
+    )
+    format_specialists = {
+        "news_highlight": "news_highlight_editor",
+        "explainer": "explainer_curriculum_designer",
+        "product_ad": "advertising_strategist",
+        "tutorial_series": "tutorial_series_designer",
+    }
+    format_specialist_output = {"specialist": "general_format_director", "playbook": playbook.get("key", "")}
+    for playbook_key, department_key in format_specialists.items():
+        if playbook.get("key") == playbook_key:
+            format_specialist_output = agent_coordinator.run(
+                department_key,
+                lambda department_key=department_key: specialist_brief(department_key, playbook, subject_text),
+            )
+        else:
+            agent_coordinator.mark_skipped(
+                department_key,
+                f"not required for the {playbook.get('key', 'selected')} playbook",
+            )
+    os.makedirs("out", exist_ok=True)
+    with open("out/format_playbook.json", "w", encoding="utf-8") as playbook_file:
+        json.dump(playbook, playbook_file, indent=2, ensure_ascii=False)
+    print(
+        f"Format playbook: {playbook.get('title', playbook.get('key', ''))} "
+        f"({len(playbook.get('beats', []))} beats, {len(playbook.get('vfxStack', []))} VFX cues)."
+    )
+
     market_snapshot: dict[str, Any] = {}
     if request_mode in {"news", "daily"} or intent.brand == "IFXTRADES":
         market_snapshot = build_market_snapshot(
@@ -3200,6 +3237,7 @@ def main():
         mode=intent.mode,
     )
     sys_prompt += "\n\n" + direction_instruction(master_direction)
+    sys_prompt += "\n\n" + playbook_instruction(playbook, viral_plan.scene_count)
     if re.search(r"\bday\s+(?:one|1)\s+(?:of\s+)?trading\s+gold\b", subject_text, re.I):
         sys_prompt += (
             "\n\nSERIES EPISODE: Open as Day One of learning to trade gold. "
@@ -3235,8 +3273,10 @@ def main():
         "\n\nCURRENT PRODUCTION: " + JOB_ID
         + "\nINPUT MODE: " + intent.input_mode
         + "\nTOPIC CLASS: " + topic_kind
-        + "\nUse a fresh angle and distinct shots for this production."
+        +         "\nUse a fresh angle and distinct shots for this production."
     )
+    full_prompt += "\n\n" + playbook_instruction(playbook, viral_plan.scene_count)
+
     if market_snapshot.get("available"):
         # This is the grounding block. It must reach the storyboard model even
         # when the market router already supplied its own research context.
@@ -3354,6 +3394,35 @@ def main():
         orientation,
             avoid_treatments=previous_treatments[0] if previous_treatments else None,
         ),
+    )
+    # VFX supervisor applies the playbook story tree, VFX cues, camera cycle,
+    # transitions and caption style to every scene.
+    scenes = agent_coordinator.run(
+        "vfx_supervisor",
+        lambda: apply_playbook_to_scenes(scenes, playbook, JOB_ID),
+    )
+    # Master editor-in-chief reviews and repairs the plan before assets,
+    # narration timing and render work spend any time.
+    approval_bundle = agent_coordinator.run(
+        "master_approval_editor",
+        lambda: approve_and_repair_storyboard(
+            {**storyboard, "scenes": scenes, "hook": hook},
+            playbook,
+            narration,
+            job_id=JOB_ID,
+            input_mode=intent.input_mode,
+            request_mode=request_mode,
+        ),
+    )
+    master_approval = approval_bundle["approval"]
+    scenes = approval_bundle["storyboard"].get("scenes", scenes)
+    os.makedirs("out", exist_ok=True)
+    with open("out/master_approval_report.json", "w", encoding="utf-8") as approval_file:
+        json.dump(master_approval, approval_file, indent=2, ensure_ascii=False)
+    print(
+        f"Master approval: {master_approval.get('score')}/100 "
+        f"({'approved' if master_approval.get('approved') else 'needs attention'}), "
+        f"repairs={len(master_approval.get('repairsApplied', []))}."
     )
     news_media_assignments: dict[int, dict[str, str]] = {}
     if market_snapshot.get("available") and request_mode in {"news", "daily"}:
@@ -3548,7 +3617,7 @@ def main():
     # cut, punch, camera drift and pattern interrupt are authored data rather
     # than invisible component-local guesses.
     edit_plan = agent_coordinator.run(
-        "hook_engineer",
+        "keyframe_choreographer",
         lambda: build_edit_plan(
             timed_scenes,
         job_id=JOB_ID,
@@ -3650,6 +3719,18 @@ def main():
         "editorScore": storyboard.get("editorScore"),
         "editorSource": storyboard.get("editorSource", "local-editor"),
         "masterDirection": master_direction,
+        "playbookKey": playbook.get("key", ""),
+        "playbookTitle": playbook.get("title", ""),
+        "playbook": {
+            "key": playbook.get("key", ""),
+            "title": playbook.get("title", ""),
+            "summary": playbook.get("summary", ""),
+            "beats": playbook.get("beats", []),
+            "voice": playbook.get("voice", {}),
+            "vfxStack": playbook.get("vfxStack", []),
+            "captionStyle": playbook.get("captionStyle", "documentary"),
+        },
+        "masterApproval": master_approval,
         "voiceProvider": VOICE_PROVIDER,
         "degradedMode": bool(storyboard.get("degradedMode", False)),
         "requestMode": request_mode,
@@ -3727,6 +3808,10 @@ def main():
         "shotFamilies": [
             str(scene.get("shotFamily", "")) for scene in timed_scenes
         ],
+        "playbookKey": playbook.get("key", ""),
+        "formatSpecialist": format_specialist_output,
+        "masterApprovalScore": master_approval.get("score"),
+        "masterApprovalPassed": master_approval.get("approved"),
         "freeLlmProviders": free_llm_providers(),
         "freeLlmKeys": free_llm_diagnostics(),
         "providerState": {

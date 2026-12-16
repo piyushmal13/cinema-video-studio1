@@ -108,6 +108,13 @@ export interface SceneItem {
   shot?: string;
   effects?: string[];
   artDirection?: string;
+  /** Playbook story role, beat label and VFX cue from scripts/format_playbooks.py. */
+  storyRole?: string;
+  beatLabel?: string;
+  vfxCue?: string;
+  playbookKey?: string;
+  /** Master approval score from scripts/master_approval.py. */
+  masterApproval?: { approved?: boolean; score?: number; repairsApplied?: string[] };
   /** Animated character direction for character_explain / cartoon_story. */
   characterAction?: CharacterAction;
   characterStyle?: CharacterStyle;
@@ -147,6 +154,9 @@ export interface VideoProps extends Record<string, unknown> {
     marketing?: { caption?: string; hashtags?: string[]; cta?: string; coverIdea?: string };
   };
   storyShape?: string;
+  playbookKey?: string;
+  playbookTitle?: string;
+  masterApproval?: { approved?: boolean; score?: number; repairsApplied?: string[] };
   motionSignature?: string;
   motionMotifs?: string[];
   beatSync?: boolean;
