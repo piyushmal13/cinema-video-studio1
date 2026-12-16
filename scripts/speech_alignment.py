@@ -252,9 +252,25 @@ def align_with_faster_whisper(
     model download and runs on CPU with int8 quantization. It is opt-in because
     the first transcription still costs time and a model download.
     """
-    if os.environ.get("FASTER_WHISPER_ENABLED", "").casefold() not in {"1", "true", "yes"}:
+    enabled = os.environ.get("FASTER_WHISPER_ENABLED", "").casefold() in {"1", "true", "yes"}
+    # On the free GitHub runner the package is installed by requirements.txt.
+    # Turn CPU alignment on by default there unless the operator disables it;
+    # local runs stay opt-in so tests and quick previews never download a model.
+    if (
+        not enabled
+        and os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("CINEMA_ASR_AUTO", "1").casefold() not in {"0", "false", "no"}
+    ):
+        enabled = True
+    if not enabled:
         return None
     try:
+        # Keep the downloaded model inside the cached media directory so the
+        # next Actions run restores it instead of downloading it again.
+        os.environ.setdefault(
+            "HF_HOME",
+            str((Path.cwd() / ".cache" / "cinema-media" / "huggingface").resolve()),
+        )
         from faster_whisper import WhisperModel
     except ImportError as error:
         print(f"faster-whisper alignment skipped; optional package missing: {error}")
@@ -263,7 +279,7 @@ def align_with_faster_whisper(
     path = Path(audio_path)
     if not path.is_file() or not narration.strip():
         return None
-    model_name = os.environ.get("FASTER_WHISPER_MODEL", "base.en" if language == "en" else "base")
+    model_name = os.environ.get("FASTER_WHISPER_MODEL", "tiny.en" if language == "en" else "tiny")
     device = os.environ.get("FASTER_WHISPER_DEVICE", "cpu")
     compute_type = os.environ.get("FASTER_WHISPER_COMPUTE_TYPE", "int8")
     try:
