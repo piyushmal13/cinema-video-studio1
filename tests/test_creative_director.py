@@ -4,6 +4,7 @@ from scripts.creative_director import (
     build_creative_direction,
     choose_video_scene_indexes,
     classify_topic,
+    derive_public_title,
     detect_language,
     detect_supplied_script,
     diversify_scenes,
@@ -27,6 +28,35 @@ class CreativeDirectorTests(unittest.TestCase):
         self.assertEqual(intent.topic_kind, "market_update")
         self.assertTrue(intent.research_required)
         self.assertEqual(intent.input_mode, "brief")
+
+    def test_lowercase_final_script_instruction_does_not_become_narration(self):
+        prompt = (
+            "Create a product promo for Cinema Video Studio. The narration below is final. "
+            "Use every word in this exact order. SCRIPT: Har reel ek kahani hai. "
+            "Send your brief on Telegram. END SCRIPT"
+        )
+        mode, extracted = detect_supplied_script(prompt)
+        self.assertEqual(mode, "script")
+        self.assertEqual(
+            extracted,
+            "Har reel ek kahani hai. Send your brief on Telegram.",
+        )
+        self.assertNotIn("use every word", extracted.casefold())
+        self.assertEqual(
+            infer_creative_intent(prompt).topic_kind,
+            "commercial",
+        )
+
+    def test_public_title_comes_from_brief_not_script_instructions(self):
+        prompt = (
+            'Create a 30-second Hinglish cinematic explainer reel titled '
+            '"The 2.2-Second Pit Stop" about how a Formula 1 pit crew changes four tyres. '
+            'Use every word in this exact order. SCRIPT: Ek car do second mein rukti hai. END SCRIPT'
+        )
+        mode, script = detect_supplied_script(prompt)
+        self.assertEqual(mode, "script")
+        title = derive_public_title(prompt, script)
+        self.assertEqual(title, "The 2.2-Second Pit Stop")
 
     def test_script_marker_preserves_user_supplied_narration(self):
         script = (

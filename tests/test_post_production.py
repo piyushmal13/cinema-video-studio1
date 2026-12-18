@@ -103,9 +103,28 @@ class PostProductionTests(unittest.TestCase):
             "topicKind": "general",
             "format": "vertical",
             "degradedMode": True,
+            "storyboardProvider": "script-derived-fallback",
         })
         self.assertTrue(package["degraded_mode"])
         self.assertTrue(any("degraded fallback" in note for note in package["notes"]))
+        self.assertNotIn("degraded fallback", package["caption"])
+        self.assertNotIn("Production engine", package["description"])
+
+    def test_public_caption_strips_prompt_instructions_and_script_marker(self):
+        package = build_social_package({
+            "title": "Every Word | Studio Film",
+            "narration": (
+                "Use every word in this exact order. SCRIPT: Har reel ek kahani hai. "
+                "Send your brief on Telegram. END SCRIPT"
+            ),
+            "topicKind": "commercial",
+            "format": "vertical",
+            "degradedMode": True,
+        })
+        self.assertNotIn("use every word", package["description"].casefold())
+        self.assertNotIn("SCRIPT:", package["description"])
+        self.assertIn("Har reel ek kahani hai.", package["description"])
+        self.assertNotIn("Every Word", package["title"])
 
 
 if __name__ == "__main__":

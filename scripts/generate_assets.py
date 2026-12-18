@@ -54,12 +54,13 @@ if __package__:
         choose_video_scene_indexes,
         classify_topic,
         infer_creative_intent,
+        derive_public_title,
         diversify_scenes,
         resolve_creative_identity,
         stable_visual_seed,
     )
     from .visual_director import apply_motion_direction, assign_visual_language
-    from .fallback_storyboard import build_varied_storyboard
+    from .fallback_storyboard import build_script_storyboard, build_varied_storyboard
     from .viral_craft import build_edit_plan
     from .senior_editor_pass import apply_editor_pass
     from .master_director import (
@@ -135,12 +136,13 @@ else:
         choose_video_scene_indexes,
         classify_topic,
         infer_creative_intent,
+        derive_public_title,
         diversify_scenes,
         resolve_creative_identity,
         stable_visual_seed,
     )
     from visual_director import apply_motion_direction, assign_visual_language
-    from fallback_storyboard import build_varied_storyboard
+    from fallback_storyboard import build_script_storyboard, build_varied_storyboard
     from viral_craft import build_edit_plan
     from senior_editor_pass import apply_editor_pass
     from master_director import (
@@ -702,6 +704,7 @@ def generate_storyboard(
     max_narration_words: int | None = None,
     market_snapshot: dict | None = None,
     request_mode: str = "standard",
+    script_text: str = "",
 ) -> dict:
     # House minimum is 60 words for the default runtime. When a caller passes an
     # explicit shorter-duration minimum (for example 52 words for a 24-second
@@ -996,15 +999,28 @@ def generate_storyboard(
                 grounded, 1 if script_mode else min(35, minimum_words),
                 editorial_quality_check=not script_mode,
             )
-    fallback = build_fallback_storyboard(
-        prompt,
-        brand,
-        color,
-        mode,
-        is_hinglish,
-        min_words=minimum_words,
-        max_words=max_narration_words,
-    )
+    if script_mode:
+        script_source = script_text.strip() or prompt
+        fallback = build_script_storyboard(
+            script_source,
+            brand,
+            color,
+            mode,
+            is_hinglish,
+            job_id=variation_key or JOB_ID,
+            max_words=max_narration_words,
+        )
+        print("Using script-faithful fallback storyboard; narration is unchanged.")
+    else:
+        fallback = build_fallback_storyboard(
+            prompt,
+            brand,
+            color,
+            mode,
+            is_hinglish,
+            min_words=minimum_words,
+            max_words=max_narration_words,
+        )
     return validate_storyboard(
         fallback, 1 if script_mode else min(35, minimum_words),
         editorial_quality_check=not script_mode,
@@ -3398,6 +3414,18 @@ def main():
                     editorial_quality_check=intent.input_mode != "script",
                 ),
             )
+        elif intent.input_mode == "script":
+            storyboard = agent_coordinator.run(
+                "scriptwriter",
+                lambda: build_script_storyboard(
+                    latest_brief,
+                    intent.brand,
+                    intent.color,
+                    intent.mode,
+                    is_hinglish,
+                    job_id=JOB_ID,
+                ),
+            )
         else:
             storyboard = agent_coordinator.run(
                 "scriptwriter",
@@ -3407,11 +3435,8 @@ def main():
                     intent.color,
                     intent.mode,
                     is_hinglish,
-                    min_words=1 if intent.input_mode == "script" else intent.min_narration_words,
-                    max_words=(
-                        None if intent.input_mode == "script"
-                        else round(intent.duration_sec * 2.7)
-                    ),
+                    min_words=intent.min_narration_words,
+                    max_words=round(intent.duration_sec * 2.7),
                 ),
             )
     else:
@@ -3433,6 +3458,7 @@ def main():
             ),
             market_snapshot=market_snapshot,
             request_mode=request_mode,
+            script_text=latest_brief if intent.input_mode == "script" else "",
             ),
         )
 
@@ -3457,6 +3483,14 @@ def main():
     )
     narration = sanitize_narration(narration_source)
     hook = storyboard.get("hook")
+    if intent.input_mode == "script":
+        # The supplied script is canonical. The opening line is the real hook;
+        # never let a model or instruction prefix replace it.
+        hook = re.split(r"(?<=[.!?।])\s+", narration.strip(), maxsplit=1)[0]
+        clean_title = derive_public_title(RAW_PROMPT, narration)
+        if clean_title:
+            storyboard["title"] = clean_title
+        storyboard["hook"] = hook
     if not isinstance(hook, str) or not hook.strip():
         hook = re.split(r"(?<=[.!?])\s+", narration.strip(), maxsplit=1)[0]
     hook = re.sub(r"\s+", " ", hook).strip()[:180]

@@ -163,6 +163,49 @@ const SuppliedCompare: React.FC<GraphicProps> = ({ scene, color, frame }) => {
   );
 };
 
+const EditorialMotif: React.FC<GraphicProps> = ({ scene, color, frame }) => {
+  const source = [scene.headline, scene.subline, ...(scene.bullets || [])]
+    .filter(Boolean)
+    .join(' ');
+  const tokens = Array.from(new Set(
+    source.split(/[^A-Za-z0-9'’-]+/).map((word) => word.trim())
+      .filter((word) => word.length > 2 && !['the', 'and', 'aur', 'with', 'har', 'hai', 'ke', 'ki', 'ka', 'mein'].includes(word.toLowerCase())),
+  )).slice(0, 5);
+  const pulse = 0.5 + 0.5 * Math.sin(frame / 11);
+  return (
+    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {tokens.length > 0 ? tokens.map((token, index) => {
+        const p = enter(frame, index * 5, 16);
+        const float = Math.sin(frame / 16 + index) * 5;
+        return (
+          <div key={`${index}-${token}`} style={{
+            alignSelf: index % 2 ? 'flex-end' : 'flex-start',
+            maxWidth: '92%', padding: '18px 26px', borderRadius: 16,
+            background: index === 0 && tokens.length > 1 ? color : '#18343c',
+            color: index === 0 && tokens.length > 1 ? '#10252a' : ink,
+            border: '1px solid rgba(255,255,255,0.18)',
+            fontSize: 35, fontWeight: 650, lineHeight: 1.15,
+            opacity: p, transform: `translateY(${(1 - p) * 26 + float}px) scaleX(${0.94 + p * 0.06})`,
+            transformOrigin: index % 2 ? 'right center' : 'left center',
+          }}>{token}</div>
+        );
+      }) : null}
+      <div style={{ position: 'relative', height: 5, width: '100%', borderRadius: 5, background: 'rgba(255,255,255,0.16)', overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', inset: 0, width: `${28 + 24 * pulse}%`, borderRadius: 5, background: color, transform: `translateX(${(frame * 4.2) % 520}px)` }} />
+      </div>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        {[0, 1, 2, 3, 4].map((dot) => (
+          <div key={dot} style={{
+            height: 10, flex: 1, borderRadius: 8,
+            background: dot === Math.floor((frame / 9) % 5) ? color : 'rgba(255,255,255,0.22)',
+            transform: `scaleY(${dot === Math.floor((frame / 9) % 5) ? 1.8 : 1})`,
+          }} />
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const Graphic: React.FC<GraphicProps> = ({ scene, color, frame }) => {
   const text = sceneText(scene);
   const forex = /\b(?:forex|currency pair|currency ask|currency bid|broker quote|bid[- /]ask|bid price|ask price)\b/.test(text)
@@ -183,7 +226,7 @@ const Graphic: React.FC<GraphicProps> = ({ scene, color, frame }) => {
   if (scene.statValue) {
     return <div style={{ color, fontSize: 116, fontWeight: 750, letterSpacing: '-0.055em', opacity: enter(frame, 4, 18) }}>{scene.statValue}</div>;
   }
-  return null;
+  return <EditorialMotif scene={scene} color={color} frame={frame} />;
 };
 
 export const ViralScene: React.FC<{
@@ -224,28 +267,32 @@ export const ViralScene: React.FC<{
         : compare ? 'linear-gradient(135deg, #2a1450 0%, #1b2559 52%, #0d3340 100%)'
         : 'linear-gradient(140deg, #25104f 0%, #132b60 56%, #0a3a4c 100%)',
     }}>
-      {!hasMedia && !end && (
+      {!hasMedia && (
         <>
           {/* Moving colour field keeps authored graphics alive even on a still beat. */}
           <div style={{
             position: 'absolute', width: '78%', height: '78%', left: '-22%', top: '-26%',
-            borderRadius: '50%', filter: 'blur(62px)', opacity: 0.62,
-            background: `radial-gradient(circle, ${tint(0.95)} 0%, ${tint(0)} 68%)`,
+            borderRadius: '50%', filter: 'blur(62px)', opacity: end ? 0.34 : 0.62,
+            background: `radial-gradient(circle, ${tint(end ? 0.7 : 0.95)} 0%, ${tint(0)} 68%)`,
             transform: `translate(${Math.sin(seconds * 0.8) * 60}px, ${Math.cos(seconds * 0.6) * 44}px)`,
           }} />
           <div style={{
             position: 'absolute', width: '72%', height: '72%', right: '-18%', bottom: '-24%',
-            borderRadius: '50%', filter: 'blur(68px)', opacity: 0.56,
-            background: 'radial-gradient(circle, rgba(124,92,255,0.95) 0%, rgba(124,92,255,0) 68%)',
+            borderRadius: '50%', filter: 'blur(68px)', opacity: end ? 0.3 : 0.56,
+            background: end
+              ? 'radial-gradient(circle, rgba(255,170,80,0.85) 0%, rgba(255,170,80,0) 68%)'
+              : 'radial-gradient(circle, rgba(124,92,255,0.95) 0%, rgba(124,92,255,0) 68%)',
             transform: `translate(${Math.cos(seconds * 0.55 + 1) * 54}px, ${Math.sin(seconds * 0.72) * 46}px)`,
           }} />
           <div style={{
-            position: 'absolute', inset: 0, opacity: 0.12,
-            backgroundImage: 'linear-gradient(rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.35) 1px, transparent 1px)',
+            position: 'absolute', inset: 0, opacity: end ? 0.08 : 0.12,
+            backgroundImage: end
+              ? 'linear-gradient(rgba(20,44,51,0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(20,44,51,0.4) 1px, transparent 1px)'
+              : 'linear-gradient(rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.35) 1px, transparent 1px)',
             backgroundSize: '46px 46px',
             backgroundPosition: `${(seconds * 9) % 46}px ${(seconds * 6) % 46}px`,
           }} />
-          {Array.from({ length: 12 }, (_, mote) => {
+          {Array.from({ length: 14 }, (_, mote) => {
             const top = (mote * 41 + 9 - seconds * (5 + (mote % 4) * 2) + 100) % 100;
             const left = (mote * 29 + 13 + Math.sin(seconds * 0.9 + mote) * 3 + 100) % 100;
             return (
@@ -253,7 +300,7 @@ export const ViralScene: React.FC<{
                 position: 'absolute', left: `${left}%`, top: `${top}%`,
                 width: 6 + (mote % 3) * 3, height: 6 + (mote % 3) * 3, borderRadius: '50%',
                 background: mote % 3 === 0 ? '#22d3ee' : mote % 3 === 1 ? '#ffb84d' : color,
-                opacity: 0.24 + 0.26 * (0.5 + 0.5 * Math.sin(seconds * 2.4 + mote)),
+                opacity: (end ? 0.35 : 0.55) * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(seconds * 2.4 + mote))),
               }} />
             );
           })}
