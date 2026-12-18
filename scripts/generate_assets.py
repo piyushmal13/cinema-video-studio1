@@ -691,6 +691,67 @@ def build_fallback_storyboard(
     )
 
 
+def harden_script_storyboard(
+    storyboard: dict,
+    script: str,
+    *,
+    brand: str = "",
+    color: str = "#A8B2C0",
+    mode: str = "shorts",
+    is_hinglish: bool = False,
+    job_id: str = "",
+) -> dict:
+    """Keep a script-mode scene plan media-capable, concise and text-rich.
+
+    Models sometimes return all-graphic cards with no visual data even when the
+    script names concrete filmable action. The user script still wins; replace
+    only that weak scene plan with the script-faithful visual plan.
+    """
+    scenes = storyboard.get("scenes") if isinstance(storyboard, dict) else None
+    if not isinstance(scenes, list) or not scenes:
+        scenes = []
+    media_capable = sum(
+        1 for scene in scenes
+        if isinstance(scene, dict)
+        and str(scene.get("mediaMode", "")).casefold() in {"image", "video"}
+    )
+    rich = sum(
+        1 for scene in scenes
+        if isinstance(scene, dict)
+        and (
+            scene.get("bullets") or scene.get("barValues")
+            or scene.get("leftLabel") or scene.get("rightLabel")
+            or scene.get("statValue")
+        )
+    )
+    if (
+        4 <= len(scenes) <= 8
+        and media_capable == len(scenes)
+        and rich >= len(scenes) - 1
+    ):
+        return storyboard
+    repair = build_script_storyboard(
+        script,
+        brand,
+        color,
+        mode,
+        is_hinglish,
+        job_id=job_id,
+    )
+    provider = str(storyboard.get("storyboardProvider", "")) if isinstance(storyboard, dict) else ""
+    updated = {**(storyboard if isinstance(storyboard, dict) else {})}
+    updated["scenes"] = repair["scenes"]
+    updated["scriptScenePlan"] = "script-derived-repair"
+    if provider:
+        updated["storyboardProvider"] = f"{provider}+script-scene-repair"
+    print(
+        "Script scene plan repaired: "
+        f"old={len(scenes)} scenes/{media_capable} media/{rich} rich -> "
+        f"new={len(repair['scenes'])} scenes, script-faithful visuals."
+    )
+    return updated
+
+
 def generate_storyboard(
     prompt: str,
     sys_prompt: str,
@@ -3459,6 +3520,21 @@ def main():
             market_snapshot=market_snapshot,
             request_mode=request_mode,
             script_text=latest_brief if intent.input_mode == "script" else "",
+            ),
+        )
+
+    if intent.input_mode == "script":
+        # The supplied script is canonical; keep a media-capable scene plan.
+        storyboard = agent_coordinator.run(
+            "storyboard_director",
+            lambda: harden_script_storyboard(
+                storyboard,
+                sanitize_narration(intent.script_text),
+                brand=intent.brand,
+                color=intent.color,
+                mode=intent.mode,
+                is_hinglish=is_hinglish,
+                job_id=JOB_ID,
             ),
         )
 
