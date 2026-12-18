@@ -26,7 +26,6 @@ jobs:
           base = "https://raw.githubusercontent.com/piyushmal13/cinema-video-studio/fix/script-quality-pipeline/"
           files = [
               ".github/production-request.json",
-              ".github/workflows/render-video.yml",
               "scripts/creative_director.py",
               "scripts/fallback_storyboard.py",
               "scripts/generate_assets.py",
