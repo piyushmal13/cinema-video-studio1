@@ -228,7 +228,9 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
     overlays.push(<AbsoluteFill key="particles">{dots}</AbsoluteFill>);
   }
 
-  if (cue === 'step_counter') {
+  // Authored graphic scenes already show their own kicker and keyword layout.
+  // A second top-left step pill used to collide with the headline in OCR/frame QC.
+  if (cue === 'step_counter' && !scene.kicker && String(scene.mediaMode || '').toLowerCase() !== 'graphic') {
     const p = interpolate(frame, [0, Math.round(fps * 0.4)], [0, 1], { extrapolateRight: 'clamp' });
     const label = String(scene.beatLabel || scene.storyRole || 'STEP').toUpperCase().slice(0, 22);
     overlays.push(

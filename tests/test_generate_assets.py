@@ -1249,6 +1249,47 @@ class GenerateAssetsTests(unittest.TestCase):
             waterfall.assert_called_once()
             self.assertEqual(waterfall.call_args.kwargs["variation"], generate_assets.JOB_ID)
 
+    def test_script_storyboard_replaces_all_graphic_model_plan(self):
+        script = (
+            "Ek Formula 1 car sirf 2.2 second mein rukti hai, aur chaar tyre badal jaate hain. "
+            "Yeh magic nahi, ek drilled team ka system hai. "
+            "Pehle, gunman signal par wait karta hai; car aate hi har wheel ke paas ek athlete pahunchta hai. "
+            "Phir, pneumatic wheel gun ek hi second mein purane nut ko kholta hai. "
+            "Naya tyre pehle se ready hota hai, sahi temperature aur sahi direction mein. "
+            "Team ka ek hi goal hota hai: har move pehle se practice kiya hua ho. "
+            "Isliye twenty mechanics ek body ki tarah kaam karte hain. "
+            "Race mein har tenth of a second matter karta hai. "
+            "Aur yahi discipline race jeetne aur haarne ka farq banati hai."
+        )
+        weak = {
+            "title": "The 2.2-Second Pit Stop",
+            "narration": script,
+            "storyboardProvider": "gemini:test",
+            "scenes": [
+                {
+                    "type": "process_diagram", "weight": 1.0,
+                    "kicker": f"STEP {index}", "headline": f"Generic {index}",
+                    "visualQuery": "abstract racing graphic closeup",
+                    "cameraMotion": "zoom_in", "sfxCue": "pulse",
+                    "mediaMode": "graphic",
+                }
+                for index in range(12)
+            ],
+        }
+        repaired = generate_assets.harden_script_storyboard(
+            weak, script, job_id="pit-repair-test"
+        )
+        self.assertIn("script-scene-repair", repaired["storyboardProvider"])
+        self.assertEqual(repaired["scriptScenePlan"], "script-derived-repair")
+        self.assertEqual(len(repaired["scenes"]), 6)
+        self.assertEqual(
+            {scene["mediaMode"] for scene in repaired["scenes"]},
+            {"image", "video"},
+        )
+        for scene in repaired["scenes"]:
+            self.assertTrue(scene.get("bullets"))
+            self.assertNotIn("Generic", scene["headline"])
+
 
 if __name__ == "__main__":
     unittest.main()
