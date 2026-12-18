@@ -25,6 +25,10 @@ FINAL_CUT_DESKS: dict[str, dict[str, Any]] = {
         "palette": "clean neutral studio with one saturated brand accent and soft skylight gradients",
         "grade": "contrast=1.06:saturation=1.08:highlights=soft:shadowTint=cool",
         "shadows": "soft feathered contact shadows with gentle floor reflection and bright key light",
+        "lighting": "bright soft key from upper left, cool fill, clean rim separation and protected highlight roll-off",
+        "shadowDirection": "shadow falls down-right from the hero card; contact shadow tightens as the card lifts",
+        "colorScience": "clean neutral whites, one saturated brand accent, gentle cool shadow tint, no crushed blacks",
+        "motionEnergy": "smooth",
         "lenses": ("85mm macro", "50mm product portrait", "35mm hero wide", "100mm detail macro"),
         "shotSizes": ("macro detail", "hero medium", "wide establishing", "tight interface closeup", "end lockup"),
         "motionStyle": "smooth dolly push, precise parallax, eased cursor trace, zero camera shake",
@@ -41,6 +45,10 @@ FINAL_CUT_DESKS: dict[str, dict[str, Any]] = {
         "palette": "deep teal shadows, molten amber highlights, electric rim light",
         "grade": "contrast=1.14:saturation=1.16:highlights=warm:shadowTint=teal",
         "shadows": "hard dramatic rim light, deep shaped shadow falloff, atmospheric haze",
+        "lighting": "low hard key from screen right, electric amber rim, volumetric haze and negative fill",
+        "shadowDirection": "long dramatic shadow drags left across the frame on every impact beat",
+        "colorScience": "deep teal shadows, molten amber highlights, electric rim light with controlled bloom",
+        "motionEnergy": "high",
         "lenses": ("24mm anamorphic wide", "35mm low angle", "85mm compressed", "100mm macro"),
         "shotSizes": ("extreme wide", "low angle hero", "macro insert", "silhouette medium", "epic finale wide"),
         "motionStyle": "whip-pan transitions, speed ramp into impact, slow-motion hero drift, snap zoom",
@@ -57,6 +65,10 @@ FINAL_CUT_DESKS: dict[str, dict[str, Any]] = {
         "palette": "high-contrast editorial white, ink black and one electric accent",
         "grade": "contrast=1.09:saturation=1.03:sharpen=medium:shadowTint=neutral",
         "shadows": "crisp graphic drop shadows under type panels, flat clean background separation",
+        "lighting": "even editorial key with bright negative space, crisp edge light and readable mid-tones",
+        "shadowDirection": "hard short graphic shadow falls 8px down-right under each type panel and card",
+        "colorScience": "editorial white, ink black, one electric accent; every word stays above 7:1 contrast",
+        "motionEnergy": "high",
         "lenses": ("28mm editorial wide", "40mm reportage", "70mm detail", "24mm overhead"),
         "shotSizes": ("headline full frame", "split compare", "overhead layout", "tight detail", "recap card"),
         "motionStyle": "snap punch-in on the beat, masked wipes, speed ramp between facts, quick parallax",
@@ -73,6 +85,10 @@ FINAL_CUT_DESKS: dict[str, dict[str, Any]] = {
         "palette": "warm skin tones, teal-green shadows, golden practical highlights",
         "grade": "contrast=1.07:saturation=1.02:highlights=warm:shadowTint=teal:grain=soft",
         "shadows": "soft window light, shaped falloff, gentle halation around practical lights",
+        "lighting": "motivated warm window key from camera left, cool ambient fill, gentle halation on practicals",
+        "shadowDirection": "soft shadow stretches away from the window; foreground objects stay separated from the wall",
+        "colorScience": "warm skin tones, teal-green shadows, golden practical highlights and fine filmic grain",
+        "motionEnergy": "measured",
         "lenses": ("24mm natural wide", "35mm documentary", "50mm portrait", "85mm compressed detail"),
         "shotSizes": ("wide establishing", "observational medium", "hands closeup", "macro texture", "quiet wide"),
         "motionStyle": "motivated handheld drift, slow dolly, subtle lens breathing, patient holds",
@@ -208,15 +224,18 @@ def propose_final_cut(
             vfx_cue = "impact_flash" if desk_key == "cinematic_vfx_trailer" else vfx_cue
         elif story_role in {"cta", "recap", "takeaway", "next_day", "invitation", "theme", "recap"}:
             vfx_cue = "lens_flare" if desk_key in {"apple_product_film", "film_documentary_color"} else vfx_cue
+        track = _motion_track(scene, index, current_camera)
         directions.append({
             "sceneIndex": index,
             "desk": desk_key,
             "storyRole": story_role,
             "shotSize": shot_size,
             "lens": desk["lenses"][(seed + index) % len(desk["lenses"])],
-            "lighting": "soft key with shaped rim" if desk_key != "cinematic_vfx_trailer" else "hard contrast rim with volumetric haze",
+            "lighting": desk["lighting"],
             "shadowStyle": desk["shadows"],
+            "shadowDirection": desk["shadowDirection"],
             "colorGrade": desk["grade"],
+            "colorScience": desk["colorScience"],
             "palette": desk["palette"],
             "cameraMotion": current_camera,
             "motionStyle": desk["motionStyle"],
@@ -225,28 +244,119 @@ def propose_final_cut(
             "typography": desk["typography"],
             "sfxLayer": desk["sound"],
             "musicDynamics": desk["music"],
-            "motionTrack": _motion_track(scene, index, current_camera),
+            "motionTrack": track,
+            "cropPlan": {
+                "subject": shot_size,
+                "focusStart": track["start"],
+                "focusEnd": track["end"],
+                "safeArea": "keep title and workflow labels inside the central 86% of frame",
+            },
             "microBeats": _micro_beats(duration, seed, "high" if desk_key in {"cinematic_vfx_trailer", "kinetic_editorial"} else "medium"),
             "shadowIntensity": round(0.32 + (seed % 4) * 0.08, 2),
         })
     affinity = _PLAYBOOK_AFFINITY.get(playbook_key, {})
-    base_score = float(affinity.get(desk_key, 5)) * 4
-    # Proposal strength: subject-role fit + shot variety + cinematic integrity.
-    shot_sizes = {item["shotSize"] for item in directions}
-    score = base_score + len(shot_sizes) * 2.2 + (4 if directions else 0)
-    if any(word in brief.casefold() for word in ("cinematic", "film", "apple", "premium")):
-        score += 4 if desk_key in {"apple_product_film", "cinematic_vfx_trailer", "film_documentary_color"} else 1
-    if any(word in brief.casefold() for word in ("news", "explain", "tutorial", "viral", "reel")):
-        score += 3 if desk_key == "kinetic_editorial" else 1
+    rubric = _score_directions(desk_key, directions, playbook_key, brief, affinity)
+    score = float(rubric["total"])
+    critique = _critique_proposal(desk_key, directions, playbook_key, rubric)
     return {
         "desk": desk_key,
         "title": desk["title"],
         "signature": desk["signature"],
         "score": round(score, 1),
+        "rubric": rubric,
+        "critique": critique,
         "strengths": list(desk["strengths"]),
         "directions": directions,
         "directionCount": len(directions),
-        "uniqueShotSizes": len(shot_sizes),
+        "uniqueShotSizes": len({item["shotSize"] for item in directions}),
+    }
+
+
+def _score_directions(
+    desk_key: str,
+    directions: list[dict[str, Any]],
+    playbook_key: str,
+    brief: str,
+    affinity: dict[str, int],
+) -> dict[str, Any]:
+    """Visible rubric: every point has a craft reason and a bounded cap."""
+    low = brief.casefold()
+    components: dict[str, float] = {}
+    components["playbookAffinity"] = round(float(affinity.get(desk_key, 5)) * 4, 1)
+    shot_sizes = {item["shotSize"] for item in directions}
+    components["shotVariety"] = round(len(shot_sizes) * 2.2, 1)
+    transitions = [item.get("transitionStyle") for item in directions[1:]]
+    components["transitionVariety"] = round(min(8.0, len(set(transitions)) * 1.4), 1)
+    events = {
+        beat.get("event")
+        for item in directions
+        for beat in item.get("microBeats", [])
+        if isinstance(beat, dict)
+    }
+    components["motionBeatVariety"] = round(min(8.0, len(events) * 1.1), 1)
+    cues = [item.get("vfxCue") for item in directions]
+    components["vfxRelevance"] = round(min(9.0, len(set(cues)) * 2.0), 1)
+    roles = {str(item.get("storyRole", "")) for item in directions}
+    role_fit = 0.0
+    if roles & {"feature_proof", "feature_proof_1", "feature_proof_2", "proof", "key_detail", "demo"}:
+        role_fit += 5.0 if desk_key == "apple_product_film" else 1.0
+    if roles & {"news_hook", "market_hook", "headline_proof", "hook", "pain"}:
+        role_fit += 3.0 if desk_key == "kinetic_editorial" else 1.0
+    if roles & {"climax", "impact", "finale", "turning_point"}:
+        role_fit += 4.0 if desk_key == "cinematic_vfx_trailer" else 1.0
+    if roles & {"human_moment", "theme", "emotional_peak", "resolution", "cold_open"}:
+        role_fit += 3.0 if desk_key == "film_documentary_color" else 1.0
+    components["roleFit"] = round(min(10.0, role_fit), 1)
+    components["briefTone"] = 0.0
+    if any(word in low for word in ("cinematic", "film", "apple", "premium")):
+        components["briefTone"] += 4.0 if desk_key in {"apple_product_film", "cinematic_vfx_trailer", "film_documentary_color"} else 1.0
+    if any(word in low for word in ("news", "explain", "tutorial", "viral", "reel")):
+        components["briefTone"] += 3.0 if desk_key == "kinetic_editorial" else 1.0
+    components["briefTone"] = round(components["briefTone"], 1)
+    # Repetition penalty: repeated VFX and transition cues flatten the edit.
+    adjacent_cues = sum(left == right for left, right in zip(cues, cues[1:]))
+    adjacent_transitions = sum(left == right for left, right in zip(transitions, transitions[1:]))
+    components["repetitionPenalty"] = round(-min(6.0, adjacent_cues * 1.5 + adjacent_transitions * 0.8), 1)
+    total = round(sum(components.values()), 1)
+    return {
+        "components": components,
+        "total": max(0.0, total),
+        "rules": "playbook affinity + shot/transition/motion variety + VFX relevance + role fit + brief tone - repetition",
+    }
+
+
+def _critique_proposal(
+    desk_key: str,
+    directions: list[dict[str, Any]],
+    playbook_key: str,
+    rubric: dict[str, Any],
+) -> dict[str, Any]:
+    components = rubric.get("components", {})
+    strengths: list[str] = []
+    risks: list[str] = []
+    if components.get("playbookAffinity", 0) >= 32:
+        strengths.append(f"strong fit for the {playbook_key} playbook")
+    if components.get("shotVariety", 0) >= 6:
+        strengths.append("varied shot scale across the cut")
+    if components.get("vfxRelevance", 0) >= 6:
+        strengths.append("distinct VFX cue per beat")
+    if components.get("roleFit", 0) >= 5:
+        strengths.append("specialist role craft matches the proof beats")
+    if not directions:
+        risks.append("no scenes to direct")
+    if components.get("repetitionPenalty", 0) < 0:
+        risks.append("adjacent cues repeat; add a pattern interrupt")
+    if components.get("transitionVariety", 0) < 2:
+        risks.append("transitions are too uniform")
+    if components.get("motionBeatVariety", 0) < 4:
+        risks.append("micro-beats lack variety")
+    if not strengths:
+        strengths.append("complete per-scene direction with lighting, shadow and motion data")
+    return {
+        "verdict": "strong" if rubric.get("total", 0) >= 60 else "competitive" if rubric.get("total", 0) >= 45 else "weak",
+        "strengths": strengths[:4],
+        "risks": risks[:4],
+        "summary": f"{desk_key}: {rubric.get('total', 0)} pts. " + "; ".join(strengths[:2] or risks[:2]),
     }
 
 
@@ -276,7 +386,7 @@ def select_final_cut(
         role = str(chosen.get("storyRole", ""))
         # Specialist scene pick: use the strongest specialist desk for closeup
         # proof beats when it differs from the winning desk.
-        if role in {"feature_proof_1", "feature_proof_2", "proof", "key_detail", "demo"} and "apple_product_film" in by_desk and winner["desk"] != "apple_product_film":
+        if role in {"feature_proof", "feature_proof_1", "feature_proof_2", "proof", "key_detail", "demo"} and "apple_product_film" in by_desk and winner["desk"] != "apple_product_film":
             alt = next((d for d in by_desk["apple_product_film"]["directions"] if d.get("sceneIndex") == index), None)
             if alt:
                 chosen = {**alt, "primaryDesk": winner["desk"], "blendReason": "specialist product macro proof"}
@@ -286,11 +396,16 @@ def select_final_cut(
             if alt:
                 chosen = {**alt, "primaryDesk": winner["desk"], "blendReason": "specialist kinetic news treatment"}
                 blends.append({"sceneIndex": index, "desk": "kinetic_editorial", "reason": "specialist kinetic news treatment"})
-        elif role in {"cold_open", "turning_point", "theme", "emotional_peak"} and "film_documentary_color" in by_desk and winner["desk"] != "film_documentary_color":
+        elif role in {"cold_open", "turning_point", "theme", "emotional_peak", "human_moment", "resolution"} and "film_documentary_color" in by_desk and winner["desk"] != "film_documentary_color":
             alt = next((d for d in by_desk["film_documentary_color"]["directions"] if d.get("sceneIndex") == index), None)
             if alt:
                 chosen = {**alt, "primaryDesk": winner["desk"], "blendReason": "specialist film colour treatment"}
                 blends.append({"sceneIndex": index, "desk": "film_documentary_color", "reason": "specialist film colour treatment"})
+        elif role in {"climax", "impact", "finale", "epic_finale", "tension"} and "cinematic_vfx_trailer" in by_desk and winner["desk"] != "cinematic_vfx_trailer":
+            alt = next((d for d in by_desk["cinematic_vfx_trailer"]["directions"] if d.get("sceneIndex") == index), None)
+            if alt:
+                chosen = {**alt, "primaryDesk": winner["desk"], "blendReason": "specialist trailer impact treatment"}
+                blends.append({"sceneIndex": index, "desk": "cinematic_vfx_trailer", "reason": "specialist trailer impact treatment"})
         chosen["primaryDesk"] = winner["desk"]
         selected_directions.append(chosen)
     return {
@@ -302,12 +417,21 @@ def select_final_cut(
         "winnerScore": winner["score"],
         "runnerUp": runner_up["desk"],
         "desks": [
-            {"desk": item["desk"], "title": item["title"], "score": item["score"], "signature": item["signature"]}
+            {
+                "desk": item["desk"], "title": item["title"], "score": item["score"],
+                "signature": item["signature"], "rubric": item.get("rubric", {}),
+                "critique": item.get("critique", {}),
+            }
             for item in ranked
         ],
         "blends": blends,
         "directions": selected_directions,
-        "matchRules": "score = playbook affinity + shot-size variety + brief tone; specialist desks supply proof/closeup beats",
+        "selectionRationale": (
+            f"{winner['title']} won on {winner.get('rubric', {}).get('rules', 'craft rubric')}; "
+            f"runner-up {runner_up['title']}. Specialist desks supplied {len(blends)} scene(s)."
+        ),
+        "craftRubric": winner.get("rubric", {}),
+        "matchRules": "score = playbook affinity + shot/transition/motion variety + VFX relevance + role fit + brief tone - repetition; specialist desks supply proof/closeup/impact beats",
     }
 
 

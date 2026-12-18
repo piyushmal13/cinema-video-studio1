@@ -62,6 +62,14 @@ NON-NEGOTIABLE:
 - Give each scene one visual action, one proof object or intentional emotional beat, a motion purpose, and a reason for its cut. Effects may be empty; never add decoration to fill a checklist.
 - Keep the Instagram feed recognizable through a small, stable brand anchor (when supplied), while varying subject, scene grammar, palette balance, shot scale and hook for this episode.
 - Avoid generic phrases such as "viewers scrolling". Infer a concrete audience and their unanswered question from the brief; ask for clarification only when a production cannot safely proceed without it.
+
+CRAFT DOCTRINE (studio-level, pixel to pixel):
+- Direct every scene as a deliberate frame: one focal subject, protected title safe area, readable contrast, shaped key light, visible shadow detail and a motivated camera move. Never settle for a flat gradient card with text.
+- Every second must earn attention: change something meaningful on screen at least every 0.6-1.4 seconds and settle before on-screen text is read. Use a pattern interrupt only when it adds information or emotion.
+- Track attention with measured motion, not random shake: push toward the proof object, ease cursor contact, and keep the crop inside the frame.
+- Treat shadow, colour, grain and VFX as one grade: warm rim with cool shadow or clean neutral studio, consistent accent colour, halation and particles only on motivated highlights, never covering text.
+- Sound is part of the edit: clean voice on top, music ducks under speech, accents land on visible actions, and the final CTA has room to breathe.
+- If the brief supplies a script, preserve every supplied word in order as the voiceover; direct visuals and timing around it, never paraphrase or drop a line.
 """
 
 
@@ -478,6 +486,7 @@ def direction_instruction(direction: dict[str, Any]) -> str:
 
     feedback = os.environ.get("CINEMA_REPAIR_FEEDBACK", "").strip()[:2200]
     return "\n\n".join([
+        "FRAME CRAFT CONTRACT: every scene needs one focal subject, readable title safe area, motivated key light, shaped shadow with detail, a measured motion-track crop inside the frame, a grade with consistent accent colour, VFX only on visible actions, and audio accents on the action. Change the frame meaningfully every 0.6-1.4 seconds. Preserve any supplied script word-for-word in order.",
         "PREVIOUS RENDER FINDINGS (diagnostic data, repair these defects while preserving the brief): " + feedback,
         "MASTER DIRECTOR BRIEF (authoritative; do not contradict it):",
         "TOPIC AND AUDIENCE ANALYSIS: " + part("directorAnalysis"),

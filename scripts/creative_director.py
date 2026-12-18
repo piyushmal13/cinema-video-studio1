@@ -21,7 +21,9 @@ _MARKET_TERMS = re.compile(
     re.I,
 )
 _MARKER = re.compile(
-    r"(?is)(?:^|\n)\s*(?:full\s+)?(?:script|voiceover|narration)\s*:\s*"
+    # A pushed production request is stored on one line, so accept any leading
+    # whitespace before the marker, not only the start of a line.
+    r"(?is)(?:^|\n|\s)(?:full\s+)?(?:script|voiceover|narration)\s*:\s*"
 )
 _COMMAND_LANGUAGE = re.compile(
     r"\b(?:make|create|generate|produce|build|turn|convert|edit|rewrite|"
@@ -59,7 +61,9 @@ def detect_supplied_script(text: str) -> tuple[str, str]:
     match = _MARKER.search(text)
     if match:
         source = text[match.end():].strip()
-        end_marker = re.search(r"(?im)^\s*(?:end\s+script|/endscript)\s*$", source)
+        end_marker = re.search(
+            r"(?is)(?:^|\n|\s)(?:end\s+script|/endscript)(?=\s|$)", source
+        )
         if end_marker:
             source = source[:end_marker.start()].strip()
         if source:
@@ -98,7 +102,7 @@ def classify_topic(text: str) -> str:
     if re.search(r"\b(?:travel|trip|destination|city|country|hotel|food|"
                  r"restaurant|journey)\b", lower):
         return "travel"
-    if re.search(r"\b(?:story|biography|history|person|founder|interview|"
+    if re.search(r"\b(?:story\b(?!\s+direction)|biography|history|person|founder|interview|"
                  r"documentary|true story)\b", lower):
         return "story"
     if re.search(r"\b(?:technology|software|ai|artificial intelligence|"
@@ -112,7 +116,16 @@ def infer_creative_intent(text: str, explicit_language: str = "") -> CreativeInt
     topic_kind = classify_topic(script_text if input_mode == "script" else text)
     script_marker = _MARKER.search(text)
     instructions = text[:script_marker.start()] if script_marker else text if input_mode == "brief" else ""
-    if re.search(r"(?:^|\s)/story\b|\b(?:create|write|make|tell)\s+(?:an?\s+)?(?:original\s+)?story\b|\b(?:kahani|kahaani)\b|कहानी", instructions, re.I):
+    # A workflow label such as "Story direction" inside a supplied script must
+    # not turn a software promo into a narrative story. The brief around the
+    # script names the actual production class when it is explicit.
+    if input_mode == "script" and instructions and re.search(
+        r"\b(?:software|saas|app|platform|product)\b.{0,80}\b(?:promo|ad|advert|commercial|campaign|launch|showcase)\b"
+        r"|\b(?:promo|ad|advert|commercial|campaign|launch|showcase)\b.{0,80}\b(?:software|saas|app|platform|product)\b",
+        instructions, re.I | re.S,
+    ):
+        topic_kind = "commercial"
+    elif re.search(r"(?:^|\s)/story\b|\b(?:create|write|make|tell)\s+(?:an?\s+)?(?:original\s+)?story\b|\b(?:kahani|kahaani)\b|कहानी", instructions, re.I):
         topic_kind = "story"
     language = detect_language(script_text if input_mode == "script" else text, explicit_language)
     research_required = topic_kind == "market_update" or bool(

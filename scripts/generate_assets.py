@@ -72,7 +72,10 @@ if __package__:
         apply_selected_cut, build_edit_timeline, propose_final_cut,
         select_final_cut, update_motion_track, write_final_cut_report,
     )
-    from .deep_research import collect_deep_research, write_deep_research_report
+    from .deep_research import (
+        build_research_plan, collect_deep_research, synthesize_research,
+        write_deep_research_report,
+    )
     from .creative_intelligence import run_intelligence_sync
     from .product_intelligence import audit_configured_products
     from .media_memory import MediaUsageLedger
@@ -150,7 +153,10 @@ else:
         apply_selected_cut, build_edit_timeline, propose_final_cut,
         select_final_cut, update_motion_track, write_final_cut_report,
     )
-    from deep_research import collect_deep_research, write_deep_research_report
+    from deep_research import (
+        build_research_plan, collect_deep_research, synthesize_research,
+        write_deep_research_report,
+    )
     from creative_intelligence import run_intelligence_sync
     from product_intelligence import audit_configured_products
     from media_memory import MediaUsageLedger
@@ -3127,11 +3133,17 @@ def main():
         agent_coordinator.mark_skipped("research_librarian", "external intelligence disabled by configuration")
 
     deep_research_report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "enabled": False,
         "mode": "skipped",
         "sourcesFound": 0,
         "sources": [],
+        "sourceTypes": [],
+        "sourceDomains": [],
+        "confidence": "none",
+        "depthScore": 0,
+        "queries": [],
+        "insightBrief": {},
         "notice": "No external deep research context was collected for this job.",
     }
     deep_research_planned = any(
@@ -3139,6 +3151,10 @@ def main():
         for item in agent_coordinator.plan["departments"]
     )
     if deep_research_planned and not offline_mode:
+        research_plan = agent_coordinator.run(
+            "research_methodologist",
+            lambda: build_research_plan(subject_text, playbook),
+        )
         deep_research_report = agent_coordinator.run(
             "deep_research_analyst",
             lambda: collect_deep_research(
@@ -3146,8 +3162,26 @@ def main():
                 existing_context=trending_context,
                 playbook=playbook,
                 timeout=4.0,
+                plan=research_plan,
             ),
         )
+        # The synthesis agent turns retrieved notes into decisions the
+        # director can use: findings, mechanism, risks, motifs and hook angles.
+        synthesis = agent_coordinator.run(
+            "research_synthesizer",
+            lambda: synthesize_research(
+                list(deep_research_report.get("sources", [])),
+                research_plan,
+                existing_context=trending_context,
+                playbook=playbook,
+            ),
+        )
+        deep_research_report["synthesis"] = synthesis
+        deep_research_report["insightBrief"] = synthesis
+        deep_research_report["confidence"] = synthesis.get("confidence", "none")
+        deep_research_report["depthScore"] = synthesis.get("depthScore", 0)
+        deep_research_report["sourceTypes"] = synthesis.get("sourceTypes", [])
+        deep_research_report["sourceDomains"] = synthesis.get("sourceDomains", [])
         research_context_block = str(deep_research_report.get("context", "") or "")
         if research_context_block:
             trending_context = "\n".join(
@@ -3157,13 +3191,19 @@ def main():
         print(
             "Deep research: "
             f"{deep_research_report.get('sourcesFound', 0)} open source(s), "
+            f"depth={deep_research_report.get('depthScore', 0)}/100, "
+            f"confidence={deep_research_report.get('confidence')}, "
             f"mode={deep_research_report.get('mode')}."
         )
     else:
-        agent_coordinator.mark_skipped(
-            "deep_research_analyst",
-            "offline mode: external deep research is disabled" if offline_mode else "not activated for this brief",
+        skip_reason = (
+            "offline mode: external deep research is disabled" if offline_mode
+            else "not activated for this brief"
         )
+        for research_department in (
+            "research_methodologist", "deep_research_analyst", "research_synthesizer",
+        ):
+            agent_coordinator.mark_skipped(research_department, skip_reason)
 
     product_intelligence_report = {
         "targets_checked": 0,
@@ -3829,6 +3869,12 @@ def main():
             "mode": deep_research_report.get("mode", "skipped"),
             "sourcesFound": deep_research_report.get("sourcesFound", 0),
             "sources": deep_research_report.get("sources", []),
+            "sourceTypes": deep_research_report.get("sourceTypes", []),
+            "sourceDomains": deep_research_report.get("sourceDomains", []),
+            "confidence": deep_research_report.get("confidence", "none"),
+            "depthScore": deep_research_report.get("depthScore", 0),
+            "queries": deep_research_report.get("queries", []),
+            "insightBrief": deep_research_report.get("insightBrief", {}),
         },
         "voiceProvider": VOICE_PROVIDER,
         "degradedMode": bool(storyboard.get("degradedMode", False)),

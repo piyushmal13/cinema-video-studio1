@@ -33,6 +33,20 @@ class ProductionRequestTests(unittest.TestCase):
         resolved = parse_request(_request(prompt="line one\nline two\tline three"))
         self.assertEqual(resolved["prompt"], "line one line two line three")
 
+    def test_pushed_request_keeps_a_word_for_word_script(self):
+        from scripts.creative_director import detect_supplied_script, infer_creative_intent
+
+        script = "Har reel ek kahani hai. Write brief se shuru karo."
+        resolved = parse_request(_request(
+            prompt=f"Make a vertical Hinglish product promo. SCRIPT: {script} END SCRIPT"
+        ))
+        mode, extracted = detect_supplied_script(resolved["prompt"])
+        self.assertEqual(mode, "script")
+        self.assertEqual(extracted, script)
+        intent = infer_creative_intent(resolved["prompt"])
+        self.assertEqual(intent.input_mode, "script")
+        self.assertEqual(intent.script_text, script)
+
     def test_rejects_a_missing_marker(self):
         with self.assertRaises(RequestError):
             parse_request(_request(request="video"))

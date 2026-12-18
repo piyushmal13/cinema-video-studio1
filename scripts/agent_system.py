@@ -50,7 +50,9 @@ DEPARTMENTS: tuple[Department, ...] = (
     Department("vfx_supervisor", "VFX & Motion FX Supervisor", "Assign playbook VFX cues, camera cycles, transitions, sound accents and visual energy per scene.", ("visual_art_director",)),
     Department("keyframe_choreographer", "Keyframe Choreographer", "Author beat-synced keyframes, pattern interrupts and loop rhyme for every scene.", ("storyboard_director",)),
     Department("master_approval_editor", "Master Editor-in-Chief", "Score and repair the final storyboard, playbook coverage and edit plan before render.", ("scriptwriter", "storyboard_director", "visual_art_director", "vfx_supervisor")),
-    Department("deep_research_analyst", "Deep Research Analyst", "Collect bounded open-source research, key facts, counter-assumptions and visual proof leads.", ("executive_producer",), "network_research", True),
+    Department("research_methodologist", "Research Methodologist", "Turn the brief and playbook into an auditable query plan, evidence questions and source policy.", ("executive_producer",), "local"),
+    Department("deep_research_analyst", "Deep Research Analyst", "Run the bounded multi-source research sweep and keep source links, types and retrieval notes.", ("research_methodologist",), "network_research", True),
+    Department("research_synthesizer", "Research Insight Synthesizer", "Convert retrieved notes into key findings, mechanism, risk notes, visual motifs, hook angles and accuracy rules.", ("deep_research_analyst",), "local"),
     Department("apple_product_film_director", "Clean Product Film Director", "Propose an Apple-keynote-style product cut with macro beauty, soft shadow and precise cursor choreography.", ("master_approval_editor",)),
     Department("cinematic_vfx_director", "Cinematic VFX Trailer Director", "Propose a high-impact trailer cut with volumetric light, speed ramps and dramatic shadow.", ("master_approval_editor",)),
     Department("kinetic_editorial_director", "Kinetic Editorial Director", "Propose a fast-retention editorial cut with kinetic type, split screens and beat-synced pulses.", ("master_approval_editor",)),
@@ -112,13 +114,20 @@ def build_department_plan(
     """Build a dependency-ordered plan and honestly mark unavailable specialists."""
     mode = detect_production_mode(prompt, topic_kind)
     capabilities = enabled_capabilities or set()
+    research_enabled = os.environ.get("CINEMA_DEEP_RESEARCH_ENABLED", "1").casefold() not in {"0", "false", "no"}
     plan: list[dict[str, Any]] = []
     for department in DEPARTMENTS:
         active = True
         reason = "required for the production workflow"
-        if department.key == "deep_research_analyst":
-            active = os.environ.get("CINEMA_DEEP_RESEARCH_ENABLED", "1").casefold() not in {"0", "false", "no"}
-            reason = "bounded open-source deep research is part of the default production path" if active else "deep research disabled by configuration"
+        if department.key == "research_methodologist":
+            active = research_enabled
+            reason = "research plan is part of the default production path" if active else "deep research disabled by configuration"
+        elif department.key == "deep_research_analyst":
+            active = research_enabled
+            reason = "bounded multi-source deep research is part of the default production path" if active else "deep research disabled by configuration"
+        elif department.key == "research_synthesizer":
+            active = research_enabled
+            reason = "research synthesis is part of the default production path" if active else "deep research disabled by configuration"
         elif department.key in {"trend_intelligence", "social_intelligence"}:
             active = bool(re.search(r"\b(trend|viral|competitor|creator|reference research)\b", prompt, re.I))
             reason = "activated by trend/competitor research request" if active else "not requested; no unverified trend claims will be made"

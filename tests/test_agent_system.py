@@ -14,8 +14,8 @@ from scripts.agent_system import (
 
 class AgentSystemTests(unittest.TestCase):
     def test_registry_has_unique_named_departments(self):
-        self.assertEqual(len(DEPARTMENTS), 42)
-        self.assertEqual(len({item.key for item in DEPARTMENTS}), 42)
+        self.assertEqual(len(DEPARTMENTS), 44)
+        self.assertEqual(len({item.key for item in DEPARTMENTS}), 44)
 
     def test_qc_team_keys_exist_in_the_registry(self):
         keys = {item.key for item in DEPARTMENTS}
@@ -40,6 +40,14 @@ class AgentSystemTests(unittest.TestCase):
         disabled_status = {item["key"]: item["status"] for item in disabled["departments"]}
         self.assertEqual(enabled_status["research_librarian"], "planned")
         self.assertEqual(disabled_status["research_librarian"], "not_configured")
+
+    def test_research_agents_form_a_three_step_pipeline(self):
+        plan = build_department_plan("Create an original short film")
+        by_key = {item["key"]: item for item in plan["departments"]}
+        for key in ("research_methodologist", "deep_research_analyst", "research_synthesizer"):
+            self.assertEqual(by_key[key]["status"], "planned")
+        self.assertEqual(by_key["deep_research_analyst"]["dependencies"], ["research_methodologist"])
+        self.assertEqual(by_key["research_synthesizer"]["dependencies"], ["deep_research_analyst"])
 
     def test_optional_platform_capabilities_are_not_claimed_as_available(self):
         plan = build_department_plan("Make a general short film")
@@ -69,7 +77,7 @@ class AgentSystemTests(unittest.TestCase):
         self.assertEqual(manifest["summary"]["completed_invocations"], 2)
         producer = next(item for item in manifest["departments"] if item["key"] == "executive_producer")
         self.assertEqual(producer["status"], "completed")
-        self.assertEqual(manifest["summary"]["unique_departments_total"], 42)
+        self.assertEqual(manifest["summary"]["unique_departments_total"], 44)
 
     def test_dependencies_must_complete_before_downstream_agent_runs(self):
         plan = build_department_plan("Create a short film")
