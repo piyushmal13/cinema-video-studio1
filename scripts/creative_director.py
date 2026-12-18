@@ -56,9 +56,34 @@ def detect_language(text: str, explicit: str = "") -> str:
     return "Hinglish" if roman_hits >= 2 else (explicit or "English")
 
 
+def _script_marker_matches(text: str) -> list[re.Match[str]]:
+    """Find real script markers, not the phrase 'final script:' in a brief.
+
+    A flattened push request can say "The narration below is final. SCRIPT: ...".
+    The lowercase words "final script:" belong to the instruction, while the
+    uppercase marker starts the actual voiceover. Prefer an uppercase or
+    line-start marker and take the last one, so an instruction cannot become
+    narration or the topic title.
+    """
+    explicit = list(re.finditer(
+        r"(?:^|[\s/])(?:FULL\s+)?(?:SCRIPT|VOICEOVER|NARRATION)\s*:\s*",
+        text,
+    ))
+    if explicit:
+        return explicit
+    line_markers = list(re.finditer(
+        r"(?im)(?:^\s*|(?<=\n)\s*)(?:full\s+)?(?:script|voiceover|narration)\s*:\s*",
+        text,
+    ))
+    if line_markers:
+        return line_markers
+    return []
+
+
 def detect_supplied_script(text: str) -> tuple[str, str]:
     """Only classify clearly supplied narration as a script; long briefs stay briefs."""
-    match = _MARKER.search(text)
+    matches = _script_marker_matches(text)
+    match = matches[-1] if matches else None
     if match:
         source = text[match.end():].strip()
         end_marker = re.search(
@@ -114,19 +139,30 @@ def classify_topic(text: str) -> str:
 def infer_creative_intent(text: str, explicit_language: str = "") -> CreativeIntent:
     input_mode, script_text = detect_supplied_script(text)
     topic_kind = classify_topic(script_text if input_mode == "script" else text)
-    script_marker = _MARKER.search(text)
+    matches = _script_marker_matches(text)
+    script_marker = matches[-1] if matches else None
     instructions = text[:script_marker.start()] if script_marker else text if input_mode == "brief" else ""
     # A workflow label such as "Story direction" inside a supplied script must
     # not turn a software promo into a narrative story. The brief around the
     # script names the actual production class when it is explicit.
-    if input_mode == "script" and instructions and re.search(
-        r"\b(?:software|saas|app|platform|product)\b.{0,80}\b(?:promo|ad|advert|commercial|campaign|launch|showcase)\b"
-        r"|\b(?:promo|ad|advert|commercial|campaign|launch|showcase)\b.{0,80}\b(?:software|saas|app|platform|product)\b",
-        instructions, re.I | re.S,
-    ):
-        topic_kind = "commercial"
-    elif re.search(r"(?:^|\s)/story\b|\b(?:create|write|make|tell)\s+(?:an?\s+)?(?:original\s+)?story\b|\b(?:kahani|kahaani)\b|कहानी", instructions, re.I):
-        topic_kind = "story"
+    if input_mode == "script" and instructions:
+        lower_instructions = instructions.casefold()
+        if re.search(
+            r"\b(?:software|saas|app|platform|product)\b.{0,80}\b(?:promo|ad|advert|commercial|campaign|launch|showcase)\b"
+            r"|\b(?:promo|ad|advert|commercial|campaign|launch|showcase)\b.{0,80}\b(?:software|saas|app|platform|product)\b",
+            instructions, re.I | re.S,
+        ):
+            topic_kind = "commercial"
+        elif re.search(r"(?:^|\s)/story\b|\b(?:create|write|make|tell)\s+(?:an?\s+)?(?:original\s+)?story\b|\b(?:kahani|kahaani)\b|कहानी", instructions, re.I):
+            topic_kind = "story"
+        elif re.search(r"\b(?:explainer|educational|tutorial|how[- ]to|guide|step[- ]by[- ]step)\b", lower_instructions):
+            topic_kind = "explainer"
+        elif re.search(r"\b(?:travel|trip|destination|city guide|journey)\b", lower_instructions):
+            topic_kind = "travel"
+        elif re.search(r"\b(?:technology|technical|science|engineering|innovation)\b", lower_instructions):
+            topic_kind = "technology"
+        elif re.search(r"\b(?:documentary|biography|history|true story|profile)\b", lower_instructions):
+            topic_kind = "story"
     language = detect_language(script_text if input_mode == "script" else text, explicit_language)
     research_required = topic_kind == "market_update" or bool(
         re.search(r"\b(?:today|aaj|latest|current|breaking|this week|right now)\b", text, re.I)
@@ -148,6 +184,52 @@ def infer_creative_intent(text: str, explicit_language: str = "") -> CreativeInt
         research_required=research_required,
         production_style=style,
     )
+
+
+def derive_public_title(prompt: str, script_text: str = "") -> str:
+    """Return a clean public title from the brief, never from a script marker."""
+    text = re.sub(r"\s+", " ", str(prompt or "")).strip()
+    matches = _script_marker_matches(text)
+    if matches:
+        text = text[:matches[-1].start()].strip()
+    quoted = re.search(r"[\"“]([^\"”]{3,60})[\"”]", text)
+    if quoted:
+        title = quoted.group(1).strip(" .,:;-")
+        if title:
+            return title[:80]
+    focused = re.search(
+        r"\b(?:about|on|for)\s+(?:a|an|the\s+)?([A-Za-z0-9][A-Za-z0-9&'’\-]*(?:\s+[A-Za-z0-9][A-Za-z0-9&'’\-]*){0,6})",
+        text,
+        re.I,
+    )
+    noise = {
+        "a", "an", "the", "reel", "short", "shorts", "vertical",
+        "horizontal", "second", "seconds", "minute", "minutes", "create",
+        "make", "build", "produce", "generate", "premium", "cinematic",
+        "hinglish", "hindi", "english", "product", "promo", "ad", "advert",
+        "commercial", "campaign", "software", "saas", "app", "platform",
+    }
+    if focused:
+        words = [word for word in focused.group(1).split() if word.casefold() not in noise]
+        if words:
+            return " ".join(words[:6]).strip(" .,:;-")[:80]
+    cleaned = re.sub(
+        r"\b(?:create|make|build|produce|generate|write|use|keep|show|add|avoid|do not|don't)\b.*?\b(?:about|on|for)\b",
+        "",
+        text,
+        flags=re.I,
+    )
+    words = [
+        word for word in re.findall(r"[A-Za-z0-9][A-Za-z0-9&'’\-]*", cleaned)
+        if word.casefold() not in noise
+    ]
+    if words:
+        return " ".join(words[:5]).strip(" .,:;-")[:80]
+    script_words = [
+        word for word in re.findall(r"[A-Za-z0-9][A-Za-z0-9&'’\-]*", script_text)
+        if word.casefold() not in noise
+    ]
+    return " ".join(script_words[:4]).strip() or "Studio Film"
 
 
 def load_skill(name: str) -> str:

@@ -30,6 +30,24 @@ def _safe_text(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
+def _public_narration(value: Any) -> str:
+    """Remove prompt instructions and script markers from public copy."""
+    text = _safe_text(value)
+    matches = list(re.finditer(
+        r"(?:^|[\s/])(?:FULL\s+)?(?:SCRIPT|VOICEOVER|NARRATION)\s*:\s*",
+        text,
+    ))
+    if matches:
+        text = text[matches[-1].end():].strip()
+    text = re.sub(r"(?is)\s*(?:END\s+SCRIPT|/ENDSCRIPT)\s*$", "", text).strip()
+    text = re.sub(
+        r"(?is)^\s*(?:use|read|speak)\b[^.!?]{0,80}\b(?:exact order|word for word)\b[.!?]?\s*",
+        "",
+        text,
+    ).strip()
+    return text
+
+
 def _hashtags(data: dict[str, Any]) -> list[str]:
     kind = _safe_text(data.get("topicKind")) or "general"
     tags = list(HASHTAGS.get(kind, HASHTAGS["general"]))
@@ -40,7 +58,11 @@ def _hashtags(data: dict[str, Any]) -> list[str]:
 
 def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
     title = _safe_text(data.get("title")) or "New video"
-    narration = _safe_text(data.get("narration"))
+    if re.search(r"\b(?:use every word|exact order|SCRIPT\s*:)", title, re.I):
+        title = "New video"
+    elif title.casefold().startswith("every word"):
+        title = title.split("|", 1)[-1].strip() or "New video"
+    narration = _public_narration(data.get("narration"))
     if not narration:
         narration = "Watch the complete video for the full explanation."
     description = narration[:1200]
@@ -57,11 +79,14 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
         hashtags = ["#" + tag for tag in dict.fromkeys(directed_tags)][:8]
 
     notes = []
+    public_notes = []
     if kind == "market_update":
-        notes.append(
+        disclaimer = (
             "Market information is time-sensitive and may be delayed. "
             "This is general information, not a personalised trading recommendation."
         )
+        notes.append(disclaimer)
+        public_notes.append(disclaimer)
     if data.get("degradedMode"):
         notes.append(
             "This version used the studio's degraded fallback because the primary script provider was unavailable."
@@ -80,9 +105,10 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
     caption_parts = [directed_caption or title, description]
     if directed_cta and directed_cta.casefold() not in " ".join(caption_parts).casefold():
         caption_parts.append(directed_cta)
-    if notes:
-        caption_parts.append(notes[0])
-    if score_credit:
+    for note in public_notes:
+        if note not in " ".join(caption_parts):
+            caption_parts.append(note)
+    if score_credit and score_credit not in " ".join(caption_parts):
         caption_parts.append(score_credit)
     caption_parts.append(" ".join(hashtags))
     caption = "\n\n".join(part for part in caption_parts if part)
@@ -92,8 +118,9 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
     source_urls = list(dict.fromkeys(re.findall(r"https?://[^\s,)]+", source_text)))[:10]
     source_suffix = ("\\n\\nSources: " + " ".join(source_urls)) if source_urls else ""
     youtube_description = (description + source_suffix).strip()
-    if notes:
-        youtube_description += "\\n\\n" + "\\n".join(notes)
+    public_tail = [*public_notes, *([score_credit] if score_credit else [])]
+    if public_tail:
+        youtube_description += "\\n\\n" + "\\n".join(dict.fromkeys(public_tail))
     platform_copy = {
         "instagram_reels": caption,
         "youtube_shorts": {

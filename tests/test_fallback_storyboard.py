@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.fallback_storyboard import build_varied_storyboard
+from scripts.fallback_storyboard import build_script_storyboard, build_varied_storyboard
 from scripts.prompt_intent import narration_quality_issue, validate_storyboard
 
 LIGHTHOUSE = (
@@ -51,6 +51,40 @@ class FallbackStoryboardTests(unittest.TestCase):
             _build(LIGHTHOUSE, f"job-{index}")["narration"] for index in range(5)
         }
         self.assertGreaterEqual(len(narration), 4, "fallback narration must vary by job")
+
+    def test_script_fallback_keeps_every_word_and_builds_rich_scenes(self):
+        script = (
+            "Ek Formula 1 car sirf do point do second mein rukti hai, aur chaar tyre badal jaate hain. "
+            "Yeh magic nahi, ek drilled team ka system hai. "
+            "Pehle, gun man signal par wait karta hai; car aate hi har wheel ke paas ek athlete pahunchta hai. "
+            "Phir, pneumatic wheel gun ek hi second mein purane nut ko kholta hai. "
+            "Naya tyre pehle se ready hota hai, sahi temperature aur sahi direction mein. "
+            "Team ka ek hi goal hota hai: har move pehle se practice kiya hua ho. "
+            "Isliye twenty mechanics ek body ki tarah kaam karte hain. "
+            "Race mein har tenth of a second matter karta hai. "
+            "Aur yahi discipline race jeetne aur haarne ka farq banti hai."
+        )
+        storyboard = build_script_storyboard(script, job_id="pit-stop-test")
+        self.assertEqual(storyboard["narration"], script)
+        self.assertEqual(storyboard["hook"], script.split(". ")[0] + ".")
+        self.assertNotIn("every word", storyboard["narration"].casefold())
+        self.assertNotIn("Studio Film", storyboard["title"])
+        validated = validate_storyboard(storyboard, 1, editorial_quality_check=False)
+        self.assertGreaterEqual(len(validated["scenes"]), 5)
+        self.assertEqual(
+            {scene["mediaMode"] for scene in validated["scenes"]},
+            {"image", "video"},
+        )
+        self.assertNotIn("What people assume", [scene["headline"] for scene in validated["scenes"]])
+        for scene in validated["scenes"]:
+            self.assertTrue(scene.get("bullets"), scene["headline"])
+            self.assertTrue(4 <= len(scene["visualQuery"].split()) <= 7, scene["visualQuery"])
+            self.assertTrue(
+                any(word in scene["visualQuery"].casefold().split() for word in (
+                    "wide", "macro", "closeup", "overhead", "aerial", "detail", "location", "studio"
+                )),
+                scene["visualQuery"],
+            )
 
     def test_fallback_scenes_are_designed_graphics(self):
         # Mismatched stock photos failed the media admission gate; a degraded

@@ -623,6 +623,305 @@ def _market_scene_plan(subject: list[str]) -> list[tuple[str, str, str]]:
 
 
 
+_SCRIPT_FILLER = frozenset({
+    "ek", "har", "yeh", "ye", "wo", "woh", "aapka", "aapki", "hamari", "mera",
+    "mein", "ke", "ki", "ka", "ko", "se", "par", "aur", "bhi", "sirf", "ab",
+    "hai", "hain", "tha", "the", "thi", "jaata", "jaate", "jaati", "karta",
+    "karti", "karte", "hota", "hoti", "hote", "liye", "saath", "sab", "jo",
+    "phir", "pehla", "agla", "next", "then", "kadam", "step", "steps",
+    "isliye", "isliye", "yahi", "ek", "do", "ko", "bana", "ban", "milta",
+})
+_SCRIPT_QUERY_HINTS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("pneumatic", "nut"), "pneumatic wheel gun removing wheel nut closeup"),
+    (("temperature", "tyre", "ready"), "Formula 1 tyre blanket temperature closeup"),
+    (("mechanics", "body", "team"), "Formula 1 pit crew kneeling race closeup"),
+    (("magic", "drilled", "system"), "macro Formula 1 garage engineers strategy meeting"),
+    (("discipline", "tenth", "jeetne"), "wide Formula 1 race start pit lane"),
+    (("formula", "pit", "tyre", "tire", "wheel", "gun"), "Formula 1 pit crew tyre change closeup"),
+    (("brief", "idea", "direction"), "creative brief storyboard desk closeup"),
+    (("storyboard", "scene", "hook", "visual"), "film storyboard director planning desk closeup"),
+    (("render", "motion", "colour", "color", "sound", "frame"), "cinema editing timeline monitor closeup"),
+    (("quality", "review", "voice", "graphics", "stable"), "video quality review monitor closeup"),
+    (("telegram", "send", "message", "smartphone"), "smartphone telegram message closeup hand"),
+    (("race", "team", "mechanic", "crew"), "wide Formula 1 pit crew practice garage"),
+)
+
+
+def _script_sentences(script: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?।])\s+|\n+", str(script or "").strip())
+    return [re.sub(r"\s+", " ", part).strip() for part in parts if part.strip()]
+
+
+def _partition_script(sentences: list[str], count: int) -> list[list[str]]:
+    if len(sentences) <= 1:
+        words = sentences[0].split() if sentences else []
+        if not words:
+            return [[""]]
+        chunks = []
+        size = max(3, len(words) // max(1, count))
+        for start in range(0, len(words), size):
+            chunks.append([" ".join(words[start:start + size])])
+        return chunks[:count]
+    if len(sentences) <= count:
+        groups = [[sentence] for sentence in sentences]
+        while len(groups) < min(3, count):
+            longest = max(range(len(groups)), key=lambda i: len(groups[i][0].split()))
+            words = groups[longest][0].split()
+            if len(words) < 8:
+                break
+            middle = len(words) // 2
+            groups[longest:longest + 1] = [[" ".join(words[:middle])], [" ".join(words[middle:])]]
+        return groups
+    if count >= 4 and len(sentences) >= count:
+        middle_count = count - 2
+        middle = sentences[1:-1]
+        groups: list[list[str]] = [[sentences[0]]]
+        cursor = 0
+        for slot in range(middle_count):
+            remaining_sentences = len(middle) - cursor
+            remaining_slots = middle_count - slot
+            take = max(1, round(remaining_sentences / max(1, remaining_slots)))
+            take = min(take, max(1, remaining_sentences - (remaining_slots - 1)))
+            groups.append(middle[cursor:cursor + take])
+            cursor += take
+        groups.append([sentences[-1]])
+        return groups
+    groups = []
+    cursor = 0
+    for slot in range(count):
+        remaining_sentences = len(sentences) - cursor
+        remaining_slots = count - slot
+        take = max(1, round(remaining_sentences / max(1, remaining_slots)))
+        take = min(take, max(1, remaining_sentences - (remaining_slots - 1)))
+        groups.append(sentences[cursor:cursor + take])
+        cursor += take
+    return groups
+
+
+def _script_step_phrase(text: str) -> str:
+    match = re.search(
+        r"\b(?:step|kadam)\s*[:\-–]\s*([A-Za-z0-9][^.!?।]{1,42})",
+        text,
+        re.I,
+    )
+    if match:
+        return match.group(1).strip()
+    match = re.search(r"\b(?:phir|next|then|agla)\s*:\s*([^.!?।]{1,42})", text, re.I)
+    if match:
+        return match.group(1).strip()
+    return ""
+
+
+def _headline_from_group(group: list[str]) -> str:
+    text = " ".join(group).strip()
+    first = group[0] if group else text
+    # Prefer the explicit step label when the script names one.
+    for sentence in group:
+        step = _script_step_phrase(sentence)
+        if step:
+            first = step
+            break
+    else:
+        if "Aapka idea" in first:
+            first = group[0]
+    if not _script_step_phrase(" ".join(group)):
+        if text.startswith("Aapka idea"):
+            first = text
+        if len(group) > 1 and not _script_step_phrase(group[0]):
+            first = group[0]
+    raw = re.sub(r"\s+", " ", first).strip(" .:;!?।")
+    if ":" in raw:
+        left, right = [part.strip(" .:;!?।") for part in raw.split(":", 1)]
+        if left.casefold() in {"phir", "next", "then", "agla", "pehla"}:
+            raw = right
+        elif 3 <= len(right.split()) <= 5:
+            raw = right
+        elif len(left.split()) <= 6:
+            raw = left
+        else:
+            raw = left
+    elif "," in raw:
+        left, right = [part.strip(" .:;!?।") for part in raw.split(",", 1)]
+        left_words = [word for word in left.split() if word.casefold() not in _SCRIPT_FILLER]
+        raw = left if 2 <= len(left_words) <= 5 else right
+    else:
+        raw = raw
+    words = [word.strip(" ,.;:!?।") for word in raw.split() if word.strip(" ,.;:!?।")]
+    while words and words[0].casefold() in _SCRIPT_FILLER:
+        words.pop(0)
+    if len(words) > 8:
+        words = words[:8]
+    headline = " ".join(words).strip(" .,:;!?।")
+    if not headline:
+        headline = raw[:42].strip()
+    headline = headline[:1].upper() + headline[1:] if headline else ""
+    return headline[:72]
+
+
+def _short_chunk(text: str, limit: int = 5) -> str:
+    words = [
+        word.strip("()[]{}.,;:!?।\"'")
+        for word in text.split()
+        if word.strip("()[]{}.,;:!?।\"'")
+    ]
+    while words and words[0].casefold() in _SCRIPT_FILLER:
+        words.pop(0)
+    while words and words[-1].casefold() in _SCRIPT_FILLER:
+        words.pop()
+    if not words:
+        return ""
+    return " ".join(words[:limit]).strip()
+
+
+def _bullets_from_group(group: list[str], headline: str, step_phrase: str) -> list[str]:
+    bullets: list[str] = []
+    if step_phrase:
+        bullets.append(_short_chunk(step_phrase, 4) or headline)
+    for sentence in group:
+        chunks = re.split(r"[,;:.!?।]|\s+(?:aur|and)\s+", sentence)
+        for chunk in chunks:
+            short = _short_chunk(chunk, 5)
+            if len(short) < 3:
+                continue
+            if short.casefold() in {item.casefold() for item in bullets}:
+                continue
+            if headline and short.casefold() == headline.casefold() and bullets:
+                continue
+            bullets.append(short)
+            if len(bullets) >= 3:
+                break
+        if len(bullets) >= 3:
+            break
+    if not bullets:
+        bullets = [headline]
+    elif headline and all(item.casefold() != headline.casefold() for item in bullets):
+        if len(bullets) < 3:
+            bullets.insert(0, headline)
+    return bullets[:4]
+
+
+def _script_query(group: list[str], subject: list[str], salt: str, seen: set[str]) -> str:
+    text = " ".join(group)
+    lower = text.casefold()
+    query = ""
+    for triggers, hint in _SCRIPT_QUERY_HINTS:
+        hits = sum(1 for trigger in triggers if trigger in lower)
+        needed = 1 if len(triggers) == 1 else 2
+        if hits >= needed:
+            query = hint
+            break
+    if not query:
+        words = []
+        for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9'’-]*", text):
+            key = token.casefold()
+            if key in _IGNORED or key in _SCRIPT_FILLER or len(key) < 3 or token.isdigit():
+                continue
+            if key not in [word.casefold() for word in words]:
+                words.append(token)
+            if len(words) >= 4:
+                break
+        joined = " ".join([*subject[:2], *words[:4]])
+        query = joined
+    words = query.split()[:7]
+    pads = ("cinematic", "closeup", "detail", "location")
+    pad_index = _digest_int(salt, "query-pad") % len(pads)
+    while len(words) < 4:
+        pad = pads[pad_index % len(pads)]
+        pad_index += 1
+        if pad.casefold() not in [word.casefold() for word in words]:
+            words.append(pad)
+    query = " ".join(words[:7])
+    shot_words = ("wide", "macro", "closeup", "close-up", "overhead", "aerial", "detail", "establishing", "location", "studio", "texture")
+    if not any(shot in query.casefold().split() for shot in shot_words):
+        words = query.split()
+        words[-1] = "closeup"
+        query = " ".join(words)
+    if query.casefold() in seen:
+        qualifiers = ("wide establishing", "macro detail", "overhead layout", "low angle")
+        extra = qualifiers[_digest_int(salt, "dedupe") % len(qualifiers)].split()
+        query = " ".join([*query.split()[:5], *extra][:7])
+    seen.add(query.casefold())
+    return query
+
+
+def build_script_storyboard(
+    script: str,
+    brand: str = "",
+    color: str = "#A8B2C0",
+    mode: str = "shorts",
+    is_hinglish: bool = False,
+    job_id: str = "",
+    max_words: int | None = None,
+) -> dict[str, Any]:
+    """Build a rich storyboard that follows a supplied script word for word."""
+    sentences = _script_sentences(script)
+    narration = " ".join(sentences)
+    if max_words is not None and max_words > 0:
+        narration = " ".join(narration.split()[:max_words])
+        sentences = _script_sentences(narration)
+    word_count = len(narration.split())
+    count = 6 if word_count >= 45 else 5 if word_count >= 30 else 4 if word_count >= 16 else 3
+    groups = _partition_script(sentences, count)
+    subject = [
+        token for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9'’-]*", narration)
+        if token.casefold() not in _IGNORED and token.casefold() not in _SCRIPT_FILLER
+        and len(token) > 2 and not token.isdigit()
+    ][:3] or ["story", "detail"]
+    seed = job_id or narration
+    seen_queries: set[str] = set()
+    has_steps = any(_script_step_phrase(sentence) for sentence in sentences)
+    scenes: list[dict[str, Any]] = []
+    for index, group in enumerate(groups):
+        text = " ".join(group)
+        step_phrase = next((_script_step_phrase(sentence) for sentence in group if _script_step_phrase(sentence)), "")
+        headline = _headline_from_group(group)
+        bullets = _bullets_from_group(group, headline, step_phrase)
+        lower = text.casefold()
+        if index == 0:
+            scene_type, kicker, motion, cue, role = "cinema_hero", "THE HOOK", "dolly_push", "boom", "hook"
+        elif index == len(groups) - 1:
+            scene_type, kicker, motion, cue, role = "cinema_outro", "THE TAKEAWAY", "zoom_in", "pulse", "payoff"
+        elif has_steps or step_phrase:
+            scene_type, kicker, motion, cue, role = "step_list", f"STEP {index:02d}", "pan_right", "whoosh", "mechanism"
+        elif any(word in lower for word in ("versus", " vs ", "compare", "farq", "different")):
+            scene_type, kicker, motion, cue, role = "split_compare", f"PART {index + 1:02d}", "pan_left", "pulse", "turn"
+        else:
+            scene_type, kicker, motion, cue, role = "process_diagram", f"PART {index + 1:02d}", "zoom_in", "pulse", "context"
+        media_mode = "video" if index % 3 == 1 else "image"
+        scene = {
+            "type": scene_type,
+            "weight": 1.0,
+            "kicker": kicker,
+            "headline": headline,
+            "subline": bullets[0] if bullets and bullets[0].casefold() != headline.casefold() else "",
+            "bullets": bullets,
+            "visualQuery": _script_query(group, subject, f"{seed}:{index}", seen_queries),
+            "cameraMotion": motion,
+            "sfxCue": cue,
+            "mediaMode": media_mode,
+        }
+        if step_phrase:
+            scene["stepLabel"] = _short_chunk(step_phrase, 4)
+        scenes.append(scene)
+    for index, scene in enumerate(scenes):
+        scene["subline"] = ""
+    hook = sentences[0][:180] if sentences else narration[:180]
+    hook_types = ("question", "contradiction", "stake", "reveal", "demo")
+    return {
+        "title": " ".join(subject[:4]).strip().title() or "Studio Film",
+        "brandTag": brand,
+        "themeColor": color,
+        "mode": mode,
+        "narration": narration,
+        "hook": hook,
+        "hookType": hook_types[_digest_int(seed, "hook") % len(hook_types)],
+        "scenes": scenes,
+        "degradedMode": True,
+        "storyboardProvider": "script-derived-fallback",
+        "fallbackStoryShape": "script_order",
+    }
+
+
 def build_varied_storyboard(
     prompt: str,
     brand: str,
@@ -781,4 +1080,4 @@ def build_varied_storyboard(
     }
 
 
-__all__ = ["build_varied_storyboard"]
+__all__ = ["build_varied_storyboard", "build_script_storyboard"]
