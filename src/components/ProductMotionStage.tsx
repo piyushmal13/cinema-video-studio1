@@ -1,3 +1,4 @@
+import { PrecisionStage } from './PrecisionStage';
 import React from 'react';
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ArrowUpRight, BookOpen, Check, FileText, MousePointer2, PenLine } from 'lucide-react';
@@ -72,6 +73,7 @@ export const ProductMotionStage: React.FC<{
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const landscape = width > height;
+  if (motion.look) return <PrecisionStage {...{motion, duration, brand, themeColor}} headline={scene.headline} />;
   const { phase, items, focus } = motion;
   const opening = phase === 'hook';
   const fragmented = phase === 'fragment' || opening;

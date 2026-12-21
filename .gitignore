@@ -22,3 +22,4 @@ assets/audio/*.tmp
 .agents/
 .claude/skills/
 agent/
+models/

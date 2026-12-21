@@ -1,5 +1,7 @@
 # Cinema AI Film & Reels Studio
 
+[IFX Trades film commands and Windows setup](docs/IFX-STUDIO.md)
+
 Telegram-first video production built on the existing Cloudflare Worker, GitHub Actions, Python, FFmpeg, Remotion and optional Colab/Kaggle Wan worker. This upgrade improves the current pipeline incrementally rather than replacing the working infrastructure.
 
 ## Telegram prompt understanding

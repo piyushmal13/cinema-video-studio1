@@ -651,3 +651,81 @@ test("failed news dispatch preserves the headline selection for a retry", async 
   assert.equal(response.status, 502);
   assert.equal(kv.values.has("news-options:123"), true);
 });
+
+function filmEnv() {
+  const values=new Map();
+  return makeEnv({TELEGRAM_WEBHOOK_SECRET:'hook',PIPELINE_CALLBACK_SECRET:'callback',
+    PROMPT_CONTEXT_KV:{
+      get:async k=>values.get(k)??null, put:async(k,v)=>values.set(k,v),delete:async k=>values.delete(k),
+      list:async({prefix})=>({keys:Array.from(values.keys()).filter(k=>k.startsWith(prefix)).map(name=>({name}))}),
+    }});
+}
+function filmRequest(text,id=400,type='private') {
+  return makeRequest({chat:{id:123,type},from:{id:123},text},id,'hook');
+}
+function pc(path,key,body='',headers={}) {
+  return new Request('https://worker.example/studio/'+path,{method:'POST',headers:{
+    Authorization:'Bearer '+key,...headers},body});
+}
+
+test('IFX dispatch is independent of any Windows pairing, preserves briefs and deduplicates',async()=>{
+  const env=filmEnv();
+  const events=[];
+  globalThis.fetch=async(url,init)=>{
+    if(String(url).endsWith('dispatches'))events.push(JSON.parse(init.body));
+    return new Response(null,{status:200});
+  };
+  for(const id of [7,7,8])assert.equal((await worker.fetch(filmRequest(id===7?'/ifx Tradebook':'/film जोखिम',id),env)).status,200);
+  assert.deepEqual(events.map(x=>[x.event_type,x.client_payload.text]),[['ifx_film','Tradebook'],['ifx_film','/film जोखिम']]);
+  assert.equal((await worker.fetch(filmRequest('/pairwindows',1,'group'),env)).status,403);
+});
+
+test('one-use pairing, authenticated plans, owner-only upload, replay and revocation',async()=>{
+  const env=filmEnv();
+  const messages=[];
+  let files=0;
+  globalThis.fetch=async(url,init)=>{
+    if(String(url).endsWith('sendDocument')){
+      assert.equal(init.body.get('chat_id'),'123');
+      files++;
+    } else messages.push(JSON.parse(init.body).text);
+    return Response.json({ok:true});
+  };
+  await worker.fetch(filmRequest('/pairwindows'),env);
+  const token=messages[0].split('#')[1];
+  const call=(...args)=>worker.fetch(pc(...args),env);
+  const {key}=await (await call('pair',token)).json();
+  assert.equal((await call('pair',token)).status,403);
+  assert.equal((await call('next',key)).status,204);
+  const plan=JSON.stringify({id:'44',plan:{cues:[]}});
+  assert.equal((await call('plan',key,plan)).status,403);
+  assert.equal((await call('plan','callback',plan)).status,200);
+  assert.equal((await (await call('next',key)).json()).id,'44');
+  const body=new Uint8Array(100100);
+  body.set(new TextEncoder().encode('ftyp'),4);
+  const headers={'X-Job':'44','Content-Length':String(body.length)};
+  for(let i=0;i<2;i++)assert.equal((await call('result',key,body,headers)).status,200);
+  assert.equal(files,1);
+  assert.equal((await call('next',key)).status,204);
+  await worker.fetch(filmRequest('/unpairwindows'),env);
+  assert.equal((await call('next',key)).status,403);
+});
+
+test('WhatsApp verifies the Meta signature and owner before enqueueing', async()=>{
+  const env={...filmEnv(),WA_VERIFY_TOKEN:'challenge',WA_APP_SECRET:'test',WA_OWNER:'555',WA_PHONE_ID:'27'};
+  const url='https://worker.example/whatsapp';
+  const r=await worker.fetch(new Request(url+'?hub.mode=subscribe&hub.verify_token=challenge&hub.challenge=123'),env);
+  assert.equal(await r.text(),'123');
+  let dispatches=0;
+  globalThis.fetch=async url=>{if(String(url).includes('dispatches'))dispatches++;return new Response(null,{status:200});};
+  for(const from of ['123','555']){
+    const body=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:'27'},
+      messages:[{type:'text',from,id:'wa1',text:{body:'/ifx tradebook'}}]}}]}]});
+    const {createHmac}=await import('node:crypto');
+    const sig=createHmac('sha256','test').update(body).digest('hex');
+    const send=mac=>worker.fetch(new Request(url,{method:'POST',body,headers:{'X-Hub-Signature-256':'sha256='+mac}}),env);
+    assert.equal((await send('0'.repeat(64))).status,403);
+    assert.equal((await send(sig)).status,200);
+    assert.equal(dispatches,from==='555'?1:0);
+  }
+});

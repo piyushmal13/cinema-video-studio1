@@ -512,7 +512,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   />
                   {index > 0 && !videoData.masterAudioFile && sfxFile && (
                     <Sequence
-                      from={0}
+                      from={Math.round((durationFrames - 1) * (scene.productMotion?.impactFraction ?? 0))}
                       durationInFrames={Math.min(durationFrames, Math.ceil(fps * 1.6))}
                       layout="none"
                     >

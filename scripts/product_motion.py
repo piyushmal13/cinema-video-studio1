@@ -105,6 +105,15 @@ def direct_product_motion(
     # Single-line dispatches can have more directions after the example.
     if note_match:
         note = re.split(r"(?<=[.!?])\s+(?=[A-Z])", note, maxsplit=1)[0]
+    # Keep the general workflow stage for unrelated products.
+    style = re.search(r"\breel style:\s*(mobile|signal|loop|classic)\b", brief, re.I)
+    look = style[1].lower() if style else next((
+        name for name, pattern in (
+            ("mobile", r"mobile|iphone|android"),
+            ("loop", r"backtests?|backtesting"),
+            ("signal", r"candlesticks?|trading chart|price chart"),
+        ) if re.search(rf"\b(?:{pattern})\b", brief, re.I)
+    ), "classic")
     for scene, slot in zip(scenes, slots):
         bullets = scene.get("bullets")
         named = {_normalized(item) for item in bullets if isinstance(item, str)} if isinstance(bullets, list) else set()
@@ -113,6 +122,9 @@ def direct_product_motion(
             min(len(labels) - 1, max(0, slot - 2)),
         )
         motion = {"phase": _PHASES[slot], "items": labels, "focus": focus}
+        if look != "classic":
+            motion["look"] = look
+            motion["impactFraction"] = 0.44 if slot in (2, 4) else 0.18
         if 0 < len(note) <= 95:
             motion["exampleNote"] = note
         scene.update({

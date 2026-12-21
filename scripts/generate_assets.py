@@ -2663,7 +2663,10 @@ def mix_final_audio(
         start = float(scene.get("startSec", 0))
         phase = (scene.get("productMotion") or {}).get("phase")
         offset = 0.0
-        if phase in {"action", "detail"}:
+        impact = (scene.get("productMotion") or {}).get("impactFraction")
+        if impact is not None:
+            offset = max(0.0, float(scene.get("endSec", start)) - start) * impact
+        elif phase in {"action", "detail"}:
             offset = min(1.15, max(0.0, float(scene.get("endSec", start)) - start) * 0.44)
         delay_ms = max(350 if scene_index == 0 else 0, round((start + offset) * 1000))
         input_index = len(audio_labels)
