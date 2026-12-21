@@ -44,6 +44,7 @@ if __package__:
         fetch_trending_context,
         strip_viral_flags,
     )
+    from .voice_fit import edit_for_runtime, tempo
     from .longform_director import documentary_direction
     from .research_director import route_production_request
     from .media_cache import MediaAssetCache
@@ -126,6 +127,7 @@ else:
         fetch_trending_context,
         strip_viral_flags,
     )
+    from voice_fit import edit_for_runtime, tempo
     from longform_director import documentary_direction
     from research_director import route_production_request
     from media_cache import MediaAssetCache
@@ -3031,6 +3033,7 @@ def enforce_explainer_visuals(
 
 
 def main():
+    global VOICE_PROVIDER
     offline_mode = os.environ.get("CINEMA_OFFLINE") == "1"
     allow_generated = os.environ.get("CINEMA_GENERATIVE_MEDIA", "").strip().casefold() in {
         "1", "true", "yes",
@@ -3694,6 +3697,34 @@ def main():
         words, total_duration = trim_voiceover_silence(
             "public/voiceover.mp3", words
         )
+
+        if intent.input_mode == "brief" and request_mode not in {"daily", "news"}:
+            target = route.duration_sec
+            voice_path = "public/voiceover.mp3"
+            shorter = edit_for_runtime(narration, total_duration, target)
+            if shorter != narration:
+                before = VOICE_PROVIDER
+                candidate = "public/voice-fit.mp3"
+                try:
+                    revised, _ = asyncio.run(synthesize_voice_and_timings(shorter, intent.voice, candidate))
+                    revised, duration = trim_voiceover_silence(candidate, revised)
+                    if abs(duration - target) < abs(total_duration - target):
+                        os.replace(candidate, voice_path)
+                        narration = storyboard["narration"] = shorter
+                        words, total_duration = revised, duration
+                    else:
+                        VOICE_PROVIDER = before
+                finally:
+                    Path(candidate).unlink(missing_ok=True)
+            speed = tempo(total_duration, target)
+            if speed != 1:
+                adjusted = "public/voice-paced.mp3"
+                subprocess.run([_ffmpeg_executable(), "-loglevel", "error", "-y", "-i", voice_path,
+                                "-af", f"atempo={speed:.6f}", "-b:a", "192k", adjusted], check=True)
+                updated_duration = _audio_duration_seconds(adjusted)
+                words = _retime_words(words, total_duration, updated_duration)
+                os.replace(adjusted, voice_path)
+                total_duration = updated_duration
 
         language_code = "hi" if is_hinglish else "en"
         aligned_words = align_with_whisperx(

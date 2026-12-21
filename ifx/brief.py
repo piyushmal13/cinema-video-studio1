@@ -44,9 +44,11 @@ def validate_shots(data):
 
 def plan_brief(brief, ask=None):
     if ask is None:
-        from scripts.free_llm import generate_json,json_payload
         def ask(system,text):
-            answer=generate_json(system,text,timeout=60,max_tokens=3100,temperature=.57)
+            answer=None
+            if os.getenv('IFX_LOCAL_ONLY')!='1':
+                from scripts.free_llm import generate_json,json_payload
+                answer=generate_json(system,text,timeout=60,max_tokens=3100,temperature=.57)
             if not answer:
                 if os.getenv('IFX_CPU_PLAN')!='1':
                     raise RuntimeError('No planning model available. Retry or use /ifx for the offline film.')

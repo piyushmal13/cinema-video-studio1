@@ -18,11 +18,12 @@ def install():
     package=HOME/'ifx'
     package.mkdir(exist_ok=True)
     for path in (HERE.parent/'ifx').iterdir():
-        if path.suffix=='.py' or path.name=='requirements.txt':
+        if path.suffix in ('.py','.png') or path.name=='requirements.txt':
             shutil.copy2(path,package/path.name)
     if not PY.exists():
         subprocess.run([sys.executable,'-m','venv',str(HOME/'venv')],check=True)
-    subprocess.run([str(PY),'-m','pip','install','--only-binary=:all:','-r','ifx/requirements.txt','pywin32>=308'],cwd=HOME,check=True)
+    subprocess.run([str(PY),'-m','pip','install','--only-binary=:all:','-r','ifx/requirements.txt','pywin32>=308',
+        'https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-win_amd64.whl#sha256=8c6a06b7128cd9dff06e9c3d918e6a7a7f95b39554a1bec12e84537df9a4bdf4'],cwd=HOME,check=True)
     subprocess.run([str(PY),str(Path(__file__).resolve()),'pair'],cwd=HOME,check=True)
 
 
@@ -34,6 +35,15 @@ def pair():
     from ifx.stage import Stage
     ensure()
     print('Renderer:',Stage(540,960).ctx.info['GL_RENDERER'])
+    shell=win32com.client.Dispatch('WScript.Shell')
+    app=shell.CreateShortcut(str(Path(shell.SpecialFolders('Desktop'))/'IFX Film Studio.lnk'))
+    app.TargetPath=str(PY.with_name('pythonw.exe'))
+    app.Arguments='-m ifx.desktop'
+    app.WorkingDirectory=str(HOME)
+    app.Save()
+    print('Installed IFX Film Studio on your Desktop.')
+    if input('Also pair Telegram and launch a worker at sign-in? [y/N] ').strip().lower() not in ('y','yes'):
+        return
     print('Send /pairwindows to your Telegram bot in a private chat. Paste its full https://...#... code. Never enter your bot token.')
     code=getpass.getpass('Private code (hidden): ').strip()
     result=subprocess.run([str(PY),'-m','ifx.device','--pair'],env={**os.environ,'IFX_PAIR':code},
