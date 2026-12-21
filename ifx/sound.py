@@ -1,0 +1,132 @@
+import hashlib
+import math
+from pathlib import Path
+import numpy as np
+from scipy.signal import butter, sosfilt, resample_poly
+from scipy.io import wavfile
+from .assets import CACHE
+RATE=48000
+
+
+def synthesize(plan, fps=30):
+    from kokoro_onnx import Kokoro
+    import onnxruntime as ort
+    opts=ort.SessionOptions()
+    opts.intra_op_num_threads=3
+    opts.inter_op_num_threads=1
+    engine=None
+    folder=CACHE/'takes'
+    folder.mkdir(exist_ok=True)
+    pos=0
+    takes=[]
+    for cue in plan['cues']:
+        key=hashlib.sha256(str((cue['voice'],cue['line'],cue['speed'])).encode()).hexdigest()
+        path=folder/(key+'.npy')
+        if not path.exists():
+            if engine is None:
+                engine=Kokoro.from_session(ort.InferenceSession(str(CACHE/'kokoro-v1.0.onnx'),opts,
+                    providers=['CPUExecutionProvider']),str(CACHE/'voices-v1.0.bin'))
+            data,sr=engine.create(cue['line'],voice=cue['voice'],speed=cue['speed'],lang='en-us')
+            if sr!=24000 or not np.isfinite(data).all() or np.max(abs(data))<.02:
+                raise ValueError('Bad voice take')
+            idx=np.where(np.abs(data)>.007)[0]
+            data=data[max(0,idx[0]-600):idx[-1]+1800]
+            np.save(path,data)
+        x=resample_poly(np.load(path,allow_pickle=False),2,1)
+        x=sosfilt(butter(2,78,fs=RATE,btype='highpass',output='sos'),x)
+        x+=.17*sosfilt(butter(2,[1600,5600],fs=RATE,btype='bandpass',output='sos'),x)
+        x=np.tanh(x*(.18/(np.mean(x*x)**.5+1e-6)))
+        x[:300]*=np.linspace(0,1,300)
+        x[-600:]*=np.linspace(1,0,600)
+        frames=math.ceil(max(cue['minimum'],len(x)/RATE+.36)*fps)
+        cue.update(start=pos,frames=frames,voice_seconds=round(len(x)/RATE,3))
+        takes.append(x)
+        pos+=frames
+    plan.update(fps=fps,frames=pos)
+    return takes
+
+
+def mix(plan,takes,path):
+    """An original score in D minor. All cues are relative to picture, never wall time."""
+    sr=RATE
+    total=plan['frames']*sr//plan['fps']
+    voice=np.zeros(total)
+    music=np.zeros((total,2))
+    fx=np.zeros_like(music)
+    rng=np.random.default_rng(772)
+    tau=2*np.pi
+    def put(track,at,x,pan=0):
+        i=int(at*sr)
+        if i<0:
+            x=x[-i:]
+            i=0
+        if i<total:
+            track[i:i+len(x)]+=x[:total-i,None]*np.sqrt([1-pan,1+pan])
+    def clock(length):
+        return np.arange(round(length*sr))/sr
+    def chime(at,hz,amp,pan):
+        t=clock(1.24)
+        wave=np.sin(tau*hz*t)+.28*np.sin(tau*2.007*hz*t)
+        put(fx,at,amp*wave*(1-np.exp(-900*t))*np.exp(-7*t),pan)
+    def slam(at,amp):
+        t=clock(1.6)
+        put(fx,at,amp*np.sin(tau*(43*t+6*(1-np.exp(-37*t))))*np.exp(-5*t))
+        put(fx,at,amp*.37*rng.normal(size=len(t))*np.exp(-129*t))
+    def swipe(at,pan):
+        t=clock(.62)
+        wind=sosfilt(butter(2,[240,3200],btype='bandpass',fs=sr,output='sos'),rng.normal(size=len(t)))
+        put(fx,at-.37,.14*wind*np.exp(-((t-.32)/.114)**2),pan)
+    cues=plan['cues']
+    starts={c['shot']:c['start']/plan['fps'] for c in cues}
+    for c,x in zip(cues,takes):
+        at=starts[c['shot']]
+        i=round((at+.125)*sr)
+        voice[i:i+len(x)]=x
+        put(fx,at+.216,x*.064,-.66)
+        put(fx,at+.264,x*.043,.66)
+        if c['shot'] in ('both','a','b','product','review','end'):
+            swipe(at,(-1)**c['frames']*.59)
+        if c['shot'] in ('win','both','b','gap','product','end'):
+            slam(at,.34)
+    for at in (.15,starts['both']+.1,starts['both']+.48):
+        chime(at,880,.098,-.33)
+        chime(at+.095,1318.5,.09,.37)
+    t=clock(.63)
+    put(fx,starts['rewind']-.115,.093*np.sin(tau*(184*t+584*t*t))*np.sin(np.pi*t/.63)**3)
+    put(fx,starts['rewind']+.44,takes[0][::-1][:sr] *.117)
+    for shot in ('a','b'):
+        at=starts[shot]
+        length=next(c['frames'] for c in cues if c['shot']==shot)/plan['fps']
+        for j in range(14):
+            chime(at+j*.052*length,680-23*j,.017,.45*(-1)**j)
+        slam(at+length*.43,.19)
+    for j in range(3):
+        slam(starts['gap']+.34+j*.56,.19)
+    for j in range(3):
+        chime(starts['end']+.11+.161*j,[293.66,440,659.25][j],.093,.48*(j-1))
+    # Separate the voices from the bass pulse, stereo plucks and pad.
+    beat=60/113
+    for j in range(int(total/sr/beat)+1):
+        at=beat*j
+        if starts['rewind']-.1<at<starts['both'] or starts['gap']-.1<at<starts['mae']:
+            continue
+        root=[73.416,58.27,65.406,55][(j//4)%4]
+        t=clock(beat*2.6)
+        if j%2==0:
+            env=np.sin(np.pi*t/t[-1])**2
+            for k,r in enumerate([1,2,3,4.5]):
+                put(music,at,.041*env*np.sin(tau*(root*r+.13*k)*t),.37*(k-1.5))
+        if at<starts['end']:
+            put(music,at,.15*np.sin(tau*(51*t+2*(1-np.exp(-60*t))))*np.exp(-12*t))
+            for k in range(2):
+                high=np.diff(rng.normal(size=len(t)),prepend=0)
+                put(music,at+k*.5*beat,.019*high*np.exp(-82*t),.54*(-1)**k)
+            hz=root*[6,4,8,4.5][j%4]
+            put(music,at+.75*beat,.042*np.sin(tau*hz*t)*(1-np.exp(-600*t))*np.exp(-8*t),.41*(-1)**j)
+    # Voice-following bed duck with lookahead at 10ms resolution.
+    level=np.max(abs(np.pad(voice,(0,(-total)%480))).reshape(-1,480),axis=1)
+    env=np.convolve(np.minimum(1,level*5),np.ones(23)/23,mode='same')
+    duck=1-.44*np.interp(np.arange(total)/480+4,np.arange(len(env)),env)
+    mix=.90*voice[:,None]+1.22*music*duck[:,None]+fx
+    mix[-sr//2:]*=np.linspace(1,0,sr//2)[:,None]
+    wavfile.write(path,sr,np.int16(30500*np.tanh(mix)))

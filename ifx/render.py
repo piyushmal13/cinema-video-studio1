@@ -1,0 +1,93 @@
+import argparse
+import json
+import os
+import subprocess
+from pathlib import Path
+import shutil
+import cv2
+import numpy as np
+from .assets import ensure
+from .director import direct
+from .sound import synthesize, mix
+from .film import Film
+
+
+def audit(video,plan,exe):
+    cap=cv2.VideoCapture(str(video))
+    count=0
+    diff=[]
+    prev=None
+    if abs(cap.get(cv2.CAP_PROP_FPS)-plan['fps'])>.01:
+        raise ValueError('Wrong frame rate')
+    while True:
+        ok,frame=cap.read()
+        if not ok:
+            break
+        if frame.shape[:2]!=(1920,1080):
+            raise ValueError('Bad aspect or size')
+        small=cv2.resize(frame,(135,240),interpolation=cv2.INTER_AREA)
+        if small.std()<3:
+            raise ValueError(f'Empty frame {count}')
+        if prev is not None:
+            diff.append(cv2.absdiff(small,prev).mean())
+        prev=small
+        count+=1
+    cap.release()
+    if count!=plan['frames']:
+        raise ValueError('Wrong duration')
+    pcm=np.frombuffer(subprocess.check_output([exe,'-v','error','-i',str(video),'-map','0:a:0','-ar','48000',
+        '-ac','2','-f','f32le','-']),'<f4').reshape(-1,2)
+    if abs(len(pcm)/48000-count/plan['fps'])>.06 or np.max(abs(pcm))>=1:
+        raise ValueError('Audio duration or peak outside spec')
+    for c in plan['cues']:
+        start=c['start']
+        end=start+c['frames']
+        audio=pcm[start*48000//plan['fps']:end*48000//plan['fps']]
+        if np.std(audio)<.015 or max(diff[start:end-1])<.22:
+            raise ValueError(f"Silent or stationary shot {c['shot']}")
+    return dict(frames=count,peak=float(np.max(abs(pcm))),seconds=count/plan['fps'],passed=True)
+
+
+def render(brief,folder,master=False):
+    ensure()
+    folder.mkdir(exist_ok=True,parents=True)
+    exe=shutil.which('ffmpeg')
+    if not exe:
+        import imageio_ffmpeg
+        exe=imageio_ffmpeg.get_ffmpeg_exe()
+    plan=direct(brief)
+    takes=synthesize(plan,60 if master else 30)
+    (folder/'direction.json').write_text(json.dumps(plan,indent=2),encoding='utf8')
+    wav=folder/'mix.wav'
+    mix(plan,takes,wav)
+    film=Film(plan,master)
+    tmp=folder/'rendering.mp4'
+    with subprocess.Popen([exe,'-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920',
+                '-r',str(plan['fps']),'-i','-','-i',str(wav),'-c:v','libx264','-preset','slow' if master else 'medium',
+                '-crf','14' if master else '16','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709',
+                '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709',
+                '-maxrate','9500k','-bufsize','12M','-c:a','aac','-b:a','256k','-af','loudnorm=I=-14:TP=-2:LRA=8',
+                '-ar','48000','-movflags','+faststart',str(tmp)],stdin=subprocess.PIPE) as enc:
+        for i in range(plan['frames']):
+            if i%100==0:
+                print(i,'/',plan['frames'],flush=True)
+            frame=film.render(i)
+            if i==plan['cues'][3]['start']+plan['fps']:
+                cv2.imwrite(str(folder/'cover.jpg'),frame[:,:,::-1],[cv2.IMWRITE_JPEG_QUALITY,96])
+            enc.stdin.write(frame.tobytes())
+        enc.stdin.close()
+        if enc.wait():
+            raise RuntimeError('Encoder failed')
+    result=audit(tmp,plan,exe)
+    (folder/'audit.json').write_text(json.dumps(result))
+    tmp.replace(folder/'final.mp4')
+    return result
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--brief',default=os.getenv('PROMPT','IFX Trades Tradebook Pro'))
+    parser.add_argument('--output',type=Path,default=Path('out/ifx'))
+    parser.add_argument('--master',action='store_true')
+    args=parser.parse_args()
+    print(render(args.brief,args.output,args.master))
