@@ -43,6 +43,8 @@ export type VisualTreatment =
   | 'character_stage' | 'walk_cycle' | 'product_stage';
 
 export interface ProductMotion {
+  look?: "mobile" | "signal" | "loop";
+  impactFraction?: number;
   phase: 'hook' | 'fragment' | 'action' | 'reveal' | 'detail' | 'end';
   items: string[];
   focus: number;
