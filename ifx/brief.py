@@ -1,6 +1,7 @@
 """Plan an educational short from a brief. The review and time budget are bounded."""
 import json
 import re
+import os
 import time
 
 STYLES=('candles','tiles','type','dial','brand')
@@ -47,7 +48,13 @@ def plan_brief(brief, ask=None):
         def ask(system,text):
             answer=generate_json(system,text,timeout=60,max_tokens=3100,temperature=.57)
             if not answer:
-                raise RuntimeError('No planning model available. Retry or use /ifx for the offline film.')
+                if os.getenv('IFX_CPU_PLAN')!='1':
+                    raise RuntimeError('No planning model available. Retry or use /ifx for the offline film.')
+                from .qwen import ask as on_cpu
+                stage='review' if system.startswith('Review') else 'intent' if system.startswith('Act') else 'draft'
+                extra=(' Each line is 5 to 9 spoken words. Use short plain English. Only use brand on the final shot. '
+                       'For review, return an empty corrections list if approved. Reject factual errors and incomplete dialogue.')
+                return on_cpu(stage,system+extra,text,max(5,round(target/3.75)))
             return json_payload(answer[0])
     deadline=time.monotonic()+1200
     seconds=re.search(r'\b(\d{2})\s*(?:sec|s\b|सेकंड)',brief,re.I)
@@ -63,7 +70,9 @@ def plan_brief(brief, ask=None):
     for _ in range(3):
         if time.monotonic()>=deadline:
             break
-        critic=ask('Review as a risk educator and motion editor. Check every calculation, unsupported claim, relevance, hook, text length and pacing. Return JSON with approved (boolean), corrections (list). '+SCHEMA+goal,
+        critic=ask('Review as a risk educator and motion editor. Check calculations, claims and relevance. '
+                   'Accept sound, relevant copy even if the style could be improved. JSON only, keys reason, approved (boolean), '
+                   'corrections (empty list for approval, otherwise list of factual errors). '+goal,
                    json.dumps([brief,draft]))
         try:
             shots=validate_shots(draft)
