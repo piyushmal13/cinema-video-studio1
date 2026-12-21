@@ -1,4 +1,5 @@
 """Vertical motion direction. Design coordinates are 1080 x 1920."""
+import sys
 from math import sin,cos,pi
 import numpy as np
 import cv2
@@ -46,7 +47,8 @@ class Film:
         self.accent=ICE if plan['palette']=='silver' else GOLD
         self.tint=(.49,.81,1) if self.accent==ICE else (1,.72,.32)
         self.superres=superres
-        self.stage=s=Stage(1620,2880) if superres else Stage(1080,1920)
+        factor=2 if sys.platform=='win32' else 1.5
+        self.stage=s=Stage(int(1080*factor),int(1920*factor)) if superres else Stage(1080,1920)
         for letter in 'AB':
             s.texture(letter,ticket(letter,self.accent if letter=='A' else ICE))
             s.texture(letter+'!',ticket(letter,self.accent if letter=='A' else RED,reveal=True))
@@ -214,7 +216,10 @@ class Film:
         d=ImageDraw.Draw(layer)
         if name!='end':
             label(d,(519,185),'IFX TRADES     /     ILLUSTRATION',27,GRAY,510,'mm')
-        self.shots(d,cue,t,time)
+        if self.plan.get('kind')=='custom':
+            self.custom(d,cue,t,time)
+        else:
+            self.shots(d,cue,t,time)
         if name not in ('a','b','gap','mae'):
             geom=self.stage.read()
             if self.superres:
@@ -246,3 +251,37 @@ class Film:
             frame=cv2.add(frame,(1-t/.065)*np.array([100,83,52,0],float))
         noise=np.roll(self.grain,(3*i,7*i),axis=(0,1))
         return cv2.add(frame,cv2.cvtColor(noise.astype('float32'),cv2.COLOR_GRAY2RGB),dtype=cv2.CV_8U)
+
+    def custom(self,d,cue,t,time):
+        a=self.accent
+        s=self.stage
+        visual=cue['visual']
+        banner(d,t,cue['first'],cue['second'],a)
+        p=ease(t*2.4)
+        if visual=='brand':
+            s.draw('badge','logo',518,946,(1-p)*320,474,474,60,(16*(1-p),-66*(1-p)+4,0),2.5*t-1,self.tint)
+            label(d,(518,1380),'IFXTrades.com',67,WHITE,610,'mm')
+            return
+        if visual=='tiles':
+            for row in range(6):
+                for col in range(7):
+                    k=row*7+col
+                    x,y=520+(col-3)*118,935+(row-2.5)*101
+                    f=ease((t-k*.006)*2.65)
+                    tint=self.tint if k%4 else (.36,.43,.55)
+                    z=145*sin(t*5+col*.44+row*.73)-120
+                    s.draw('bar',None,x,y+600*(1-f),z,73,71,70,(45*f+8,16+60*t,15),2*t-1,tint)
+        if visual=='candles':
+            self.bars(t)
+        if visual=='dial':
+            for i in range(91):
+                theta=pi*(.75+1.5*i/90)
+                x,y=cos(theta),sin(theta)
+                size=276 if i%5==0 else 296
+                d.line((520+x*size,1000+y*size,520+x*322,1000+y*322),a if i<=90*p else GRAY,6)
+        if visual=='type':
+            for j in range(9):
+                d.ellipse((125+j*14,640+j*14,926-j*14,1441-j*14),outline=a+'39',width=2)
+        large=visual in ('type','dial')
+        label(d,(520,1010 if large else 1440),cue['hero'],round((184 if large else 93)*(1+.32*(1-p))),
+              a if large else WHITE,690,'mm',547 if visual=='dial' else 834)

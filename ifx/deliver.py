@@ -26,7 +26,11 @@ def send(failure=False):
         else:
             if json.loads((root/'audit.json').read_text()).get('passed') is not True:
                 raise ValueError('Failed render audit')
-            data.update(caption=CAPTION,supports_streaming='true')
+            plan=json.loads((root/'direction.json').read_text(encoding='utf8'))
+            caption=CAPTION if plan.get('kind')!='custom' else (
+                'IFX Trades • '+plan['cues'][0]['first']+' '+plan['cues'][0]['second']+
+                '\nEducational illustration. Not financial advice.\nhttps://www.ifxtrades.com')
+            data.update(caption=caption,supports_streaming='true')
             with (root/'final.mp4').open('rb') as video:
                 response=requests.post(url+'sendVideo',data=data,files={'video':('IFX-Trades.mp4',video,'video/mp4')},timeout=240)
         result=response.json()

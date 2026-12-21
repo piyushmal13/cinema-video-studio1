@@ -42,6 +42,19 @@ def synthesize(plan, fps=30):
         cue.update(start=pos,frames=frames,voice_seconds=round(len(x)/RATE,3))
         takes.append(x)
         pos+=frames
+    if plan.get('target'):
+        target=plan['target']*fps
+        if pos>target:
+            # Never truncate a take. Permit limited natural overrun.
+            if pos>target+max(3*fps,target*.12):
+                raise ValueError('Spoken script exceeds brief')
+        else:
+            for i,c in enumerate(plan['cues']):
+                before=round((target-pos)*i/len(takes))
+                after=round((target-pos)*(i+1)/len(takes))
+                c['start']+=before
+                c['frames']+=after-before
+            pos=target
     plan.update(fps=fps,frames=pos)
     return takes
 
@@ -88,20 +101,30 @@ def mix(plan,takes,path):
             swipe(at,(-1)**c['frames']*.59)
         if c['shot'] in ('win','both','b','gap','product','end'):
             slam(at,.34)
-    for at in (.15,starts['both']+.1,starts['both']+.48):
-        chime(at,880,.098,-.33)
-        chime(at+.095,1318.5,.09,.37)
-    t=clock(.63)
-    put(fx,starts['rewind']-.115,.093*np.sin(tau*(184*t+584*t*t))*np.sin(np.pi*t/.63)**3)
-    put(fx,starts['rewind']+.44,takes[0][::-1][:sr] *.117)
-    for shot in ('a','b'):
-        at=starts[shot]
-        length=next(c['frames'] for c in cues if c['shot']==shot)/plan['fps']
-        for j in range(14):
-            chime(at+j*.052*length,680-23*j,.017,.45*(-1)**j)
-        slam(at+length*.43,.19)
-    for j in range(3):
-        slam(starts['gap']+.34+j*.56,.19)
+    if plan.get('kind')=='custom':
+        for i,c in enumerate(cues):
+            at=starts[c['shot']]
+            if i%2:
+                swipe(at,.41)
+            else:
+                slam(at,.25)
+            chime(at+.22,[440,660,880][i%3],.05,.2)
+        starts.update(rewind=-2,both=-1,gap=-2,mae=-1,end=cues[-1]['start']/plan['fps'])
+    else:
+        for at in (.15,starts['both']+.1,starts['both']+.48):
+            chime(at,880,.098,-.33)
+            chime(at+.095,1318.5,.09,.37)
+        t=clock(.63)
+        put(fx,starts['rewind']-.115,.093*np.sin(tau*(184*t+584*t*t))*np.sin(np.pi*t/.63)**3)
+        put(fx,starts['rewind']+.44,takes[0][::-1][:sr] *.117)
+        for shot in ('a','b'):
+            at=starts[shot]
+            length=next(c['frames'] for c in cues if c['shot']==shot)/plan['fps']
+            for j in range(14):
+                chime(at+j*.052*length,680-23*j,.017,.45*(-1)**j)
+            slam(at+length*.43,.19)
+        for j in range(3):
+            slam(starts['gap']+.34+j*.56,.19)
     for j in range(3):
         chime(starts['end']+.11+.161*j,[293.66,440,659.25][j],.093,.48*(j-1))
     # Separate the voices from the bass pulse, stereo plucks and pad.

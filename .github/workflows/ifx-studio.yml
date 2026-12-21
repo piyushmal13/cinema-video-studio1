@@ -29,14 +29,27 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y ffmpeg libegl1 libgl1-mesa-dri libegl-mesa0 tesseract-ocr
           python -m pip install -r ifx/requirements.txt
-      - name: Direct, voice, render and decode every frame
+      - name: Plan and review story
+        timeout-minutes: 20
         env:
-          PROMPT: ${{ inputs.brief || github.event.client_payload.text }}
           IFX_PLAN_AI: '1'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CINEMA_USE_GITHUB_MODELS: '1'
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+        run: python -m ifx.prepare
+      - name: Offer an optional Windows master
+        if: github.event_name == 'repository_dispatch'
+        continue-on-error: true
+        env:
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+        run: python -m ifx.prepare --offer
+      - name: Voice, render and decode every frame
+        env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: python -m ifx.render
+        run: python -m ifx.render --planned --master
       - name: Delivery
         if: github.event_name == 'repository_dispatch'
         env:

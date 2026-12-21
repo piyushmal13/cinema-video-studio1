@@ -48,14 +48,14 @@ def audit(video,plan,exe):
     return dict(frames=count,peak=float(np.max(abs(pcm))),seconds=count/plan['fps'],passed=True)
 
 
-def render(brief,folder,master=False):
+def render(brief,folder,master=False,plan=None):
     ensure()
     folder.mkdir(exist_ok=True,parents=True)
     exe=shutil.which('ffmpeg')
     if not exe:
         import imageio_ffmpeg
         exe=imageio_ffmpeg.get_ffmpeg_exe()
-    plan=direct(brief)
+    plan=plan or direct(brief)
     takes=synthesize(plan,60 if master else 30)
     (folder/'direction.json').write_text(json.dumps(plan,indent=2),encoding='utf8')
     wav=folder/'mix.wav'
@@ -66,7 +66,7 @@ def render(brief,folder,master=False):
                 '-r',str(plan['fps']),'-i','-','-i',str(wav),'-c:v','libx264','-preset','slow' if master else 'medium',
                 '-crf','14' if master else '16','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709',
                 '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709',
-                '-maxrate','9500k','-bufsize','12M','-c:a','aac','-b:a','256k','-af','loudnorm=I=-14:TP=-2:LRA=8',
+                '-maxrate',str(min(9500,int(347000*plan['fps']/plan['frames'])))+'k','-bufsize','8M','-c:a','aac','-b:a','256k','-af','loudnorm=I=-14:TP=-2:LRA=8',
                 '-ar','48000','-movflags','+faststart',str(tmp)],stdin=subprocess.PIPE) as enc:
         for i in range(plan['frames']):
             if i%100==0:
@@ -89,5 +89,7 @@ if __name__=='__main__':
     parser.add_argument('--brief',default=os.getenv('PROMPT','IFX Trades Tradebook Pro'))
     parser.add_argument('--output',type=Path,default=Path('out/ifx'))
     parser.add_argument('--master',action='store_true')
+    parser.add_argument('--planned',action='store_true')
     args=parser.parse_args()
-    print(render(args.brief,args.output,args.master))
+    plan=json.loads((args.output/'plan.json').read_text(encoding='utf8')) if args.planned else None
+    print(render(args.brief,args.output,args.master,plan))

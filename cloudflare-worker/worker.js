@@ -1,3 +1,4 @@
+import {telegramFilm, whatsapp, device} from './film.js';
 const CONTEXT_TTL_SECONDS = 30 * 24 * 60 * 60;
 const MAX_CONTEXT_PROMPTS = 4;
 const MAX_PROMPT_LENGTH = 3500;
@@ -148,6 +149,9 @@ async function sendMenu(env, chatId) {
     chatId,
     "What should I create for you today?\n\n" +
       "Choose a production mode below, or type any topic / script directly.\n\n" +
+      "• /ifx Tradebook Pro — 3D risk comparison\n" +
+      "• /film your brief — English financial explainer\n" +
+      "• /pairwindows or /unpairwindows — optional PC master\n" +
       "• 📰 Live News Reel — latest IFX Trades wire, you choose the story\n" +
       "• 🌅 Daily Market Update — verified market board + news in one reel\n" +
       "• 🎬 New Reel — type any original brief or script\n" +
@@ -612,6 +616,8 @@ async function handleProgress(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/studio/')) return device(request,env,url.pathname);
+    if (url.pathname==='/whatsapp') return whatsapp(request,env,msg=>sendMessage(env,env.ALLOWED_CHAT_ID,msg));
     if (request.method === "GET") {
       if (url.pathname === "/healthz") {
         const configured = Boolean(
@@ -670,6 +676,8 @@ export default {
     }
 
     const text = (message.text || message.caption || "").trim();
+    const film = await telegramFilm(request,env,message,update,msg=>sendMessage(env,chatId,msg));
+    if (film) return film;
     const reference = getReferenceAttachment(message);
     if (reference?.error) {
       await sendMessage(env, chatId, reference.error);

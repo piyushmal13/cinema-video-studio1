@@ -25,6 +25,9 @@ CUES=[
 
 def direct(brief):
     normalized=brief.casefold()
+    if normalized.startswith('/film '):
+        from .brief import plan_brief
+        return plan_brief(brief[6:])
     hook='question' if '?' in brief or 'question' in normalized else (
         'challenge' if re.search('quiz|pick|guess|challenge|चुन',normalized) else 'interrupt')
     version='silver' if re.search('silver|ice|cool|blue|नीला',normalized) else 'gold'

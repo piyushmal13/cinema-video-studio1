@@ -1,0 +1,37 @@
+# IFX Trades • message to film
+
+Use a private chat with the authorised existing bot. Choose a command.
+
+    /ifx Tradebook Pro gold hook=interrupt
+    /ifx Tradebook Pro silver hook=challenge
+    /film 30 second reel. Explain why a losing streak changes drawdown. Compare a hypothetical 10% loss with the gain needed to recover. Use a calm question and a worked example. End at IFX Trades.
+
+The first two commands share one authored, English, eleven-shot story. The three available openings are interrupt, challenge and question. Tradebook capabilities and the free five-ticket sandbox come from the [IFX Trades site](https://www.ifxtrades.com/journal). Check current offers before publishing. Gold and silver refer to lighting. The buy tickets, dashboard and price paths are illustrations. They are neither live performance nor captured account screens. Both numbers are measured from entry, without including spread or slippage.
+
+For a different subject use /film. Brief it in English, Hindi or Hinglish. The director writes English copy, asks for three hooks, selects visuals and requests a critique and corrections. The planning limit is 20 minutes. It ends early when approved. Allow 18–60 seconds and 4–16 shots. The requested duration is a target. Excess speech is rejected rather than cut mid-sentence. The AI review is not independent financial verification. Review facts before posting. A free text provider must be available for /film. GitHub Models is tried with the workflow token, with the configured free providers as fallbacks. /ifx has an authored fallback. /news, /daily, /product, /reel and other existing modes keep their original production pipeline. The new IFX jobs do not use the old /status or /stop commands. Cancel from GitHub Actions.
+
+## Production and privacy
+
+The signed Telegram webhook and private owner chat enqueue **ifx_film** through the existing Cloudflare Worker. GitHub Actions renders and delivers only to the repository's TELEGRAM_CHAT_ID. Manual workflow dispatch renders without messaging. No Instagram posting. The GitHub repository is public. Do not include private data in briefs. Briefs go to GitHub and planning providers. Only send text. No subscription is required by this code, but API allowances, terms, hardware, quotas and any service fees still apply.
+
+The cloud job renders 1080×1920 H.264 at 60 fps with a 1.5× geometry buffer, a measured voice timeline, an original generated score, ducking and AAC stereo. It checks every frame for dimension, duration, blank pictures, per-shot change, audio level and sync length. These are technical checks. A second Windows render uses a 2× geometry buffer. It consumes the same constrained plan. It does not pool memory with the cloud or replace cloud delivery. The PC uses OpenGL 3.3 and CPU inference. No open ports, system service or general-purpose runner.
+
+## Windows 11 x64
+
+1. Extract the entire package. Run windows/Install.cmd. It installs or finds Python 3.12, a private environment, verified model and graphic assets, and tests OpenGL. Use a current graphics driver and allow about 3 GB for setup and initial renders.
+2. When prompted, send /pairwindows privately to your bot. Paste the full origin and code into the installer only. The code expires after ten minutes. The device credential is protected by Windows DPAPI. Pairing replaces the previous device. Allow a minute for KV changes to propagate.
+3. Leave the console running or log in again. The shortcut runs at user login. Send /ifx Tradebook Pro gold hook=interrupt. The existing Telegram account receives the cloud render and, if available, a second PC document. Queued local plans expire after twelve hours. Polling runs every 110 seconds. A sleepy or offline PC does not delay the cloud.
+4. Look in %LOCALAPPDATA%\IFX Studio\out\windows for local files. Archive or remove old masters periodically. Close the console to pause. To revoke, send /unpairwindows and run windows/Disconnect.cmd. That removes the login shortcut and local key, not your films.
+
+## WhatsApp intake
+
+Optional, off by default. Requires an owner-managed Meta WhatsApp Business Cloud API app and number. Configure Worker secrets WA_VERIFY_TOKEN (your chosen verification string), WA_APP_SECRET (Meta app secret), WA_OWNER (authorised sender digits including country code) and WA_PHONE_ID (business phone number ID). In Meta use your Worker origin followed by /whatsapp for the callback. Use the same verification token and subscribe to messages. The Worker checks the signature, phone ID, sender and message ID. Send /ifx followed by a Tradebook brief, or send plain text for /film. Videos and notices go to the configured Telegram chat. There is no outbound WhatsApp messaging or public media link.
+
+## Reproduce on Linux
+
+Install Python 3.12, EGL/Mesa and FFmpeg, then run from the repository root
+
+    python -m pip install -r ifx/requirements.txt
+    python -m ifx.render --master --brief "Tradebook Pro hook=interrupt"
+
+Model, voices, font and brand graphic are cached after the first verified download. Offline /ifx rendering then works. Inspect out/ifx/direction.json, mix.wav, cover.jpg, audit.json and final.mp4. The sources are [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), [ModernGL](https://github.com/moderngl/moderngl), [OpenCV](https://github.com/opencv/opencv), [Inter](https://github.com/rsms/inter), IFX Trades and FFmpeg. No reference footage, sampled reference voice, or model weights are committed.
