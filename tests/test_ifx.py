@@ -22,6 +22,13 @@ class FilmTest(unittest.TestCase):
         self.assertEqual(plan['palette'],'silver')
         self.assertEqual(unpack(portable(plan))['cues'],plan['cues'])
 
+    def test_recovery_is_calculated(self):
+        for loss,after,recovery in [(10,'$99','11.11%'),(20,'$96','25%')]:
+            plan=plan_brief(f'22 second film {loss} percent loss and recovery')
+            self.assertEqual(plan['cues'][3]['hero'],after)
+            self.assertEqual(plan['cues'][4]['hero'],recovery)
+            self.assertEqual(unpack(portable(plan))['cues'][4]['speed'],1.08)
+
     def test_editorial_revision(self):
         answers=iter([{'subject':'risk'},story(),{'approved':False,'corrections':['fix']},story(),{'approved':True}])
         p=plan_brief('25 second risk reel',lambda *args:next(answers))

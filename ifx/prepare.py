@@ -9,7 +9,7 @@ from .brief import validate_shots
 def portable(plan):
     if plan.get('kind')=='custom':
         result={'kind':'custom','shots':[{k:c[k] for k in ('voice','line','visual','hero','first','second')}
-                                        for c in plan['cues']], 'target':plan['target']}
+                                        for c in plan['cues']], 'target':plan['target'],'method':plan.get('method')}
     else:
         result={'kind':'tradebook','hook':plan['hook']}
     return dict(result,palette=plan['palette'])
@@ -27,7 +27,7 @@ def unpack(data):
         raise ValueError('Invalid master request')
     shots=validate_shots(data)
     return dict(kind='custom',palette=palette,target=data['target'],cues=[
-        dict(shot='scene'+str(i),speed=1.04,minimum=1.65,**{k:c[k] for k in
+        dict(shot='scene'+str(i),speed=1.08 if data.get("method")=="calculated_recovery" else 1.04,minimum=1.65,**{k:c[k] for k in
             ('voice','line','visual','hero','first','second')}) for i,c in enumerate(shots)])
 
 
