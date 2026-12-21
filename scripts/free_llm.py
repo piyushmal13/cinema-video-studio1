@@ -237,7 +237,13 @@ def generate_json(
                     pool.mark_failure(key, None)
                     continue
                 if response.status_code == 200:
-                    content = _response_content(response.json())
+                    try:
+                        content = _response_content(response.json())
+                    except ValueError:
+                        # Some retired gateways respond 200 with a plain-text health banner.
+                        print(f"{provider.label} returned invalid JSON. Trying the next provider.")
+                        pool.mark_failure(key, 502)
+                        continue
                     if content:
                         pool.mark_success(key)
                         print(f"Free LLM used {provider.label} ({model}).")

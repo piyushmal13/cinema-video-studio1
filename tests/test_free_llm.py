@@ -16,6 +16,15 @@ class FreeLlmTests(unittest.TestCase):
     def setUp(self):
         free_llm._POOLS.clear()
 
+    def test_plain_text_success_cannot_abort_fallback(self):
+        invalid = Mock(status_code=200)
+        invalid.json.side_effect = ValueError("not JSON")
+        with (
+            patch.dict(os.environ, {"FREE_LLM_PROVIDERS":"groq","GROQ_API_KEY":"first,second"}, clear=True),
+            patch.object(free_llm.requests,"post",side_effect=[invalid, _completion('{"ok":true}')]),
+        ):
+            self.assertEqual(free_llm.generate_json("plan","film")[0], '{"ok":true}')
+
     def test_no_provider_is_a_no_op(self):
         with patch.dict(
             os.environ,
