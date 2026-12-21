@@ -1,7 +1,9 @@
 """Cache only verified, versioned studio dependencies. Never follow a brief URL."""
 import hashlib
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
+import shutil
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'models'
@@ -21,12 +23,24 @@ def ensure():
         if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest()==digest:
             continue
         tmp=path.with_suffix('.partial')
-        with urlopen(url,timeout=120) as response, tmp.open('wb') as out:
-            while data:=response.read(1024*1024):
-                out.write(data)
-        if hashlib.sha256(tmp.read_bytes()).hexdigest()!=digest:
-            raise ValueError(f'Asset changed. Review the source before updating {name}')
-        tmp.replace(path)
+        print('Verifying asset:',name,flush=True)
+        bundled=Path(__file__).with_name(name)
+        for attempt in range(3):
+            try:
+                if bundled.is_file():
+                    shutil.copyfile(bundled,tmp)
+                else:
+                    req=Request(url,headers={'User-Agent':'IFX-Trades-Studio/1.0'})
+                    with urlopen(req,timeout=150) as response, tmp.open('wb') as out:
+                        shutil.copyfileobj(response,out,1024*1024)
+                if hashlib.sha256(tmp.read_bytes()).hexdigest()!=digest:
+                    raise ValueError(f'Asset changed. Review the source before updating {name}')
+                tmp.replace(path)
+                break
+            except OSError:
+                if attempt==2:
+                    raise
+                time.sleep(3*(attempt+1))
 
 
 if __name__=='__main__':
