@@ -675,7 +675,7 @@ class GenerateAssetsTests(unittest.TestCase):
             generate_assets._best_public_search_query(
                 "Formula 1 pit crew tyre change closeup"
             ),
-            "pit crew",
+            "tyre change",
         )
         self.assertEqual(
             generate_assets._best_public_search_query(
@@ -689,6 +689,20 @@ class GenerateAssetsTests(unittest.TestCase):
             ),
             "race car",
         )
+        self.assertEqual(
+            generate_assets._best_public_search_query(
+                "wide Formula 1 race start pit lane"
+            ),
+            "pit lane",
+        )
+
+    def test_openverse_rejects_antique_firearm_for_wheel_gun_query(self):
+        score = generate_assets._openverse_score(
+            "Monogramist HLF Wheel-lock gun 13",
+            ["gun", "antique"],
+            "wheel gun",
+        )
+        self.assertLess(score, 0)
 
     def test_script_media_plan_survives_explainer_mode_enforcement(self):
         scenes = [

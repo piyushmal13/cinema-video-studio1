@@ -208,6 +208,29 @@ def rescue_unbacked_scenes(
             "reason": "unbacked scene converted to authored motion graphics",
         })
 
+    # Preserved plates and rescued scenes can still collide on the same
+    # treatment. Walk the final scene list and replace any adjacent repeat with
+    # an unused treatment from the same pool.
+    previous_treatment = ""
+    used_treatments: set[str] = set()
+    for scene in scenes:
+        if not isinstance(scene, dict):
+            continue
+        treatment = str(scene.get("visualTreatment") or "").strip()
+        if not treatment or treatment == previous_treatment:
+            options = [
+                item for item in treatments
+                if item != previous_treatment
+            ] or list(treatments)
+            unused = [item for item in options if item not in used_treatments]
+            replacement = (unused or options)[0]
+            scene["visualTreatment"] = replacement
+            if isinstance(scene.get("graphicRescue"), dict):
+                scene["graphicRescue"]["treatment"] = replacement
+            treatment = replacement
+        previous_treatment = treatment
+        used_treatments.add(treatment)
+
     video_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     return {
         "applied": bool(rescued),
