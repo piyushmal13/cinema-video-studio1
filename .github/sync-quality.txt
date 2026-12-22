@@ -1,1 +1,1 @@
-trigger F1 media verification sync 2026-12-22
+trigger clean script render sync 2026-12-22
