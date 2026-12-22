@@ -16,6 +16,8 @@ The deployed bot accepts private messages from its configured owner. Windows han
 
 Send plain text, **/film** or **/reel**. Use English, Hindi or Hinglish instructions. Current speech and on-screen text are English. Use 18–60 seconds. The exact spoken duration can run slightly over to preserve complete words.
 
+If the PC is offline, send **/cloud** followed by the brief. This is an explicit shared GitHub Actions fallback and sends the result to Telegram when complete. It uses the cloud renderer's limits and does not create the same local Windows master. Ordinary messages never fall back automatically, so a cloud render is never started unexpectedly.
+
 - Explain why the same percentage gain cannot undo a loss. Show a hypothetical example. 28 seconds voice=duet tone=energy cut=friction
 - Show the decision before a market opens. How does spread change the cost? Use a hypothetical quote. 24 seconds cut=clock voice=female
 - https://www.ifxtrades.com/ Show one visible product action, then how to verify it. 26 seconds voice=male cut=handoff
@@ -40,3 +42,5 @@ The local heuristic weights average watch fraction at 60% and shares plus saves 
 Under %LOCALAPPDATA%\\IFX Studio\\out look in windows\\JOB or desktop\\TIMESTAMP. **final.mp4** is a 1080 × 1920, 60 fps H.264 CRF 14 master with 2× geometry supersampling, AAC 320 kb/s at 48 kHz and a −14 LUFS normalization target. Source footage is processed at up to 30 distinct frames per second. A separate audited share.mp4 is made if needed to stay under 48.5 MB. Keep the master for publication.
 
 **direction.json** contains selected copy, timings, research, voices and media URLs. Keep it private. **audit.json** records frame and audio checks. **studio.log** helps diagnose a failed render. A failed production is removed from the pending queue. Fix the source, disk, driver or script issue and resend. Upload failures retry from an approved master while the job remains available. Single-device polling and eventually consistent storage can delay status or deliver duplicates if a receipt is lost. Closing the console pauses polling. No remote shell or bot token is installed on the PC.
+
+The PC is configured with a 12 GB working budget, eight CPU threads and an 8,192-token local planning context on a 16 GB machine. This is a ceiling for concurrent planning and render work, not a request to consume every free byte. Leaving headroom prevents Windows, the graphics driver and FFmpeg from competing with the model.
