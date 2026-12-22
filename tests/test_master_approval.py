@@ -55,6 +55,30 @@ class MasterApprovalTests(unittest.TestCase):
         self.assertNotIn("narration", bundle["storyboard"])
         self.assertEqual(report["jobId"], "job-approval")
 
+    def test_shortened_headline_drops_duplicate_bullets(self):
+        playbook = resolve_playbook("Explain how inflation works in simple words")
+        storyboard = {
+            "title": "Pit Stop",
+            "scenes": [
+                {
+                    "headline": "Race mein har tenth of a second matter karta hai",
+                    "bullets": ["Race mein har tenth of a second", "Matter karta hai"],
+                    "visualQuery": "pit crew closeup",
+                },
+                {
+                    "headline": "Discipline race jeetne aur haarne ka farq banati hai",
+                    "bullets": ["Discipline race jeetne", "Haarne ka farq banati hai"],
+                    "visualQuery": "race car closeup",
+                },
+            ],
+        }
+        bundle = approve_and_repair_storyboard(storyboard, playbook, "Short line.", job_id="dedupe")
+        scenes = bundle["storyboard"]["scenes"]
+        self.assertEqual(scenes[0]["headline"], "Race mein har tenth of a second")
+        self.assertEqual(scenes[0]["bullets"], ["Matter karta hai"])
+        self.assertEqual(scenes[1]["headline"], "Discipline race jeetne aur haarne ka farq")
+        self.assertEqual(scenes[1]["bullets"], [])
+
     def test_empty_storyboard_is_not_approved(self):
         playbook = resolve_playbook("Breaking news highlight")
         bundle = approve_and_repair_storyboard({"scenes": []}, playbook, "Short line.", job_id="empty")

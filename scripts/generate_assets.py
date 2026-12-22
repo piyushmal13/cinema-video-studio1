@@ -1319,7 +1319,7 @@ def try_generate_ai_video_clip(
 
 _VISUAL_STOP_WORDS = {
     "a", "an", "and", "at", "by", "for", "from", "in", "into", "of", "on",
-    "over", "the", "through", "to", "under", "with", "cinematic", "photorealistic",
+    "over", "the", "through", "to", "under", "with", "one", "cinematic", "photorealistic",
     "realistic", "wide", "close", "shot", "studio", "light", "lighting",
     "macro", "closeup", "close-up", "photography", "footage", "clip", "authentic",
     "overhead", "view", "angle", "marks", "mark", "camera", "frame", "scene",
@@ -1757,11 +1757,35 @@ _UNRELATED_EVENT_RE = re.compile(
     r"swimmer|swimming|horse race|horse racing|dog race|sailing|regatta)\b",
     re.IGNORECASE,
 )
+_F1_QUERY_RE = re.compile(r"\b(?:formula\s*(?:1|one)|f1)\b", re.IGNORECASE)
+_F1_EVIDENCE_RE = re.compile(
+    r"\b(?:formula\s*(?:1|one)|f1|grand\s+prix|[a-z]{0,4}gp|monza)\b",
+    re.IGNORECASE,
+)
 
 
 def _best_public_search_query(query: str) -> str:
     """Compress a shot direction into one short subject-led public search."""
-    terms = _visual_subject_terms(query)
+    raw = str(query or "")
+    lower = raw.casefold()
+    if "pneumatic" in lower and "wheel" in lower and any(
+        term in lower for term in ("gun", "nut")
+    ):
+        return "Formula One wheel gun"
+    if _F1_QUERY_RE.search(lower):
+        # Never drop the sport from a Formula 1 query: generic tail pairs
+        # ("race car", "tyre change") return rally cars or 1930s grand prix
+        # photos and make an F1 explainer look like archive footage.
+        if "pit lane" in lower:
+            return "Formula One race"
+        if any(term in lower for term in ("tyre", "tire", "pit stop")):
+            return "Formula One pit stop"
+        if any(term in lower for term in ("pit crew", "crew", "mechanic", "garage")):
+            return "Formula One pit crew"
+        if any(term in lower for term in ("race car", "speeding", "car")):
+            return "Formula One car"
+        return "Formula One motorsport"
+    terms = _visual_subject_terms(raw)
     if len(terms) >= 3:
         # Prefer the two head nouns at the end ("tyre change", "pit lane") and
         # fall back to the core middle pair when an -ing action word would make
@@ -1772,7 +1796,7 @@ def _best_public_search_query(query: str) -> str:
         return f"{terms[1]} {terms[2]}"
     if terms:
         return " ".join(terms)
-    return re.sub(r"\s+", " ", str(query or "")).strip()
+    return re.sub(r"\s+", " ", raw).strip()
 
 
 def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str, str]:
@@ -2084,9 +2108,22 @@ def _openverse_score(
         return -1
     if _topic_rejects_visual(haystack) and not _topic_rejects_visual(query):
         return -1
+    f1_query = bool(_F1_QUERY_RE.search(str(query or "")))
+    if f1_query:
+        if not _F1_EVIDENCE_RE.search(haystack):
+            return -1
+        # Verified Formula 1 evidence certifies the sport; credit the sport
+        # anchor so real GP photos are not rejected for spelling out "GP"
+        # instead of the full words "Formula One".
+        title_text = f"{title_text} formula"
+        haystack = f"{haystack} formula"
     terms = _visual_subject_terms(query)
     if not terms:
         return -1
+    if f1_query and any(term in terms for term in {"car", "race", "motorsport", "track"}):
+        # A generic F1 car/race shot is valid if the result proves F1 context;
+        # titles such as "2018 Austrian Grand Prix turn 1" rarely repeat "car".
+        return 4 + (2 if _F1_EVIDENCE_RE.search(str(title or "")) else 0)
     if _ACTIVE_TOPIC_KIND in {"market_update", "finance", "financial"}:
         finance_terms = [term for term in terms if term in _FINANCE_VISUAL_ANCHORS]
         if finance_terms and not any(
@@ -2094,6 +2131,10 @@ def _openverse_score(
         ):
             return -1
     title_hits = [term for term in terms if _word_in(term, title_text)]
+    if "crew" in terms and _word_in("mechanic", title_text) and "crew" not in title_hits:
+        title_hits.append("crew")
+    if "mechanic" in terms and _word_in("crew", title_text) and "mechanic" not in title_hits:
+        title_hits.append("mechanic")
     tag_only_hits = [
         term for term in terms
         if term not in title_hits and _word_in(term, tag_text)

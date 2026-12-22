@@ -202,11 +202,39 @@ def approve_and_repair_storyboard(
         if any(scene.get("storyRole") for scene in scenes) and before_roles != [scene.get("storyRole") for scene in scenes]:
             repairs_applied.append("applied playbook beat roles, VFX, camera and transition cycle")
         # Shorten over-long headlines while keeping the spoken narration untouched.
+        _LOW_VALUE = {
+            "a", "an", "the", "ek", "ka", "ki", "ke", "ko", "mein", "par",
+            "se", "aur", "hai", "hain", "ho", "hota", "hoti", "karta", "karti",
+        }
         for scene in scenes:
             headline = str(scene.get("headline", "") or "").strip()
             words = headline.split()
             if len(words) > 8:
-                scene["headline"] = " ".join(words[:7]).rstrip(" .,:;")
+                shortened = " ".join(words[:7]).rstrip(" .,:;")
+                scene["headline"] = shortened
+                head_key = shortened.casefold()
+                head_words = {
+                    word for word in re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", head_key)
+                    if word not in _LOW_VALUE
+                }
+                bullets = scene.get("bullets")
+                if isinstance(bullets, list):
+                    kept: list[Any] = []
+                    for bullet in bullets:
+                        text = str(bullet or "").strip()
+                        key = text.casefold()
+                        if not text or key == head_key or key in head_key or head_key in key:
+                            continue
+                        bullet_words = {
+                            word for word in re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", key)
+                            if word not in _LOW_VALUE
+                        }
+                        if bullet_words and head_words:
+                            overlap = len(bullet_words & head_words) / len(bullet_words)
+                            if overlap >= 0.6:
+                                continue
+                        kept.append(bullet)
+                    scene["bullets"] = kept
                 repairs_applied.append(f"shortened headline in scene {scenes.index(scene) + 1}")
         # Ensure unique visual queries inside this film.
         seen_queries: set[str] = set()
