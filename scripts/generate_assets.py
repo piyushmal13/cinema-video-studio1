@@ -1322,6 +1322,8 @@ _VISUAL_STOP_WORDS = {
     "over", "the", "through", "to", "under", "with", "cinematic", "photorealistic",
     "realistic", "wide", "close", "shot", "studio", "light", "lighting",
     "macro", "closeup", "close-up", "photography", "footage", "clip", "authentic",
+    "overhead", "view", "angle", "marks", "mark", "camera", "frame", "scene",
+    "background", "foreground", "perspective", "composition",
 }
 _REJECT_MEDIA_TERMS = re.compile(
     r"\b(?:anime|cartoon|illustration|clip[ -]?art|vector|icon|logo|"
@@ -1750,27 +1752,34 @@ def try_wikimedia_video(
     return False
 
 
+def _best_public_search_query(query: str) -> str:
+    """Compress a shot direction into one short subject-led public search."""
+    terms = _visual_subject_terms(query)
+    if len(terms) >= 3:
+        # The middle subject pair is the physical noun phrase ("pit crew",
+        # "wheel gun", "race car") without the leading topic modifier.
+        return f"{terms[1]} {terms[2]}"
+    if terms:
+        return " ".join(terms)
+    return re.sub(r"\s+", " ", str(query or "")).strip()
+
+
 def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str, str]:
     global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL
     if time.time() < _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL:
         return "", "none"
     candidates: list[tuple[int, str, dict, str]] = []
     seen_titles: set[str] = set()
-    # Commons search uses AND semantics, so long cinematic phrases return zero
-    # hits. Use the same subject-led ladder as Openverse, then score every
-    # returned title against that concrete search query.
-    ladder = [
-        item for item in _openverse_queries(query)
-        if 1 < len(item.split()) <= 3
-    ] or _openverse_queries(query)[:2]
-    for search_query in ladder[:3]:
-        if time.time() < _WIKIMEDIA_COOLDOWN_UNTIL:
-            break
+    # One subject-led request per scene. Commons search uses AND semantics, so
+    # long cinematic phrases return zero hits and a long ladder burns the small
+    # public rate limit before later scenes get a chance.
+    search_query = _best_public_search_query(query)
+    if time.time() >= _WIKIMEDIA_COOLDOWN_UNTIL:
         try:
             pages = _commons_pages(search_query, "bitmap", orientation)
         except (requests.RequestException, ValueError, TypeError) as error:
             print(f"Wikimedia photo search skipped for {search_query!r}: {error}")
-            continue
+            pages = {}
         for page in pages.values():
             title = str(page.get("title", ""))
             if title.casefold() in seen_titles or title.lower().endswith(".svg"):
@@ -1786,14 +1795,7 @@ def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str,
             if not reusable:
                 continue
             candidates.append((score, title, image_info, license_name))
-        if candidates:
-            break
-    ranked = [
-        item for _, item in sorted(
-            zip((candidate[0] for candidate in candidates), candidates),
-            key=lambda pair: (-pair[0], pair[1][1]),
-        )
-    ]
+    ranked = sorted(candidates, key=lambda item: (-item[0], item[1]))
     for _, title, image_info, license_name in _seeded_order(ranked, f"commons-{idx}-{query}"):
         fingerprint = MediaUsageLedger.wikimedia_fingerprint(title)
         if _media_used_recently(fingerprint):
@@ -1861,7 +1863,7 @@ _OPENVERSE_REJECT = re.compile(
     # evidence a finance explainer needs; the old list rejected all of them.
     r"\b(?:mirror|painting|drawing|sketch|sculpture|statue|coat|dress|"
     r"uniform|costume|manuscript|postcard|greeting card|cartoon|illustration|"
-    r"clip[ -]?art|logo|icon)\b",
+    r"clip[ -]?art|logo|icon|cannon|artillery|rifle|pistol|weapon|musket)\b",
     re.IGNORECASE,
 )
 
@@ -2150,20 +2152,13 @@ def _openverse_results(query: str, orientation: str, limit: int = 8) -> list[dic
 
 def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str, str]:
     global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_UNTIL
-    searches: list[tuple[str, str, bool]] = [
-        (item, query, True) for item in _openverse_queries(query)
-    ]
-    # If the literal shot does not exist, cut to the closest real B-roll from
-    # the same visual family instead of leaving the scene on a procedural card.
-    searches.extend(
-        (item, query, True) for item in _openverse_fallback_queries(query, idx)
-    )
+    # One short, subject-led request per scene. The shared public quota is
+    # small, and a long query ladder exhausted it before later scenes ran.
+    search_phrase = _best_public_search_query(query)
+    searches: list[tuple[str, str, bool]] = [(search_phrase, search_phrase, True)]
     seen_queries: set[str] = set()
     seen_urls: set[str] = set()
     deadline = time.monotonic() + 18.0
-    # Keep the ladder short: public Openverse quota is small and a long list
-    # of redundant requests is what exhausted it in earlier productions.
-    searches = searches[:7]
     for search_query, score_query, strict in searches:
         key = search_query.casefold()
         if key in seen_queries:
@@ -2184,7 +2179,6 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
                 print("Openverse rate limited; pausing Openverse for 4 minutes.")
                 break
             continue
-        time.sleep(0.35)
         candidates = []
         for result in results:
             title = str(result.get("title", ""))
@@ -2332,11 +2326,8 @@ def _fetch_broll_or_ai_visual_uncached(
         except (requests.RequestException, ValueError, TypeError, OSError) as error:
             print(f"Openverse photo fallback on scene {idx}: {error}")
 
-    # A Commons video query costs a scarce public API request. Try it only
-    # after real stills fail, and before falling back to generated media.
-    if try_wikimedia_video(query, idx, orientation, clip_path):
-        return f"media/scene_{idx}_stock.mp4", "video"
-
+    # Commons video search uses the same small public quota as still search.
+    # Keep those requests for stills, which are far more likely to exist.
     if not allow_generated:
         return "", "none"
 
@@ -3054,7 +3045,7 @@ async def synthesize_voice_and_timings(text: str, voice: str, out_mp3: str):
         ) from error
 
 def enforce_explainer_visuals(
-    scenes: list[dict[str, Any]], topic_kind: str
+    scenes: list[dict[str, Any]], topic_kind: str, preserve_media: bool = False
 ) -> list[dict[str, Any]]:
     """Keep concrete explainer beats in live action; graphic only the abstract ones.
 
@@ -3084,6 +3075,11 @@ def enforce_explainer_visuals(
             scene["type"] = "cinema_hero"
         if index == len(scenes) - 1 and scene.get("type") not in {"cinema_hero", "cinema_outro"}:
             scene["type"] = "cinema_outro"
+        if preserve_media and str(scene.get("mediaMode", "")).casefold() in {"image", "video"}:
+            # A supplied script's authored media plan is already shot-specific.
+            # Keep it media-first; preflight will convert only beats that truly
+            # have no verified media to a designed graphic.
+            continue
         if filmable and index not in (0, len(scenes) - 1):
             # A filmable beat keeps its authored scene type and receives real
             # footage or photography in the media loop.
@@ -3619,7 +3615,11 @@ def main():
     # the deterministic editor runs otherwise.
     storyboard = agent_coordinator.run(
         "hook_engineer",
-        lambda: apply_editor_pass(storyboard, allow_gemini=not offline_mode),
+        lambda: apply_editor_pass(
+            storyboard,
+            allow_gemini=not offline_mode,
+            protect_visual_queries=intent.input_mode == "script",
+        ),
     )
     storyboard = apply_master_direction(storyboard, master_direction)
     if intent.input_mode == "brief" and request_mode not in {"news", "daily"}:
@@ -3654,11 +3654,13 @@ def main():
         lambda: diversify_scenes(storyboard.get("scenes", [])),
     )
     scenes = apply_hook_opening(scenes, hook)
-    if not offline_mode:
+    if not offline_mode and intent.input_mode != "script":
         scenes = _refine_visual_queries(scenes, full_prompt)
     scenes = apply_shot_variety(scenes, JOB_ID)
     scenes = apply_motion_direction(scenes, topic_kind, JOB_ID)
-    scenes = enforce_explainer_visuals(scenes, topic_kind)
+    scenes = enforce_explainer_visuals(
+        scenes, topic_kind, preserve_media=intent.input_mode == "script"
+    )
     previous_treatments = rotation_memory.previous_treatments(JOB_ID, limit=1)
     scenes = agent_coordinator.run(
         "visual_art_director",

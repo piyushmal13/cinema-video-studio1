@@ -52,5 +52,32 @@ class SeniorEditorPassTests(unittest.TestCase):
         self.assertNotIn("unknown", result["scenes"][0])
 
 
+    def test_script_mode_protects_filmable_visual_query_from_editor_rewrite(self):
+        storyboard = _storyboard()
+        critique = {
+            "notes": ["tighten"],
+            "repairs": [{
+                "index": 0,
+                "headline": "Improved headline",
+                "kicker": "HOOK",
+                "visualQuery": "overhead view abstract marks",
+            }],
+            "score": 8,
+            "source": "gemini",
+        }
+        with patch(
+            "scripts.senior_editor_pass._gemini_critique", return_value=critique
+        ):
+            protected = apply_editor_pass(
+                storyboard, allow_gemini=True, protect_visual_queries=True
+            )
+            open_edit = apply_editor_pass(
+                _storyboard(), allow_gemini=True, protect_visual_queries=False
+            )
+        self.assertEqual(protected["scenes"][0]["headline"], "Improved headline")
+        self.assertEqual(protected["scenes"][0]["visualQuery"], "idea process")
+        self.assertEqual(open_edit["scenes"][0]["visualQuery"], "overhead view abstract marks")
+
+
 if __name__ == "__main__":
     unittest.main()

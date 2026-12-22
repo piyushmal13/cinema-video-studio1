@@ -670,6 +670,40 @@ class GenerateAssetsTests(unittest.TestCase):
 
         self.assertLess(score, 0)
 
+    def test_public_photo_search_uses_the_core_subject_pair(self):
+        self.assertEqual(
+            generate_assets._best_public_search_query(
+                "Formula 1 pit crew tyre change closeup"
+            ),
+            "pit crew",
+        )
+        self.assertEqual(
+            generate_assets._best_public_search_query(
+                "pneumatic wheel gun removing wheel nut closeup"
+            ),
+            "wheel gun",
+        )
+        self.assertEqual(
+            generate_assets._best_public_search_query(
+                "Formula 1 race car speeding closeup"
+            ),
+            "race car",
+        )
+
+    def test_script_media_plan_survives_explainer_mode_enforcement(self):
+        scenes = [
+            {"type": "process_diagram", "visualQuery": "pit crew marks", "mediaMode": "video"},
+            {"type": "cinema_outro", "visualQuery": "race finish", "mediaMode": "image"},
+        ]
+        preserved = generate_assets.enforce_explainer_visuals(
+            [dict(scene) for scene in scenes], "explainer", preserve_media=True
+        )
+        self.assertEqual([scene["mediaMode"] for scene in preserved], ["video", "image"])
+        defaulted = generate_assets.enforce_explainer_visuals(
+            [dict(scene) for scene in scenes], "explainer"
+        )
+        self.assertEqual(defaulted[0]["mediaMode"], "graphic")
+
     def test_openverse_rejects_tail_words_from_an_unrelated_meeting(self):
         score = generate_assets._openverse_score(
             "489 Entiat Fire, Wenatchee Nat'l Forest, overhead strategy meeting 1970",
