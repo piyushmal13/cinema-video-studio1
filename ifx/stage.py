@@ -51,7 +51,7 @@ void main(){
         float bevel=texture(tex,st+vec2(.003,.002)).r-texture(tex,st-vec2(.003,.002)).r;
         float brush=fract(sin(dot(floor(st*vec2(68.,1800.)),vec2(91.3,37.2)))*4311.);
         float glint=exp(-abs(angle+sweep*.33-.14)*14.);
-        float light=.64+.29*cos(angle*8.+.4)+.26*key+.18*strip+.39*glint+.04*brush;
+        float light=.64+.29*cos(angle*8.+.4)+.26*key+.18*strip+.39*glint+.006*brush;
         metal=mix(vec3(.54,.29,.055),vec3(1.2,.89,.37),light)
               +vec3(.12,.17,.37)*(glint+key+.4*strip);
         metal=metal*(1.-.64*stamp)+bevel*.43;

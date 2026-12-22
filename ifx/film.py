@@ -64,9 +64,6 @@ class Film:
         y,x=np.mgrid[0:480,0:270]/270.
         self.x=x
         self.y=y
-        rng=np.random.default_rng(73)
-        self.grain=rng.normal(0,1.75,(1920,1080)).astype(np.int16)
-        self.dust=rng.random((90,3))
         cv2.setNumThreads(2)
 
     def backdrop(self,time,red):
@@ -214,9 +211,6 @@ class Film:
         time=i/self.plan['fps']
         t=(i-cue['start'])/cue['frames']
         bg=self.backdrop(time,name in ('b','gap'))
-        for x,y,r in self.dust:
-            v=int((y*1920-time*r*31)%1920)
-            cv2.circle(bg,(int(x*1080),v),int(2*r),(55,49,41),-1)
         self.stage.frame.clear(0,0,0,0)
         layer=Image.new('RGBA',(1080,1920))
         d=ImageDraw.Draw(layer)
@@ -253,10 +247,7 @@ class Film:
         if name=='b' and t>.91:
             push=smooth((t-.91)*11)
             frame=cv2.warpAffine(frame,cv2.getRotationMatrix2D((556,1343),0,1+2.6*push),(1080,1920))
-        if name in ('rewind','gap','product') and t<.065:
-            frame=cv2.add(frame,(1-t/.065)*np.array([100,83,52,0],float))
-        noise=np.roll(self.grain,(3*i,7*i),axis=(0,1))
-        return cv2.add(frame,cv2.cvtColor(noise.astype('float32'),cv2.COLOR_GRAY2RGB),dtype=cv2.CV_8U)
+        return frame
 
     def custom(self,d,cue,t,time):
         a=self.accent
@@ -272,9 +263,9 @@ class Film:
             label(d,(518,1380),'IFXTrades.com',67,WHITE,610,'mm')
             return
         if visual=='ticket':
-            q=smooth((t-.84)*6)
-            s.draw('ticket',cue['shot'],517+485*(1-p)-720*q,992+18*sin(time*2),
-                   -250+300*p+175*q,824,422,32,(9-10*p,-68*(1-p)+13*t-5-40*q,10*(1-p)-4*t),
+            q=smooth((t-.78)*4.55)
+            s.draw('ticket',cue['shot'],517+120*(1-p)-85*q,992+18*sin(time*2),
+                   -250+300*p+175*q,824,422,32,(9-10*p,-21*(1-p)+9*t-5-12*q,10*(1-p)-4*t),
                    2*t-1,self.tint)
             return
         if visual=='spread':

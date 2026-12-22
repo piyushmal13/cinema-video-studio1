@@ -20,6 +20,8 @@ def synthesize(plan, fps=30):
     pos=0
     takes=[]
     for cue in plan['cues']:
+        # Keep a single narrator across cuts and across both renderers.
+        cue['voice']='am_michael'
         key=hashlib.sha256(str((cue['voice'],cue['line'],cue['speed'])).encode()).hexdigest()
         path=folder/(key+'.npy')
         if not path.exists():
@@ -34,7 +36,7 @@ def synthesize(plan, fps=30):
             np.save(path,data)
         x=resample_poly(np.load(path,allow_pickle=False),2,1)
         x=sosfilt(butter(2,78,fs=RATE,btype='highpass',output='sos'),x)
-        x+=.17*sosfilt(butter(2,[1600,5600],fs=RATE,btype='bandpass',output='sos'),x)
+        x+=.06*sosfilt(butter(2,[1600,5600],fs=RATE,btype='bandpass',output='sos'),x)
         x=np.tanh(x*(.18/(np.mean(x*x)**.5+1e-6)))
         x[:300]*=np.linspace(0,1,300)
         x[-600:]*=np.linspace(1,0,600)
@@ -95,8 +97,6 @@ def mix(plan,takes,path):
         at=starts[c['shot']]
         i=round((at+.125)*sr)
         voice[i:i+len(x)]=x
-        put(fx,at+.216,x*.064,-.66)
-        put(fx,at+.264,x*.043,.66)
         if c['shot'] in ('both','a','b','product','review','end'):
             swipe(at,(-1)**c['frames']*.59)
         if c['shot'] in ('win','both','b','gap','product','end'):
@@ -170,6 +170,6 @@ def mix(plan,takes,path):
     level=np.max(abs(np.pad(voice,(0,(-total)%480))).reshape(-1,480),axis=1)
     env=np.convolve(np.minimum(1,level*5),np.ones(23)/23,mode='same')
     duck=1-.44*np.interp(np.arange(total)/480+4,np.arange(len(env)),env)
-    mix=.90*voice[:,None]+1.22*music*duck[:,None]+fx
+    mix=.90*voice[:,None]+(.80*music+.58*fx)*duck[:,None]
     mix[-sr//2:]*=np.linspace(1,0,sr//2)[:,None]
     wavfile.write(path,sr,np.int16(30500*np.tanh(mix)))

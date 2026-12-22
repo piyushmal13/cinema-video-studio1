@@ -95,3 +95,10 @@ class FilmTest(unittest.TestCase):
         plan=plan_brief('entry',lambda *a:next(answers))
         self.assertEqual(plan['cues'][1]['visual'],'ticket')
         self.assertEqual(plan['cues'][1]['first'],"Trader's entry")
+
+    def test_flash_detector_allows_motion(self):
+        from ifx.continuity import check_frame
+        check_frame(11,18,16,25)
+        check_frame(12,3,2,0)
+        with self.assertRaisesRegex(ValueError,'at 13'):
+            check_frame(13,36,35,1)

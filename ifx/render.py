@@ -10,13 +10,15 @@ from .assets import ensure
 from .director import direct
 from .sound import synthesize, mix
 from .film import Film
+from .continuity import check_frame
 
 
 def audit(video,plan,exe):
     cap=cv2.VideoCapture(str(video))
     count=0
     diff=[]
-    prev=None
+    cuts={c["start"] for c in plan["cues"]}
+    before=prev=None
     if abs(cap.get(cv2.CAP_PROP_FPS)-plan['fps'])>.01:
         raise ValueError('Wrong frame rate')
     while True:
@@ -30,7 +32,9 @@ def audit(video,plan,exe):
             raise ValueError(f'Empty frame {count}')
         if prev is not None:
             diff.append(cv2.absdiff(small,prev).mean())
-        prev=small
+        if before is not None and count not in cuts and count-1 not in cuts and min(diff[-2:])>12:
+            check_frame(count-1,diff[-2],diff[-1],cv2.absdiff(small,before).mean())
+        before,prev=prev,small
         count+=1
     cap.release()
     if count!=plan['frames']:
@@ -43,6 +47,13 @@ def audit(video,plan,exe):
         start=c['start']
         end=start+c['frames']
         audio=pcm[start*48000//plan['fps']:end*48000//plan['fps']]
+        # Measure the spoken interval in mono, excluding musical lead-in and tail.
+        first=round(.125*48000)
+        speech=audio[first:first+round(c['voice_seconds']*48000)]
+        mid=(speech[:,0]+speech[:,1])*.5
+        side=(speech[:,0]-speech[:,1])*.5
+        if np.std(mid)<.025 or np.std(side)>np.std(mid)*.6:
+            raise ValueError(f"Unstable dialogue image {c['shot']}")
         if np.std(audio)<.015 or max(diff[start:end-1])<.22:
             raise ValueError(f"Silent or stationary shot {c['shot']}")
     return dict(frames=count,peak=float(np.max(abs(pcm))),seconds=count/plan['fps'],passed=True)
