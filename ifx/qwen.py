@@ -30,8 +30,9 @@ def model_path():
 @lru_cache(1)
 def model():
     from llama_cpp import Llama
-    threads=min(6,os.cpu_count() or 2)
-    return Llama(model_path=str(model_path()),n_ctx=7168,n_threads=threads,n_threads_batch=threads,
+    threads=min(max(2,(os.cpu_count() or 2)-2),int(os.getenv('IFX_CPU_THREADS','8')))
+    context=min(8192,max(4096,int(os.getenv('IFX_QWEN_CONTEXT','7168'))))
+    return Llama(model_path=str(model_path()),n_ctx=context,n_threads=threads,n_threads_batch=threads,
                  n_gpu_layers=0,verbose=False,seed=secrets.randbelow(2147483647))
 
 
