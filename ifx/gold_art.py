@@ -15,7 +15,8 @@ def engraving():
 
 
 def rise(t):
-    return 1-(1-min(1,max(0,t)))**4
+    t=min(1,max(0,t))
+    return t*t*(3-2*t)
 
 
 def chart(d,t):
@@ -60,7 +61,7 @@ def lesson(s,d,v,t,time):
     p=rise(3.1*t)
     float_y=11*sin(time*3)
     if v=='ingot':
-        bar(518+90*(1-p),1034+float_y,460+590*(1-p),-27+19*t,-62+84*p+12*t,-20+23*t)
+        bar(518+90*(1-p),1034+float_y,423+72*(1-p),-11+10*t,-25+32*p+7*t,-10+13*t)
         write(361+65*(1-p),'Gold drops',116)
         if t>.28:
             write(493+60*(1-rise(6*(t-.28))),'five dollars.',123,GOLD)
@@ -70,9 +71,9 @@ def lesson(s,d,v,t,time):
             q=rise((t-.09-.37*j)*5)
             if q:
                 x=287+j*461
-                write(646+60*(1-q),['$5','$50?'][j],159,[WHITE,GOLD][j],x)
+                write(646+35*(1-q),['$5','$50?'][j],159,[WHITE,GOLD][j]+f'{round(255*q):02x}',x)
                 for k in range(1 if not j else 5):
-                    bar(x+(k-2)*46*j,1074+float_y+350*(1-q)-23*k,197,10*k-18,18*sin(time),12,-(4-k)*14)
+                    bar(x+(k-2)*46*j,1074+float_y+100*(1-q)-23*k,197*q,10*k-18,18*sin(time),12,-(4-k)*14)
         if t>.38:
             write(654,'or',41,GRAY)
     elif v=='quote':
@@ -81,7 +82,7 @@ def lesson(s,d,v,t,time):
         write(575,'/',114,GRAY)
         write(575,'USD',189,WHITE,745)
         q=rise((t-.34)*3)
-        bar(512,1100+float_y,303+68*(1-p),42-69*p,64-74*p+16*t)
+        bar(512,1100+float_y,303+68*(1-p),12-28*p,30-38*p+12*t)
         if q:
             d.line((299,712,299,712+309*q),GOLD,3)
             write(1092,'GOLD',41,GOLD,229)
@@ -102,10 +103,10 @@ def lesson(s,d,v,t,time):
             k=rise((t-j*.044)*6)
             x=516 if n==1 else 185+166*(j%5)
             y=935 if n==1 else 802+267*(j//5)
-            bar(x,y+float_y+1350*(1-k),284 if n==1 else 132,-7+7*t,20*sin(time+j*.19),7)
+            if k>0: bar(x,y+float_y+100*(1-k),(284 if n==1 else 132)*k,-7+7*t,20*sin(time+j*.19),7)
         q=rise((t-.55)*5)
         if q:
-            write(1422+68*(1-q),f'−${n*5}',186,RED)
+            write(1422+68*(1-q),f'−${n*5}',186,RED+f'{round(255*q):02x}')
     elif v=='size':
         write(346,'Check the',99)
         write(462,'contract size.',107,GOLD)

@@ -70,14 +70,16 @@ def plan_brief(brief, ask=None):
                        'For review, return an empty corrections list if approved. Reject factual errors and incomplete dialogue.')
                 return on_cpu(stage,system+extra,text,max(5,round(target/3.75)))
             return json_payload(answer[0])
-    deadline=time.monotonic()+1200
+    # Local desktop renders can queue behind other CPU work. Keep review mandatory.
+    deadline=time.monotonic()+(7200 if os.getenv('IFX_LOCAL_ONLY')=='1' else 1200)
     seconds=re.search(r'\b(\d{2})\s*(?:sec|s\b|सेकंड)',brief,re.I)
     target=int(seconds[1]) if seconds else 32
     if not 18<=target<=60:
         raise ValueError('Use 18 to 60 seconds')
-    from .gold import foundations
-    lesson=foundations(brief)
+    from .gold import foundations,spread_lesson
+    lesson=foundations(brief) or spread_lesson(brief,target)
     if lesson:
+        validate_shots(dict(method=lesson['method'],shots=lesson['cues']))
         return lesson
     from .recovery import recovery
     example=recovery(brief)
@@ -97,7 +99,7 @@ def plan_brief(brief, ask=None):
               json.dumps([brief,intent]))
     for attempt in range(4):
         if time.monotonic()>=deadline:
-            break
+            raise TimeoutError('Planning time expired before review. Try a shorter brief.')
         # Keep the logo for the close even when several departments requested it.
         if isinstance(draft,dict) and isinstance(draft.get('shots'),list):
             sequence=draft['shots']
@@ -108,6 +110,16 @@ def plan_brief(brief, ask=None):
                     shot['visual']='brand'
                 elif shot.get('visual')=='brand':
                     shot['visual']=STYLES[index%4]
+                for field in ('first','second','hero','line'):
+                    if isinstance(shot.get(field),str):
+                        shot[field]=shot[field].translate(str.maketrans('’‘“”–—−','\'\'""---')).strip()
+            # Repair repeated shot choices without changing any approved figures.
+            previous=None
+            for index,shot in enumerate(sequence[:-1]):
+                if isinstance(shot,dict):
+                    if shot.get('visual')==previous:
+                        shot['visual']='focus' if previous=='ticket' else 'ticket'
+                    previous=shot.get('visual')
         critic=ask('Review as a risk educator and motion editor. Check calculations, claims and relevance. '
                    'Accept sound, relevant copy even if the style could be improved. JSON only, keys reason, approved (boolean), '
                    'corrections (empty list for approval, otherwise list of factual errors). '+goal,
@@ -123,6 +135,8 @@ def plan_brief(brief, ask=None):
             reason='Address review'
         except ValueError as exc:
             reason=str(exc)
+        # Only log a category, never raw commercial briefs or model output.
+        print('Editorial pass',attempt+1,'requires revision:',reason,flush=True)
         if attempt==3:
             break
         draft=ask('Revise to resolve every correction. '+reason+'. '+SCHEMA+goal,json.dumps([brief,draft,critic]))

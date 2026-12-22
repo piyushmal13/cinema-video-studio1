@@ -71,3 +71,34 @@ class FilmTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 upload('https://example.invalid/',{'chat_id':'123'},io.BytesIO(b'example'))
             self.assertEqual(post.call_count,3)
+
+    def test_gold_spread_calculation_and_constraints(self):
+        from ifx.gold import spread_lesson
+        p=direct('/film Gold trading Day 2. Explain the bid ask spread in 25 seconds with a hypothetical gold price. No live quotes.')
+        self.assertEqual(p['target'],25)
+        self.assertEqual([c['hero'] for c in p['cues'][2:5]],['$2,400.50','$2,400.00','$0.50'])
+        self.assertEqual(unpack(portable(p))['cues'],p['cues'])
+        for other in ('gold trading day 2','gold spread at $3000','gold spread for day 3','gold spread and margin','oil spread','gold spread use a red theme'):
+            self.assertIsNone(spread_lesson(other,25))
+        self.assertIsNone(spread_lesson('gold spread',45))
+
+    def test_slow_desktop_draft_still_gets_reviewed(self):
+        from unittest.mock import patch
+        answers=iter([{'idea':'risk'},story(),{'approved':True}])
+        with patch.dict('os.environ',IFX_LOCAL_ONLY='1'),patch('ifx.brief.time.monotonic',side_effect=[0,1500]):
+            self.assertTrue(plan_brief('risk',lambda *a:next(answers))['review']['approved'])
+
+    def test_model_punctuation_and_repeat_visuals(self):
+        draft=story()
+        draft['shots'][1].update(visual='candles',first='Trader’s entry')
+        answers=iter([{},draft,dict(approved=True)])
+        plan=plan_brief('entry',lambda *a:next(answers))
+        self.assertEqual(plan['cues'][1]['visual'],'ticket')
+        self.assertEqual(plan['cues'][1]['first'],"Trader's entry")
+
+    def test_flash_detector_allows_motion(self):
+        from ifx.continuity import check_frame
+        check_frame(11,18,16,25)
+        check_frame(12,3,2,0)
+        with self.assertRaisesRegex(ValueError,'at 13'):
+            check_frame(13,36,35,1)

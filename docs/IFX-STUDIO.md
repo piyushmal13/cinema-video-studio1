@@ -48,3 +48,9 @@ Model, voices, font and brand graphic are cached after the first verified downlo
 The current Windows installer creates a desktop shortcut named **IFX Film Studio**. Pairing and sign-in launch are optional. Select New finance story, paste your own brief or a ChatGPT draft, then select Render on this PC. The local director downloads a checksum-verified Qwen3 4B model on the first custom story, about 2.5 GB extra. Allow 8 GB of free disk and preferably 16 GB of RAM. Open output folder for final.mp4. Desktop jobs keep their output on your own machine. Tradebook Pro comparison uses the pre-authored route. Do not run two heavy renders simultaneously on a small machine.
 
 The cloud workflow can also use the CPU director when remote providers return no usable content. It uses [llama-cpp-python](https://github.com/abetlen/llama-cpp-python) and [Qwen3-4B GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF). Model review and generated scripts can be wrong. Use the actual source for publication checks. The Windows worker and desktop app only need a shared local model cache, never GitHub credentials.
+
+### Two-way quote example
+
+    Gold trading Day 2. Explain the bid ask spread in 25 seconds with a hypothetical gold price. No live quotes.
+
+Basic 22–34 second gold spread requests can use an authored example. It subtracts integer cents before showing the gap. Additional requirements such as specific prices or a different topic go through the planner. The desktop allows up to two hours to start a review on slow CPUs. Cloud planning retains the twenty-minute step limit. Custom scripts still require review.
