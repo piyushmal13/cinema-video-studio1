@@ -17,7 +17,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Apply final treatment polish files
+      - name: Apply F1 media verification files
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -28,12 +28,14 @@ jobs:
               ".github/production-request.json",
               "scripts/fallback_storyboard.py",
               "scripts/generate_assets.py",
+              "scripts/master_approval.py",
               "scripts/master_director.py",
               "scripts/media_graphic_rescue.py",
               "scripts/post_production.py",
               "scripts/senior_editor_pass.py",
               "tests/test_fallback_storyboard.py",
               "tests/test_generate_assets.py",
+              "tests/test_master_approval.py",
               "tests/test_media_graphic_rescue.py",
               "tests/test_post_production.py",
               "tests/test_senior_editor_pass.py",
@@ -53,5 +55,5 @@ jobs:
           git config user.email "sync@users.noreply.github.com"
           git checkout -B sync-base
           git add -A
-          git commit -m "fix(studio): prevent repeated treatments and reject unrelated public photos"
-          git push origin HEAD:fix/final-treatment-polish --force
+          git commit -m "fix(studio): keep Formula 1 context in public media and dedupe bullets"
+          git push origin HEAD:fix/f1-media-verification --force
