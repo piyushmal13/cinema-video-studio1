@@ -53,6 +53,23 @@ class MediaGraphicRescueTests(unittest.TestCase):
             self.assertTrue(all(s["mediaMode"] == "graphic" for s in saved["scenes"]))
             self.assertTrue(all(s["graphicIntent"] == "rescue" for s in saved["scenes"]))
 
+    def test_adjacent_repeated_treatments_are_separated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "video_data.json"
+            path.write_text(json.dumps({"scenes": [
+                {"type": "cinema_hero", "headline": "A", "mediaMode": "graphic",
+                 "visualTreatment": "process_blueprint"},
+                {"type": "process_diagram", "headline": "B", "mediaMode": "graphic",
+                 "visualTreatment": "process_blueprint"},
+            ]}), encoding="utf-8")
+            rescue_unbacked_scenes(path, root)
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertNotEqual(
+                saved["scenes"][0]["visualTreatment"],
+                saved["scenes"][1]["visualTreatment"],
+            )
+
     def test_existing_director_graphic_keeps_authored_provenance(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

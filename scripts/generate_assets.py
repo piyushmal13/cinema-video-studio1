@@ -1752,12 +1752,23 @@ def try_wikimedia_video(
     return False
 
 
+_UNRELATED_EVENT_RE = re.compile(
+    r"\b(?:marathon|half marathon|fun run|10k|5k|triathlon|cyclist|cycling|"
+    r"swimmer|swimming|horse race|horse racing|dog race|sailing|regatta)\b",
+    re.IGNORECASE,
+)
+
+
 def _best_public_search_query(query: str) -> str:
     """Compress a shot direction into one short subject-led public search."""
     terms = _visual_subject_terms(query)
     if len(terms) >= 3:
-        # The middle subject pair is the physical noun phrase ("pit crew",
-        # "wheel gun", "race car") without the leading topic modifier.
+        # Prefer the two head nouns at the end ("tyre change", "pit lane") and
+        # fall back to the core middle pair when an -ing action word would make
+        # the search noisy ("mechanics working" -> "garage mechanics").
+        tail = terms[-2:]
+        if not any(word.casefold().endswith("ing") for word in tail):
+            return " ".join(tail)
         return f"{terms[1]} {terms[2]}"
     if terms:
         return " ".join(terms)
@@ -1863,7 +1874,8 @@ _OPENVERSE_REJECT = re.compile(
     # evidence a finance explainer needs; the old list rejected all of them.
     r"\b(?:mirror|painting|drawing|sketch|sculpture|statue|coat|dress|"
     r"uniform|costume|manuscript|postcard|greeting card|cartoon|illustration|"
-    r"clip[ -]?art|logo|icon|cannon|artillery|rifle|pistol|weapon|musket)\b",
+    r"clip[ -]?art|logo|icon|cannon|artillery|rifle|pistol|weapon|musket|"
+    r"wheel[ -]?lock|firearm|handgun)\b",
     re.IGNORECASE,
 )
 
@@ -2064,6 +2076,11 @@ def _openverse_score(
     tag_text = " ".join(str(tag) for tag in tags).casefold()
     haystack = f"{title_text} {tag_text}"
     if _REJECT_MEDIA_TERMS.search(haystack) or _OPENVERSE_REJECT.search(haystack):
+        return -1
+    if _UNRELATED_EVENT_RE.search(haystack) and any(
+        _word_in(term, str(query).casefold())
+        for term in ("formula", "car", "pit", "tyre", "tire", "wheel", "mechanic", "garage", "engine", "driver", "motorsport")
+    ):
         return -1
     if _topic_rejects_visual(haystack) and not _topic_rejects_visual(query):
         return -1
