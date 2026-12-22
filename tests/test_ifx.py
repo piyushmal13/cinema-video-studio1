@@ -102,3 +102,19 @@ class FilmTest(unittest.TestCase):
         check_frame(12,3,2,0)
         with self.assertRaisesRegex(ValueError,'at 13'):
             check_frame(13,36,35,1)
+
+    def test_pit_plan_respects_custom_scripts(self):
+        from ifx.pit import plan
+        p=direct('/film F1 pit stop in 32 seconds')
+        self.assertEqual(p['method'],'pit_lane')
+        self.assertEqual(unpack(portable(p))['cues'],p['cues'])
+        self.assertIsNone(plan('F1 pit stop SCRIPT: preserve every line',32))
+        self.assertIsNone(plan('F1 pit stop',52))
+        self.assertIsNone(plan('F1 engine',32))
+
+    def test_no_production_slates(self):
+        for value in ('Part one','Scene 02','00:13','HOOK: gold'):
+            draft=story()
+            draft['shots'][0]['first']=value
+            with self.assertRaises(ValueError):
+                validate_shots(draft)

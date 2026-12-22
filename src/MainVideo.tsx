@@ -1,3 +1,4 @@
+import {accent, screenScene} from './direction';
 import React from 'react';
 import {
   AbsoluteFill,
@@ -290,10 +291,10 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const videoData = { ...defaultVideoData, ...props };
   const { fps } = useVideoConfig();
   const frame = useCurrentFrame();
-  const themeColor = videoData.themeColor || '#D4AF37';
+  const themeColor = accent(videoData.title, videoData.scenes || [], videoData.themeColor || '#D4AF37');
   const editingStyle = String(videoData.editingStyle || '');
   const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
-  const scenes = videoData.scenes || [];
+  const scenes = (videoData.scenes || []).map(screenScene);
   const selfContainedGraphicActive = scenes.some((scene) => (scene.productMotion || String(scene.mediaMode || '').toLowerCase() === 'graphic')
     && frame >= Math.round(scene.startSec * fps) && frame < Math.round(scene.endSec * fps));
   const productionCastSeed = stableCastSeed(

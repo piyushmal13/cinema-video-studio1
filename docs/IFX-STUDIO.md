@@ -54,3 +54,11 @@ The cloud workflow can also use the CPU director when remote providers return no
     Gold trading Day 2. Explain the bid ask spread in 25 seconds with a hypothetical gold price. No live quotes.
 
 Basic 22–34 second gold spread requests can use an authored example. It subtracts integer cents before showing the gap. Additional requirements such as specific prices or a different topic go through the planner. The desktop allows up to two hours to start a review on slow CPUs. Cloud planning retains the twenty-minute step limit. Custom scripts still require review.
+
+## Windows and Telegram quick start
+
+1. Extract the whole archive, run windows/Install.cmd and select Y. In the private Telegram chat send /pairwindows and paste the response only into the installer.
+2. The renderer starts at login. The desktop shortcut can restart it via Start Telegram worker. Keep its console open. Telegram renders opens the folder of locally mastered films.
+3. For a mechanical English illustration send "F1 pit stop in 32 seconds" as plain text. For a trading example send "how to trade in gold Day 1". These authored lessons have different geometry. Detailed creative changes go to the planner. The paired PC renders the same approved shot plan with a larger geometry buffer. Its local document is additional to the cloud video.
+4. For a custom desktop brief choose Product images and select your approved website photos, named 01.jpg, 02.png, etc. Up to 15 pictures are sorted by filename, one per shot, excluding the outro. This option is local and only applies to a new AI-planned film. The fixed lessons and Telegram queue do not read those files.
+5. Exact scripts with SCRIPT: in ordinary messages and attached footage follow the separate media pipeline. This pipeline does not use the desktop master. Do not send private data. Use only assets you have permission to publish.

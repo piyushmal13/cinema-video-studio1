@@ -264,15 +264,15 @@ export const ViralScene: React.FC<{
       overflow: 'hidden', fontFamily: '"Inter", sans-serif', color: ink,
       background: hasMedia ? 'transparent'
         : end ? `linear-gradient(135deg, #fff7ec 0%, ${tint(0.2)} 52%, #e8e2ff 100%)`
-        : compare ? 'linear-gradient(135deg, #2a1450 0%, #1b2559 52%, #0d3340 100%)'
-        : 'linear-gradient(140deg, #25104f 0%, #132b60 56%, #0a3a4c 100%)',
+        : compare ? `linear-gradient(135deg, #181517, #111113 52%, ${tint(.24)})`
+        : `linear-gradient(140deg, #0c0c0e, #191919 56%, #080809)`,
     }}>
       {!hasMedia && (
         <>
           {/* Moving colour field keeps authored graphics alive even on a still beat. */}
           <div style={{
             position: 'absolute', width: '78%', height: '78%', left: '-22%', top: '-26%',
-            borderRadius: '50%', filter: 'blur(62px)', opacity: end ? 0.34 : 0.62,
+            borderRadius: '50%', filter: 'blur(62px)', opacity: end ? 0.24 : 0.32,
             background: `radial-gradient(circle, ${tint(end ? 0.7 : 0.95)} 0%, ${tint(0)} 68%)`,
             transform: `translate(${Math.sin(seconds * 0.8) * 60}px, ${Math.cos(seconds * 0.6) * 44}px)`,
           }} />
@@ -281,7 +281,7 @@ export const ViralScene: React.FC<{
             borderRadius: '50%', filter: 'blur(68px)', opacity: end ? 0.3 : 0.56,
             background: end
               ? 'radial-gradient(circle, rgba(255,170,80,0.85) 0%, rgba(255,170,80,0) 68%)'
-              : 'radial-gradient(circle, rgba(124,92,255,0.95) 0%, rgba(124,92,255,0) 68%)',
+              : `radial-gradient(circle, ${tint(.27)}, transparent 68%)`,
             transform: `translate(${Math.cos(seconds * 0.55 + 1) * 54}px, ${Math.sin(seconds * 0.72) * 46}px)`,
           }} />
           <div style={{

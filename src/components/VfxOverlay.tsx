@@ -102,7 +102,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
 
   if (cue === 'news_ticker') {
     const slide = interpolate(frame, [0, fps * 0.45], [0, 1], { extrapolateRight: 'clamp' });
-    const tickerText = `${scene.beatLabel || 'NEWS'}  •  ${scene.headline || 'VERIFIED UPDATE'}  •  SOURCE & TIMESTAMP ON SCREEN  •  ${scene.kicker || 'LIVE DESK'}  •  `;
+    const tickerText = [scene.headline,scene.marketSymbol,scene.sourceNote].filter(Boolean).join("  •  ")+"  •  ";
     overlays.push(
       <React.Fragment key="ticker">
         <div style={{
@@ -226,22 +226,6 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
       );
     });
     overlays.push(<AbsoluteFill key="particles">{dots}</AbsoluteFill>);
-  }
-
-  // Authored graphic scenes already show their own kicker and keyword layout.
-  // A second top-left step pill used to collide with the headline in OCR/frame QC.
-  if (cue === 'step_counter' && !scene.kicker && String(scene.mediaMode || '').toLowerCase() !== 'graphic') {
-    const p = interpolate(frame, [0, Math.round(fps * 0.4)], [0, 1], { extrapolateRight: 'clamp' });
-    const label = String(scene.beatLabel || scene.storyRole || 'STEP').toUpperCase().slice(0, 22);
-    overlays.push(
-      <div key="step" style={{
-        position: 'absolute', left: '6%', top: isLandscape ? '14%' : '15.5%',
-        padding: '7px 11px', borderRadius: 8,
-        background: 'rgba(5,10,20,0.68)', border: `1px solid ${accent}88`,
-        font: '800 11px "JetBrains Mono", monospace', letterSpacing: '0.16em', color: '#F8FAFC',
-        opacity: p, transform: `translateX(${(1 - p) * -14}px)`,
-      }}>{label}</div>,
-    );
   }
 
   if (cue === 'film_grain') {

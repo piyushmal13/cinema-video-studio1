@@ -4,15 +4,15 @@ import subprocess
 import sys
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, filedialog
 from .assets import ROOT
 
 
 def main():
     app=tk.Tk()
     app.title('IFX Trades   /   Film Studio')
-    app.geometry('760x575')
-    app.minsize(670,520)
+    app.geometry('820x735')
+    app.minsize(730,675)
     bg='#101218'
     ink='#f9f9fa'
     gold='#ffcd6e'
@@ -27,7 +27,7 @@ def main():
     mode=tk.StringVar(value='film')
     choices=tk.Frame(app,bg=bg)
     choices.pack(fill='x',padx=30,pady=8)
-    for title,value in [('New finance story','film'),('Tradebook Pro comparison','ifx')]:
+    for title,value in [('New explainer','film'),('Tradebook Pro comparison','ifx')]:
         tk.Radiobutton(choices,text=title,value=value,variable=mode,bg=bg,fg=ink,selectcolor='#2a2e39',
                        activebackground=bg,activeforeground=gold,font=('Segoe UI',11)).pack(side='left',padx=6)
     brief=tk.Text(app,height=5,wrap='word',font=('Segoe UI',13),bg='#1c2029',fg=ink,
@@ -41,6 +41,26 @@ def main():
     bar=ttk.Progressbar(app,mode='indeterminate')
     bar.pack(fill='x',padx=36,pady=(4,28))
     state={}
+    def start_worker():
+        if not (ROOT/'device.dat').is_file():
+            status.config(text='Pair first. Run Install.cmd, choose Y and use /pairwindows.')
+            return
+        subprocess.Popen([sys.executable.replace('pythonw.exe','python.exe'),'-m','ifx.login'],
+                         cwd=ROOT,creationflags=subprocess.CREATE_NEW_CONSOLE)
+        status.config(text='Worker launch requested. Check the renderer console for idle or sent.')
+    def pick():
+        files=filedialog.askopenfilenames(title='One approved image per shot, in filename order',
+                                        filetypes=[('Product photos','*.png *.jpg *.jpeg *.webp')])
+        state['plates']=sorted(files)[:15]
+        status.config(text=f"{len(state['plates'])} images for the next custom film, sorted by filename. Cancel selection to clear.")
+    def library():
+        folder=ROOT/'out'/'windows'
+        folder.mkdir(parents=True,exist_ok=True)
+        os.startfile(folder)
+    row=tk.Frame(app,bg=bg)
+    row.pack(fill='x',padx=36,pady=6)
+    for name,fn in [('Start Telegram worker',start_worker),('Telegram renders',library),('Product images',pick)]:
+        tk.Button(row,text=name,command=fn,bg='#373b46',fg=ink,relief='flat',font=('Segoe UI',11)).pack(side='left',padx=5)
     def tick():
         proc=state['proc']
         folder=state['folder']
@@ -67,6 +87,9 @@ def main():
             prompt='/film '+prompt.removeprefix('/film ')
         else:
             prompt='Tradebook '+prompt
+        if mode.get()=='film' and state.get('plates'):
+            import json
+            (folder/'plates.json').write_text(json.dumps(state.pop('plates')),encoding='utf8')
         with (folder/'studio.log').open('w',encoding='utf8') as log:
             state['proc']=subprocess.Popen([sys.executable,'-u','-m','ifx.render','--master','--output',str(folder)],
                 env={**os.environ,'PROMPT':prompt,'IFX_CPU_PLAN':'1','IFX_LOCAL_ONLY':'1','IFX_PLAN_AI':'0'},

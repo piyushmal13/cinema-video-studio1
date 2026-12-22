@@ -44,6 +44,7 @@ def trace(d,low,n,color,marker=True):
 class Film:
     def __init__(self,plan,superres=False):
         self.plan=plan
+        self.plates=[]
         self.accent=ICE if plan['palette']=='silver' else GOLD
         self.tint=(.49,.81,1) if self.accent==ICE else (1,.72,.32)
         self.superres=superres
@@ -52,6 +53,10 @@ class Film:
         for i,cue in enumerate(plan['cues']):
             if cue.get('visual')=='ticket':
                 s.texture(cue['shot'],proof_card(cue,self.accent,i+1))
+        if plan.get('method')=='pit_lane':
+            from .pit import setup
+            setup(s)
+            self.tint=(1,.17,.055)
         for letter in 'AB':
             s.texture(letter,ticket(letter,self.accent if letter=='A' else ICE))
             s.texture(letter+'!',ticket(letter,self.accent if letter=='A' else RED,reveal=True))
@@ -214,12 +219,23 @@ class Film:
         self.stage.frame.clear(0,0,0,0)
         layer=Image.new('RGBA',(1080,1920))
         d=ImageDraw.Draw(layer)
-        if name!='end':
+        if self.plan.get('method')=='pit_lane':
+            from .pit import draw
+            draw(self.stage,d,cue,t,time)
+        elif name!='end':
             label(d,(519,185),'IFX TRADES     /     ILLUSTRATION',27,GRAY,510,'mm')
-        if self.plan.get('kind')=='custom':
-            self.custom(d,cue,t,time)
-        else:
-            self.shots(d,cue,t,time)
+        if self.plan.get('method')!='pit_lane':
+            if self.plan.get('kind')=='custom':
+                n=self.plan['cues'].index(cue)
+                if n<len(self.plates) and cue['visual']!='brand':
+                    from .plates import compose
+                    banner(d,t,cue['first'],cue['second'],self.accent)
+                    compose(layer,self.plates[n],t,n)
+                    label(d,(510,1460),cue['hero'],75,self.accent,620,'mm',826)
+                else:
+                    self.custom(d,cue,t,time)
+            else:
+                self.shots(d,cue,t,time)
         if name not in ('a','b','gap','mae'):
             geom=self.stage.read()
             if self.superres:
