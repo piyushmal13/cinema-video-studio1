@@ -54,7 +54,7 @@ export async function telegramFilm(request,env,message,update,send) {
   if (mode==='unpairwindows') {
     await kv.delete('ifx:device');
     await kv.delete('ifx:pair');
-    await send('PC disconnected. Cloud production is still active.');
+    await send(windowsOnly(env)?'Disconnected. Production paused. Re-pair and resend unfinished jobs.':'PC disconnected. Cloud production is still active.');
   } else {
     const token=random();
     await kv.put('ifx:pair',await hash(token),{expirationTtl:600});
@@ -64,12 +64,57 @@ export async function telegramFilm(request,env,message,update,send) {
   return ok();
 }
 
+const week=7*86400;
+export const windowsOnly=env=>env.WINDOWS_ONLY!=='false';
+const pcPrefix=digest=>'ifx:pc:'+digest+':';
+
+export async function windowsInbox(request,env,update,send) {
+  const kv=env.PROMPT_CONTEXT_KV;
+  const msg=update?.message;
+  const owner=String(env.ALLOWED_CHAT_ID);
+  if (!kv || !env.TELEGRAM_WEBHOOK_SECRET || !env.ALLOWED_CHAT_ID ||
+      msg?.chat?.type!=='private' || String(msg.chat.id)!==owner ||
+      String(msg.from?.id)!==owner || msg.from.is_bot) return deny();
+  const text=msg.text?.trim() || '';
+  if (/^\/(un)?pairwindows(?:@\w+)?$/i.test(text)) {
+    return telegramFilm(request,env,msg,update,send);
+  }
+  const digest=await kv.get('ifx:device');
+  const prefix=pcPrefix(digest);
+  if (/^\/status(?:@\w+)?$/i.test(text) && digest) {
+    const last=await kv.get('seen:'+digest);
+    const jobs=await kv.list({prefix,limit:10});
+    const reports=[];
+    for (const {name} of jobs.keys) {
+      reports.push(name.slice(prefix.length)+' • '+(await kv.get('phase:'+name)||'queued'));
+    }
+    await send(['Windows only • Last contact '+(last||'not seen in 7 days'),
+      ...reports,await kv.get('latest:'+digest)||'',reports.length?'':'No pending jobs'].filter(Boolean).join('\n'));
+    return ok();
+  }
+  if (!digest) {
+    await send('Windows only. Install the current Windows package and use /pairwindows in this chat. Resend your brief after pairing.');
+    return ok();
+  }
+  const brief=text.replace(/^\/(film|ifx|reel|video)(?:@\w+)?(?:\s+|$)/i,'').trim();
+  const id=String(update.update_id);
+  if (!brief || brief.startsWith('/') || brief.length>1800 || !/^\d{1,20}$/.test(id)) {
+    await send('Windows only • Send text or a public HTTPS page, up to 1800 characters. Try voice=duet, tone=energy or cut=clock. /status checks your PC.');
+    return ok();
+  }
+  const name=prefix+id;
+  if (await kv.get(name) || await kv.get('ifx:sent:'+name)) return ok();
+  await kv.put(name,JSON.stringify({id,brief}),{expirationTtl:week});
+  await send('Queued for Windows • '+id+' • Waiting up to 7 days for your PC. /status');
+  return ok();
+}
+
 export async function device(request,env,path) {
   const kv=env.PROMPT_CONTEXT_KV;
   const auth=request.headers.get('Authorization') || '';
   if (!kv || !env.ALLOWED_CHAT_ID || !env.TELEGRAM_BOT_TOKEN || request.method!=='POST') return deny();
   if (path==='/studio/plan') {
-    if (!env.PIPELINE_CALLBACK_SECRET || auth!=='Bearer '+env.PIPELINE_CALLBACK_SECRET) return deny();
+    if (windowsOnly(env) || !env.PIPELINE_CALLBACK_SECRET || auth!=='Bearer '+env.PIPELINE_CALLBACK_SECRET) return deny();
     const dev=await kv.get('ifx:device');
     if (!dev) return ok();
     const body=await request.text();
@@ -89,8 +134,15 @@ export async function device(request,env,path) {
     return Response.json({key},{headers:{'cache-control':'no-store'}});
   }
   if (digest!==await kv.get('ifx:device')) return deny();
-  const prefix='ifx:job:'+digest+':';
+  const local=windowsOnly(env);
+  const prefix=local?pcPrefix(digest):'ifx:job:'+digest+':';
   if (path==='/studio/next') {
+    if (local) {
+      if (request.headers.get('X-Studio-Protocol')!=='2') return new Response(null,{status:204});
+      const last=await kv.get('seen:'+digest);
+      if (!last || Date.now()-Date.parse(last)>300000)
+        await kv.put('seen:'+digest,new Date().toISOString(),{expirationTtl:week});
+    }
     const values=await kv.list({prefix,limit:8});
     for (const {name} of values.keys) {
       if (await kv.get('ifx:sent:'+name)) continue;
@@ -98,6 +150,20 @@ export async function device(request,env,path) {
       if (data) return Response.json(JSON.parse(data));
     }
     return new Response(null,{status:204});
+  }
+  if (local && path==='/studio/progress') {
+    const id=request.headers.get('X-Job')||'';
+    const phase=request.headers.get('X-Phase');
+    const name=prefix+id;
+    if (!/^\d{1,20}$/.test(id) || !['producing','uploading','failed'].includes(phase) || !await kv.get(name)) return deny();
+    if (phase==='failed') {
+      await kv.put('latest:'+digest,id+' failed • Check studio.log on the PC and resend.',{expirationTtl:week});
+      await kv.put('ifx:sent:'+name,'failed',{expirationTtl:week});
+      await kv.delete(name);
+    } else {
+      await kv.put('phase:'+name,phase,{expirationTtl:3600});
+    }
+    return ok();
   }
   if (path==='/studio/result') {
     const id=request.headers.get('X-Job') || '';
@@ -112,10 +178,13 @@ export async function device(request,env,path) {
     const data=new FormData();
     data.set('document',video,'IFX-'+id+'.mp4');
     data.set('chat_id',String(env.ALLOWED_CHAT_ID));
-    data.set('caption','Windows master • IFX Trades • 60 fps');
+    data.set('caption','IFX Trades • Windows • 60 fps • '+id);
     const result=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/sendDocument',{method:'POST',body:data});
-    if (!result.ok || !(await result.json()).ok) return new Response('Delivery failed',{status:502});
-    await kv.put('ifx:sent:'+name,'1',{expirationTtl:ttl});
+    const receipt=result.ok && await result.json();
+    if (!receipt?.ok || (local && (!receipt.result?.document?.file_id ||
+        String(receipt.result.chat?.id)!==String(env.ALLOWED_CHAT_ID)))) return new Response('Delivery failed',{status:502});
+    await kv.put('ifx:sent:'+name,'1',{expirationTtl:local?week:ttl});
+    if (local) await kv.put('latest:'+digest,id+' delivered',{expirationTtl:week});
     await kv.delete(name);
     return ok();
   }

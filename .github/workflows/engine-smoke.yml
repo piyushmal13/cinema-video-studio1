@@ -1,19 +1,7 @@
 name: Full Video Engine Smoke Production
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/**"
-      - "src/**"
-      - "public/**"
-      - "package.json"
-      - "package-lock.json"
-      - "requirements.txt"
-      - "cloudflare-worker/**"
-      - ".github/workflows/engine-smoke.yml"
-      - ".github/workflows/render-video.yml"
-      - ".github/workflows/deploy-worker.yml"
+  # Production is Windows-only. Keep full cloud smoke films manual.
   workflow_dispatch:
     inputs:
       prompt:

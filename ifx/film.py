@@ -48,11 +48,15 @@ class Film:
         self.web={}
         self.accent=ICE if plan['palette']=='silver' else GOLD
         self.tint=(.49,.81,1) if self.accent==ICE else (1,.72,.32)
+        if plan.get('cut') and not plan.get('method'):
+            from .direction import CUTS
+            self.accent=CUTS[plan['cut']][2]
+            self.tint=tuple(x/255 for x in bytes.fromhex(self.accent[1:]))
         self.superres=superres
         factor=2 if sys.platform=='win32' else 1.5
         self.stage=s=Stage(int(1080*factor),int(1920*factor)) if superres else Stage(1080,1920)
         for i,cue in enumerate(plan['cues']):
-            if cue.get('visual')=='ticket':
+            if cue.get('visual')=='ticket' or (cue.get('role')=='hook' and plan.get('cut')=='friction'):
                 s.texture(cue['shot'],proof_card(cue,self.accent,i+1))
         if plan.get('method')=='pit_lane':
             from .pit import setup
@@ -223,14 +227,17 @@ class Film:
         if self.plan.get('method')=='pit_lane':
             from .pit import draw
             draw(self.stage,d,cue,t,time)
-        elif name!='end':
+        elif name!='end' and not self.plan.get('cut'):
             label(d,(519,185),'IFX TRADES     /     ILLUSTRATION',27,GRAY,510,'mm')
         if self.plan.get('method')!='pit_lane':
             if self.plan.get('kind')=='custom':
                 n=self.plan['cues'].index(cue)
                 if n in self.web:
                     from .sources import show
-                    show(self,d,cue,t,i,n)
+                    show(self,d,cue,t,i,n,layer)
+                elif n<len(self.plates) and n%2==0 and cue['visual']!='brand' and self.plan.get('cut'):
+                    from .sequence import plate
+                    plate(layer,d,self.plates[n],cue,t,self.accent)
                 elif n<len(self.plates) and cue['visual']!='brand':
                     from .plates import compose
                     banner(d,t,cue['first'],cue['second'],self.accent)
@@ -276,6 +283,18 @@ class Film:
         if self.plan.get('method')=='gold_lesson':
             from .gold_art import lesson
             return lesson(s,d,visual,t,time)
+        if cue.get('role')=='hook':
+            from .sequence import reveal
+            return reveal(self,d,cue,t)
+        if cue.get('role')=='payoff' and visual in ('focus','type','dial'):
+            p=smooth(t*1.9)
+            for j in range(20):
+                s.draw('bar',None,82+46*j,1189+60*sin(j*.34+t*2),-35,32,58+60*p,28,
+                       (9,74*p+4*j,0),t,self.tint)
+            label(d,(520,657),cue['first'],98,WHITE,660,'mm',825)
+            label(d,(520,892),cue['hero'],round(229+90*(1-p)),a,770,'mm',834)
+            label(d,(520,1410),cue['second'],101,WHITE,660,'mm',820)
+            return
         banner(d,t,cue['first'],cue['second'],a)
         p=ease(t*2.4)
         if visual=='brand':

@@ -1,4 +1,4 @@
-"""CPU-only structured planning on the GitHub runner. No network inference or tool calls."""
+"""CPU-only structured planning. No network inference or tool calls."""
 from functools import lru_cache
 import secrets
 import hashlib

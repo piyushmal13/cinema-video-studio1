@@ -152,8 +152,8 @@ def load_assets(plan,folder,exe):
                 dest=src.with_suffix('.mp4')
                 subprocess.run([exe,'-v','error','-nostdin','-y','-protocol_whitelist','file',
                     '-f','mov' if raw[4:8]==b'ftyp' else 'matroska','-i',str(src),'-an','-t','8',
-                    '-vf','fps=30,scale=960:960:force_original_aspect_ratio=decrease:force_divisible_by=2',
-                    '-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',str(dest)],timeout=35,check=True)
+                    '-vf','fps=30,scale=1920:1920:force_original_aspect_ratio=decrease:force_divisible_by=2',
+                    '-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',str(dest)],timeout=75,check=True)
                 cap=cv2.VideoCapture(str(dest))
                 if cap.isOpened() and cap.get(cv2.CAP_PROP_FRAME_COUNT)>10:
                     result[int(key)]=cap
@@ -168,7 +168,7 @@ def load_assets(plan,folder,exe):
     return result
 
 
-def show(film,d,c,t,i,n):
+def show(film,d,c,t,i,n,layer):
     from PIL import Image,ImageOps
     import cv2
     from .art import label,WHITE
@@ -180,9 +180,16 @@ def show(film,d,c,t,i,n):
             item.set(cv2.CAP_PROP_POS_FRAMES,0)
         if i==c['start'] or (i-c['start'])%max(1,film.plan['fps']//30)==0:
             ok,bgr=item.read()
-            if ok:
+            if not ok:
+                # Short clips hold on their final frame, never another shot's image.
+                if i==c['start']:
+                    raise ValueError('Source video could not decode')
+            else:
                 film.last_video=Image.fromarray(bgr[:,:,::-1])
         pic=film.last_video
+    if film.plan.get('cut') and (n%2==0 or not isinstance(item,Image.Image)):
+        from .sequence import plate
+        return plate(layer,d,pic,c,t,film.accent)
     u=t*t*(3-2*t)
     w,h=pic.size
     wide=w>h*1.15
