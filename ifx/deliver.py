@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 import requests
 
 CAPTION="""Two trades. Same $100 profit. One came within $8 of its stop.
@@ -13,6 +14,26 @@ Try the five-ticket sandbox at https://www.ifxtrades.com/journal
 
 Illustrative trades and interface. Not financial advice.
 #IFXTrades #TradebookPro #TradingJournal #RiskManagement"""
+
+
+def upload(url,data,video):
+    # Retry only explicit rate limits. A timeout may already have delivered the file.
+    for attempt in range(3):
+        video.seek(0)
+        response=requests.post(url+'sendVideo',data=data,
+            files={'video':('IFX-Trades.mp4',video,'video/mp4')},timeout=(15,240))
+        result=response.json()
+        if response.status_code==429 and attempt<2:
+            delay=result.get('parameters',{}).get('retry_after',5)
+            if isinstance(delay,int) and 1<=delay<=120:
+                time.sleep(delay)
+                continue
+        msg=result.get('result') or {}
+        if (not response.ok or result.get('ok') is not True or not msg.get('message_id')
+                or not msg.get('video',{}).get('file_id') or str(msg.get('chat',{}).get('id'))!=str(data['chat_id'])):
+            raise RuntimeError(f'Telegram video receipt missing, HTTP {response.status_code}')
+        print('Telegram confirmed video delivery to the configured chat.')
+        return
 
 
 def send(failure=False):
@@ -31,8 +52,10 @@ def send(failure=False):
                 'IFX Trades • '+plan['cues'][0]['first']+' '+plan['cues'][0]['second']+
                 '\nEducational illustration. Not financial advice.\nhttps://www.ifxtrades.com')
             data.update(caption=caption,supports_streaming='true')
+            if (root/'final.mp4').stat().st_size>48_500_000:
+                raise RuntimeError('Video exceeds Telegram budget')
             with (root/'final.mp4').open('rb') as video:
-                response=requests.post(url+'sendVideo',data=data,files={'video':('IFX-Trades.mp4',video,'video/mp4')},timeout=240)
+                return upload(url,data,video)
         result=response.json()
         if not response.ok or not result.get('ok') or not result.get('result',{}).get('message_id'):
             raise RuntimeError(f'Telegram rejected delivery, HTTP {response.status_code}')

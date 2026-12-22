@@ -110,6 +110,26 @@ def mix(plan,takes,path):
                 slam(at,.25)
             chime(at+.22,[440,660,880][i%3],.05,.2)
         starts.update(rewind=-2,both=-1,gap=-2,mae=-1,end=cues[-1]['start']/plan['fps'])
+        if plan.get('method')=='gold_lesson':
+            for c in cues:
+                at=starts[c['shot']]
+                length=c['frames']/plan['fps']
+                v=c['visual']
+                if v=='ingot':
+                    for j,hz in enumerate((587,1175,1766,2359)):
+                        chime(at+.29*length+.011*j,hz,.082/(1+j),.28*(-1)**j)
+                if v=='fall':
+                    for j in range(10):
+                        chime(at+length*(.39+.039*j),780-44*j,.024,.45-j*.09)
+                    slam(at+.78*length,.28)
+                if v in ('single','ten'):
+                    for j in range(1 if v=='single' else 10):
+                        chime(at+length*(.107+j*.044),[587,659,698,880,1175][j%5],.048,(j%5-2)*.31)
+                    slam(at+.57*length,.29)
+                    if v=='ten':
+                        starts.update(gap=at+.38*length,mae=at+.68*length)
+                if v=='size':
+                    chime(at+.54*length,1046,.054,.42)
     else:
         for at in (.15,starts['both']+.1,starts['both']+.48):
             chime(at,880,.098,-.33)

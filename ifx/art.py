@@ -109,3 +109,21 @@ def curve(low):
     x=[0,12,-3,9,21,8,11,-5,-14,-9,-24,-8,13,9,36,51,40,61,45,68,74,71,92,84,100] if low==-24 else [
        0,4,-15,-7,-43,-38,-75,-52,-103,-135,-128,-178,-151,-192,-152,-83,-99,-47,-24,-33,10,25,14,79,100]
     return np.interp(np.linspace(0,24,481),np.arange(25),x)
+
+
+def proof_card(cue,accent,index):
+    """Printed matter on a 3D surface, typeset from the current shot only."""
+    canvas=Image.new('RGB',(1290,660),'#10141c')
+    d=ImageDraw.Draw(canvas)
+    for j in range(74):
+        x=728+j*8
+        d.line([(x,624),(x+133,35)],'#1f2531',2)
+    d.rounded_rectangle((20,20,1269,639),44,outline='#575761',width=3)
+    canvas.paste(logo(127),(68,75),logo(127))
+    label(d,(228,107),'FIELD NOTES',37,GRAY,500)
+    label(d,(1215,107),f'{index:02d}',55,accent,520,'rm')
+    d.line((69,187,1216,187),'#444956',2)
+    label(d,(646,390),cue['hero'],225,accent,620,'mm',1080)
+    for x in range(78,1216,19):
+        d.line((x,589,x,563 if (x-78)%95==0 else 578),GRAY,3)
+    return canvas

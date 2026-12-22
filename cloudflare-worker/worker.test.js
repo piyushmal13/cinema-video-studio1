@@ -697,7 +697,7 @@ test('one-use pairing, authenticated plans, owner-only upload, replay and revoca
   const {key}=await (await call('pair',token)).json();
   assert.equal((await call('pair',token)).status,403);
   assert.equal((await call('next',key)).status,204);
-  const plan=JSON.stringify({id:'44',plan:{cues:[]}});
+  const plan=JSON.stringify({id:'44',plan:{kind:'custom',shots:[]}});
   assert.equal((await call('plan',key,plan)).status,403);
   assert.equal((await call('plan','callback',plan)).status,200);
   assert.equal((await (await call('next',key)).json()).id,'44');
@@ -728,4 +728,25 @@ test('WhatsApp verifies the Meta signature and owner before enqueueing', async()
     assert.equal((await send(sig)).status,200);
     assert.equal(dispatches,from==='555'?1:0);
   }
+});
+
+test('ordinary owner briefs choose IFX Studio, preserve context and keep special modes',async()=>{
+  const env=filmEnv(), events=[], replies=[];
+  globalThis.fetch=async(url,init)=>{
+    if(String(url).endsWith('dispatches'))events.push(JSON.parse(init.body));
+    else replies.push(JSON.parse(init.body).text);
+    return new Response(null,{status:200});
+  };
+  const prompt='how to trade in gold Day 1';
+  for(const [id,brief] of [[51,prompt],[51,prompt],[52,'make it shorter'],[53,'/reel gold day 2'],
+    [54,'/ifx Explain an ETF'],[55,'/movie currency basics'],[56,'/video 80 seconds on gold'],
+    [57,'/video 25 seconds on spreads'],[58,'/series margin episode 2']]){
+    assert.equal((await worker.fetch(filmRequest(brief,id),env)).status,200);
+  }
+  assert.deepEqual(events[0],{event_type:'ifx_film',client_payload:{text:'/film '+prompt,request_id:'telegram-51'}});
+  assert.match(replies[0],/IFX Studio/);
+  assert.match(events[1].client_payload.text,/gold Day 1[\s\S]*make it shorter/);
+  assert.equal(events[2].client_payload.text,'/film gold day 2');
+  assert.equal(events[3].client_payload.text,'/film Explain an ETF');
+  assert.deepEqual(events.slice(4).map(x=>x.event_type),['telegram_video_request','telegram_video_request','ifx_film','ifx_film']);
 });

@@ -383,7 +383,7 @@ async function cancelActiveJob(env, chatId) {
   return new Response(cancellationAccepted ? "Cancellation accepted" : "Cancellation recorded");
 }
 
-function queueGitHubRender(env, clientPayload) {
+function queueGitHubRender(env, clientPayload, eventType = "telegram_video_request") {
   return fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/dispatches`, {
     method: "POST",
     headers: {
@@ -393,7 +393,7 @@ function queueGitHubRender(env, clientPayload) {
       "User-Agent": "Ifxreelsm-Cinema-Bridge",
     },
     body: JSON.stringify({
-      event_type: "telegram_video_request",
+      event_type: eventType,
       client_payload: clientPayload,
     }),
   });
@@ -836,9 +836,21 @@ export default {
           ? previousPrompts[previousPrompts.length - 1].format
           : "vertical";
 
+    // Preserve the brief. A bare IFX payload selects the authored Tradebook film.
+    const seconds = prompt.match(/\b(\d+)\s*(?:s\b|sec|सेकंड)/i);
+    const studioBrief = useContext ? `Revise this earlier brief:\n${promptContext}\nNew direction:\n${prompt}` : prompt;
+    const studio = Boolean(env.TELEGRAM_WEBHOOK_SECRET && env.ALLOWED_CHAT_ID &&
+      message.chat.type === "private" && String(message.from?.id) === chatId &&
+      !reference && format === "vertical" && !["movie","cinema","story"].includes(selectedMode) &&
+      (!seconds || (+seconds[1] >= 18 && +seconds[1] <= 60)) &&
+      !/\b(?:\d+\s*min(?:ute)?s?|live (?:price|news|market)|today.s news|verbatim|exact script|(?:hindi|hinglish) (?:voice|audio|narration)|(?:speak|narrate|voice(?:over)?) in (?:hindi|hinglish))\b|हिंदी (?:आवाज़|वॉइस)/i.test(prompt) &&
+      studioBrief.length <= 1794);
+
     // GitHub allows ten top-level fields. Plain and reference requests use
     // the workflow's default standard mode. Only references need these five fields.
-    const response = await queueGitHubRender(env, {
+    const response = studio
+      ? await queueGitHubRender(env, { text: "/film " + studioBrief, request_id: requestId }, "ifx_film")
+      : await queueGitHubRender(env, {
       text: prompt,
       format,
       chat_id: chatId,
@@ -912,7 +924,7 @@ export default {
     await sendMessage(
       env,
       chatId,
-      `Production queued (${format === "landscape" ? "16:9 widescreen" : "9:16 vertical"}).\n\n` +
+      `${studio ? "IFX Studio • 60 fps" : "Production"} queued (${format === "landscape" ? "16:9 widescreen" : "9:16 vertical"}).\n\n` +
         `Brief: ${prompt.slice(0, 600)}${prompt.length > 600 ? "..." : ""}\n\n` +
         (reference ? "The reference attachment will guide the visual style and image treatment. " : "") +
         "The render includes narrated voice, word-timed captions, a free generated score, and scene transition sounds. " +
