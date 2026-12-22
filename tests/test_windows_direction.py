@@ -80,3 +80,11 @@ class WindowsDirection(TestCase):
             produce.return_value.write_bytes(b'v')
             self.assertEqual(device.once('url','key'),'sent')
             self.assertEqual([c.args[2] for c in req.call_args_list],['next','progress','progress','result'])
+
+    def test_registration_matches_deploy_verifier(self):
+        import re
+        workflow=(Path(__file__).resolve().parents[1]/'.github/workflows/deploy-worker.yml').read_text()
+        registered=json.loads(re.search(r"allowed_updates=(\[.*?\])",workflow)[1])
+        self.assertEqual(registered,['message'])
+        self.assertIn('expected_updates = {"message"}',workflow)
+        self.assertIn('WINDOWS_ONLY:true',workflow)

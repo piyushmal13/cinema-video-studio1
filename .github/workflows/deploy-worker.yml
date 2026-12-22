@@ -213,7 +213,7 @@ jobs:
           actual = str(result.get("url", "")).rstrip("/")
           if actual != expected:
               raise SystemExit(f"Webhook URL mismatch: expected {expected}, got {actual}")
-          expected_updates = {"message", "channel_post", "callback_query"}
+          expected_updates = {"message"}
           if set(result.get("allowed_updates", [])) != expected_updates:
               raise SystemExit("Webhook update types mismatch: " + json.dumps(result.get("allowed_updates")))
           if result.get("last_error_message"):
