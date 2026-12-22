@@ -628,14 +628,15 @@ _SCRIPT_FILLER = frozenset({
     "mein", "ke", "ki", "ka", "ko", "se", "par", "aur", "bhi", "sirf", "ab",
     "hai", "hain", "tha", "the", "thi", "jaata", "jaate", "jaati", "karta",
     "karti", "karte", "hota", "hoti", "hote", "liye", "saath", "sab", "jo",
-    "phir", "pehla", "agla", "next", "then", "kadam", "step", "steps",
-    "isliye", "isliye", "yahi", "ek", "do", "ko", "bana", "ban", "milta",
+    "phir", "pehle", "pehla", "agla", "next", "then", "kadam", "step", "steps",
+    "isliye", "yahi", "ek", "do", "ko", "bana", "ban", "milta",
 })
 _SCRIPT_QUERY_HINTS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("pneumatic", "nut"), "pneumatic wheel gun removing wheel nut closeup"),
     (("temperature", "tyre", "ready"), "Formula 1 tyre blanket temperature closeup"),
-    (("mechanics", "body", "team"), "Formula 1 pit crew kneeling race closeup"),
-    (("magic", "drilled", "system"), "macro Formula 1 garage engineers strategy meeting"),
+    (("mechanics", "body", "team"), "Formula 1 mechanics team working closeup"),
+    (("magic", "drilled", "system"), "Formula 1 garage mechanics working closeup"),
+    (("race", "tenth"), "Formula 1 race car speeding closeup"),
     (("discipline", "tenth", "jeetne"), "wide Formula 1 race start pit lane"),
     (("formula", "pit", "tyre", "tire", "wheel", "gun"), "Formula 1 pit crew tyre change closeup"),
     (("brief", "idea", "direction"), "creative brief storyboard desk closeup"),
@@ -712,50 +713,80 @@ def _script_step_phrase(text: str) -> str:
     return ""
 
 
-def _headline_from_group(group: list[str]) -> str:
-    text = " ".join(group).strip()
-    first = group[0] if group else text
-    # Prefer the explicit step label when the script names one.
-    for sentence in group:
-        step = _script_step_phrase(sentence)
-        if step:
-            first = step
-            break
-    else:
-        if "Aapka idea" in first:
-            first = group[0]
-    if not _script_step_phrase(" ".join(group)):
-        if text.startswith("Aapka idea"):
-            first = text
-        if len(group) > 1 and not _script_step_phrase(group[0]):
-            first = group[0]
-    raw = re.sub(r"\s+", " ", first).strip(" .:;!?।")
-    if ":" in raw:
-        left, right = [part.strip(" .:;!?।") for part in raw.split(":", 1)]
-        if left.casefold() in {"phir", "next", "then", "agla", "pehla"}:
-            raw = right
-        elif 3 <= len(right.split()) <= 5:
-            raw = right
-        elif len(left.split()) <= 6:
-            raw = left
-        else:
-            raw = left
-    elif "," in raw:
-        left, right = [part.strip(" .:;!?।") for part in raw.split(",", 1)]
-        left_words = [word for word in left.split() if word.casefold() not in _SCRIPT_FILLER]
-        raw = left if 2 <= len(left_words) <= 5 else right
-    else:
-        raw = raw
-    words = [word.strip(" ,.;:!?।") for word in raw.split() if word.strip(" ,.;:!?।")]
-    while words and words[0].casefold() in _SCRIPT_FILLER:
+_LEADING_EDGE_FILLERS = _SCRIPT_FILLER | {"pehle", "phir", "isliye", "aur", "yahi", "lekin", "toh"}
+_TRAILING_EDGE_WORDS = frozenset({
+    "aur", "and", "mein", "ke", "ki", "ka", "ko", "se", "par", "of", "to",
+    "for", "with", "bhi", "sirf",
+})
+_AUX_END_WORDS = frozenset({
+    "hai", "hain", "tha", "the", "thi", "hota", "hoti", "hote", "karta",
+    "karti", "karte", "jaata", "jaati", "jaate", "banati", "banata", "banate",
+})
+_VERB_MARKERS = frozenset({
+    "matter", "matters", "karta", "karti", "karte", "hota", "hoti", "hote",
+    "hai", "hain", "tha", "the", "thi", "rukta", "rukti", "rukte", "badalta",
+    "badalti", "badalte", "kholta", "kholti", "kholte", "banata", "banati",
+    "banate", "jaata", "jaati", "jaate", "works", "work", "changes", "starts",
+    "stops", "takes", "makes", "helps", "means", "comes", "goes", "is", "are",
+    "was", "were",
+})
+_WORD_RE = re.compile(r"[A-Za-z0-9\u0900-\u097F][A-Za-z0-9\u0900-\u097F'’.-]*")
+
+
+def _clean_clause(text: str) -> str:
+    words = [
+        token.strip(".,;:!?।\"'()[]{}")
+        for token in _WORD_RE.findall(text or "")
+    ]
+    words = [word for word in words if word]
+    while words and words[0].casefold() in _LEADING_EDGE_FILLERS:
         words.pop(0)
-    if len(words) > 8:
-        words = words[:8]
-    headline = " ".join(words).strip(" .,:;!?।")
-    if not headline:
-        headline = raw[:42].strip()
-    headline = headline[:1].upper() + headline[1:] if headline else ""
-    return headline[:72]
+    words = [word for word in words if word.casefold() not in {"sirf", "bhi"}]
+    while words and words[-1].casefold() in _TRAILING_EDGE_WORDS:
+        words.pop()
+    return " ".join(words).strip(" .,;:!?।")
+
+
+def _script_clauses(group: list[str]) -> list[str]:
+    clauses: list[str] = []
+    for sentence in group:
+        for raw in re.split(r"[,;:!?।]+|(?<!\d)\.(?!\d)", sentence):
+            cleaned = _clean_clause(raw)
+            if len(cleaned.split()) >= 2:
+                clauses.append(cleaned)
+    return clauses
+
+
+def _compact_label(text: str) -> str:
+    words = _clean_clause(text).split()
+    while len(words) > 2 and words[-1].casefold() in _AUX_END_WORDS:
+        words.pop()
+    return " ".join(words)
+
+
+def _headline_from_group(group: list[str]) -> str:
+    step = next(
+        (_script_step_phrase(sentence) for sentence in group if _script_step_phrase(sentence)),
+        "",
+    )
+    candidates = _script_clauses(group)
+    if step:
+        step_clean = _clean_clause(step)
+        if len(step_clean.split()) >= 2:
+            candidates.insert(0, step_clean)
+    if not candidates:
+        candidates = [_clean_clause(" ".join(group))]
+    chosen = ""
+    for low, high in ((4, 7), (8, 10), (2, 3)):
+        for candidate in candidates:
+            if low <= len(candidate.split()) <= high:
+                chosen = candidate
+                break
+        if chosen:
+            break
+    if not chosen:
+        chosen = candidates[0]
+    return chosen[:1].upper() + chosen[1:] if chosen else ""
 
 
 def _short_chunk(text: str, limit: int = 5) -> str:
@@ -773,30 +804,63 @@ def _short_chunk(text: str, limit: int = 5) -> str:
     return " ".join(words[:limit]).strip()
 
 
+def _bullet_fragments(clause: str) -> list[str]:
+    words = clause.split()
+    if len(words) <= 7:
+        return [clause]
+    lower = [word.casefold() for word in words]
+    # Split coordinated clauses first ("X aur Y").
+    for index, token in enumerate(lower):
+        if token in {"aur", "and"} and index >= 2 and len(words) - index - 1 >= 2:
+            left = _clean_clause(" ".join(words[:index]))
+            right = _clean_clause(" ".join(words[index + 1:]))
+            if len(left.split()) >= 2 and len(right.split()) >= 2:
+                return [left, right]
+    # Split after a preposition when both sides stay readable.
+    for preposition in ("mein", "par", "ko"):
+        for index, token in enumerate(lower):
+            if token == preposition:
+                left = _clean_clause(" ".join(words[:index + 1]))
+                right = _clean_clause(" ".join(words[index + 1:]))
+                if len(left.split()) >= 3 and len(right.split()) >= 3:
+                    return [left, right]
+    # Split before the first clear verb when the subject phrase is complete.
+    for index, token in enumerate(lower):
+        if index >= 3 and token in _VERB_MARKERS:
+            left = _clean_clause(" ".join(words[:index]))
+            right = _clean_clause(" ".join(words[index:]))
+            if len(left.split()) >= 3 and len(right.split()) >= 3:
+                return [left, right]
+    return [clause]
+
+
 def _bullets_from_group(group: list[str], headline: str, step_phrase: str) -> list[str]:
     bullets: list[str] = []
+    seen = {headline.casefold()} if headline else set()
+
+    def add(value: str) -> None:
+        cleaned = _clean_clause(value)
+        key = cleaned.casefold()
+        if len(cleaned.split()) < 2 or not cleaned or key in seen:
+            return
+        seen.add(key)
+        bullets.append(cleaned[:1].upper() + cleaned[1:])
+
     if step_phrase:
-        bullets.append(_short_chunk(step_phrase, 4) or headline)
-    for sentence in group:
-        chunks = re.split(r"[,;:.!?।]|\s+(?:aur|and)\s+", sentence)
-        for chunk in chunks:
-            short = _short_chunk(chunk, 5)
-            if len(short) < 3:
-                continue
-            if short.casefold() in {item.casefold() for item in bullets}:
-                continue
-            if headline and short.casefold() == headline.casefold() and bullets:
-                continue
-            bullets.append(short)
-            if len(bullets) >= 3:
-                break
+        add(step_phrase)
+    for clause in _script_clauses(group):
         if len(bullets) >= 3:
             break
+        for fragment in _bullet_fragments(clause):
+            add(fragment)
+            if len(bullets) >= 3:
+                break
+    if len(bullets) < 2 and headline:
+        compact = _compact_label(headline)
+        if compact.casefold() not in seen and len(compact.split()) >= 2:
+            add(compact)
     if not bullets:
         bullets = [headline]
-    elif headline and all(item.casefold() != headline.casefold() for item in bullets):
-        if len(bullets) < 3:
-            bullets.insert(0, headline)
     return bullets[:4]
 
 

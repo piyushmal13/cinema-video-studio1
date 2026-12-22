@@ -670,6 +670,15 @@ class GenerateAssetsTests(unittest.TestCase):
 
         self.assertLess(score, 0)
 
+    def test_openverse_rejects_tail_words_from_an_unrelated_meeting(self):
+        score = generate_assets._openverse_score(
+            "489 Entiat Fire, Wenatchee Nat'l Forest, overhead strategy meeting 1970",
+            ["fire", "forest", "meeting"],
+            "macro Formula 1 garage engineers strategy meeting",
+        )
+
+        self.assertLess(score, 0)
+
     def test_openverse_unrelated_cc0_photo_scores_zero(self):
         score = generate_assets._openverse_score(
             "Mountain lake at sunrise",

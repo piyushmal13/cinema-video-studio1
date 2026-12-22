@@ -48,6 +48,22 @@ def _public_narration(value: Any) -> str:
     return text
 
 
+_DIRECTIVE_COPY_RE = re.compile(
+    r"(?:^\s*(?:state|add|make|show|use|write|describe|create|include|avoid|keep|focus|open|tell|explain|highlight|mention|offer|close|end|repeat|change|provide|recommend|prompt)\b|"
+    r"this episode's\b|\bavoid unsupported claims\b|\breel cannot fit\b|\bthen add context\b|"
+    r"\bin the brief\b|\bexplicitly requested\b)",
+    re.IGNORECASE,
+)
+
+
+def _public_directed_copy(value: Any) -> str:
+    """Keep internal director instructions out of public captions and CTAs."""
+    text = _safe_text(value)
+    if not text or _DIRECTIVE_COPY_RE.search(text):
+        return ""
+    return text
+
+
 def _hashtags(data: dict[str, Any]) -> list[str]:
     kind = _safe_text(data.get("topicKind")) or "general"
     tags = list(HASHTAGS.get(kind, HASHTAGS["general"]))
@@ -100,8 +116,8 @@ def build_social_package(data: dict[str, Any]) -> dict[str, Any]:
         # the reel, not just sit in the JSON.
         notes.append(score_credit)
 
-    directed_caption = _safe_text(marketing.get("caption"))
-    directed_cta = _safe_text(marketing.get("cta"))
+    directed_caption = _public_directed_copy(marketing.get("caption"))
+    directed_cta = _public_directed_copy(marketing.get("cta"))
     caption_parts = [directed_caption or title, description]
     if directed_cta and directed_cta.casefold() not in " ".join(caption_parts).casefold():
         caption_parts.append(directed_cta)

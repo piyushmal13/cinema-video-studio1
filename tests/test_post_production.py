@@ -127,5 +127,24 @@ class PostProductionTests(unittest.TestCase):
         self.assertNotIn("Every Word", package["title"])
 
 
+    def test_director_instruction_text_never_becomes_the_public_caption(self):
+        package = build_social_package({
+            "title": "The 2.2-Second Pit Stop",
+            "narration": "Ek Formula 1 car sirf 2.2 second mein rukti hai.",
+            "masterDirection": {
+                "marketing": {
+                    "caption": "state this episode's concrete promise, then add context the reel cannot fit; avoid unsupported claims",
+                    "cta": "offer only the next action explicitly requested in the brief",
+                }
+            },
+            "topicKind": "explainer",
+            "format": "vertical",
+        })
+        self.assertTrue(package["caption"].startswith("The 2.2-Second Pit Stop"))
+        self.assertNotIn("this episode's", package["caption"])
+        self.assertNotIn("reel cannot fit", package["caption"])
+        self.assertNotIn("offer only the next action", package["caption"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -44,7 +44,6 @@ if __package__:
         fetch_trending_context,
         strip_viral_flags,
     )
-    from .voice_fit import edit_for_runtime, tempo
     from .longform_director import documentary_direction
     from .research_director import route_production_request
     from .media_cache import MediaAssetCache
@@ -127,7 +126,6 @@ else:
         fetch_trending_context,
         strip_viral_flags,
     )
-    from voice_fit import edit_for_runtime, tempo
     from longform_director import documentary_direction
     from research_director import route_production_request
     from media_cache import MediaAssetCache
@@ -240,6 +238,9 @@ def _reference_files_are_current(path: str) -> bool:
 SCENE_MEDIA_FILES: dict[int, list[str]] = {}
 SCENE_MEDIA_CREDITS: dict[int, str] = {}
 _AI_IMAGE_COOLDOWN_UNTIL = 0.0
+_OPENVERSE_COOLDOWN_UNTIL = 0.0
+_COMMONS_LAST_REQUEST_AT = 0.0
+_COMMONS_SEARCH_CACHE: dict[tuple[str, str, str], dict] = {}
 _AI_VIDEO_COOLDOWN_UNTIL = 0.0
 _GEMINI_MODEL_COOLDOWN: dict[str, float] = {}
 _ACTIVE_TOPIC_KIND = ""
@@ -1651,9 +1652,16 @@ def _retry_after_seconds(response: requests.Response, default: float = 1.5) -> f
 
 
 def _commons_pages(query: str, filetype: str, orientation: str = "landscape") -> dict:
-    global _WIKIMEDIA_COOLDOWN_UNTIL
+    global _WIKIMEDIA_COOLDOWN_UNTIL, _COMMONS_LAST_REQUEST_AT
     if time.time() < _WIKIMEDIA_COOLDOWN_UNTIL:
         raise requests.RequestException("Wikimedia Commons rate-limit cooldown active")
+    cache_key = (query.casefold(), filetype, orientation)
+    if cache_key in _COMMONS_SEARCH_CACHE:
+        return _COMMONS_SEARCH_CACHE[cache_key]
+    # Space public API calls so one production never trips Commons' burst limit.
+    wait = 0.75 - (time.time() - _COMMONS_LAST_REQUEST_AT)
+    if wait > 0:
+        time.sleep(wait)
     params = {
         "action": "query",
         "generator": "search",
@@ -1679,17 +1687,26 @@ def _commons_pages(query: str, filetype: str, orientation: str = "landscape") ->
             },
             timeout=(4, 8),
         )
+        _COMMONS_LAST_REQUEST_AT = time.time()
         if response.status_code != 429:
             break
         if attempt == 0:
-            time.sleep(_retry_after_seconds(response))
+            time.sleep(_retry_after_seconds(response, default=2.0))
             continue
         # One sustained rate-limit hit otherwise burns four requests per scene
         # across video and photo lookups. Back off and let Openverse supply the
         # remaining stills.
-        _WIKIMEDIA_COOLDOWN_UNTIL = time.time() + 300
+        _WIKIMEDIA_COOLDOWN_UNTIL = time.time() + 180
     response.raise_for_status()
-    return response.json().get("query", {}).get("pages", {})
+    try:
+        pages = response.json().get("query", {}).get("pages", {})
+    except ValueError:
+        _WIKIMEDIA_COOLDOWN_UNTIL = time.time() + 90
+        raise requests.RequestException("Wikimedia Commons returned invalid JSON")
+    _COMMONS_SEARCH_CACHE[cache_key] = pages
+    if len(_COMMONS_SEARCH_CACHE) > 64:
+        _COMMONS_SEARCH_CACHE.pop(next(iter(_COMMONS_SEARCH_CACHE)))
+    return pages
 
 
 def _commons_license(image_info: dict) -> tuple[bool, str]:
@@ -1737,19 +1754,47 @@ def _fetch_wikimedia_photo(query: str, idx: int, orientation: str) -> tuple[str,
     global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL
     if time.time() < _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL:
         return "", "none"
-    candidates: list[tuple[str, dict, str]] = []
-    for page in _commons_pages(query, "bitmap", orientation).values():
-        title = str(page.get("title", ""))
-        if not _matches_visual_subject(title, query) or title.lower().endswith(".svg"):
+    candidates: list[tuple[int, str, dict, str]] = []
+    seen_titles: set[str] = set()
+    # Commons search uses AND semantics, so long cinematic phrases return zero
+    # hits. Use the same subject-led ladder as Openverse, then score every
+    # returned title against that concrete search query.
+    ladder = [
+        item for item in _openverse_queries(query)
+        if 1 < len(item.split()) <= 3
+    ] or _openverse_queries(query)[:2]
+    for search_query in ladder[:3]:
+        if time.time() < _WIKIMEDIA_COOLDOWN_UNTIL:
+            break
+        try:
+            pages = _commons_pages(search_query, "bitmap", orientation)
+        except (requests.RequestException, ValueError, TypeError) as error:
+            print(f"Wikimedia photo search skipped for {search_query!r}: {error}")
             continue
-        if _REJECT_MEDIA_TERMS.search(title) or _topic_rejects_visual(title):
-            continue
-        image_info = (page.get("imageinfo") or [{}])[0]
-        reusable, license_name = _commons_license(image_info)
-        if not reusable:
-            continue
-        candidates.append((title, image_info, license_name))
-    for title, image_info, license_name in _seeded_order(candidates, f"commons-{idx}-{query}"):
+        for page in pages.values():
+            title = str(page.get("title", ""))
+            if title.casefold() in seen_titles or title.lower().endswith(".svg"):
+                continue
+            seen_titles.add(title.casefold())
+            if _REJECT_MEDIA_TERMS.search(title) or _topic_rejects_visual(title):
+                continue
+            score = _openverse_score(title, [], search_query, strict=True)
+            if score <= 0:
+                continue
+            image_info = (page.get("imageinfo") or [{}])[0]
+            reusable, license_name = _commons_license(image_info)
+            if not reusable:
+                continue
+            candidates.append((score, title, image_info, license_name))
+        if candidates:
+            break
+    ranked = [
+        item for _, item in sorted(
+            zip((candidate[0] for candidate in candidates), candidates),
+            key=lambda pair: (-pair[0], pair[1][1]),
+        )
+    ]
+    for _, title, image_info, license_name in _seeded_order(ranked, f"commons-{idx}-{query}"):
         fingerprint = MediaUsageLedger.wikimedia_fingerprint(title)
         if _media_used_recently(fingerprint):
             continue
@@ -2045,16 +2090,26 @@ def _openverse_score(
         for word in re.findall(r"[A-Za-z][A-Za-z0-9-]{2,}", query)
         if word.casefold() in terms
     )
-    head_terms = anchors[-2:] if anchors else terms[-2:]
+    # The first subject words carry the shot's identity ("Formula", "garage"),
+    # not generic trailing words ("strategy meeting"). A photo that matches
+    # only the tail of the query is a different subject.
+    head_terms = anchors[:2] if anchors else terms[:2]
     head_hit = any(_word_in(term, haystack) for term in head_terms)
     if strict:
         if len(terms) >= 3 and len(matched) < 2:
             return -1
-        if anchors and not anchor_title_hits:
-            # Tags alone are too noisy to prove a literal shot; allow a strong
-            # two-anchor tag match so sparse CC metadata is not starved.
-            if len(anchor_hits) < 2 or len(title_hits) < 1:
+        if anchors:
+            # Require real subject coverage, not two incidental nouns from a
+            # five-word query. This rejects "fire strategy meeting" for an F1
+            # garage query and "bus garage mechanics" for Formula 1 pit crew.
+            required = 2 if len(anchors) <= 3 else (len(anchors) * 3 + 4) // 5
+            if len(anchor_hits) < required:
                 return -1
+            if not anchor_title_hits:
+                # Tags alone are too noisy to prove a literal shot; allow a strong
+                # two-anchor tag match so sparse CC metadata is not starved.
+                if len(anchor_hits) < 2 or len(title_hits) < 1:
+                    return -1
     score = len(title_hits) * 3 + len(tag_only_hits) + (3 if head_hit else 0)
     score += 2 if len(anchor_title_hits) >= 2 else 0
     score += 1 if proper_noun else 0
@@ -2082,7 +2137,9 @@ def _openverse_results(query: str, orientation: str, limit: int = 8) -> list[dic
             headers={"User-Agent": "CinemaVideoStudio/1.0 (CC media search)"},
             timeout=(3, 7),
         )
-        if response.status_code not in {429, 500, 502, 503, 504}:
+        # A 429 means the shared public quota is exhausted. Another immediate
+        # request only extends the block, so report it and let the caller pause.
+        if response.status_code not in {500, 502, 503, 504}:
             break
         time.sleep(1.0 + attempt)
     response.raise_for_status()
@@ -2092,7 +2149,7 @@ def _openverse_results(query: str, orientation: str, limit: int = 8) -> list[dic
 
 
 def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str, str]:
-    global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL
+    global _WIKIMEDIA_UPLOAD_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_UNTIL
     searches: list[tuple[str, str, bool]] = [
         (item, query, True) for item in _openverse_queries(query)
     ]
@@ -2103,12 +2160,18 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
     )
     seen_queries: set[str] = set()
     seen_urls: set[str] = set()
-    deadline = time.monotonic() + 26.0
+    deadline = time.monotonic() + 18.0
+    # Keep the ladder short: public Openverse quota is small and a long list
+    # of redundant requests is what exhausted it in earlier productions.
+    searches = searches[:7]
     for search_query, score_query, strict in searches:
         key = search_query.casefold()
         if key in seen_queries:
             continue
         seen_queries.add(key)
+        if time.time() < _OPENVERSE_COOLDOWN_UNTIL:
+            print("Openverse rate-limit cooldown active; skipping remaining searches.")
+            break
         if time.monotonic() > deadline:
             print(f"Openverse search budget exhausted for scene {idx}.")
             break
@@ -2116,7 +2179,12 @@ def _fetch_openverse_photo(query: str, idx: int, orientation: str) -> tuple[str,
             results = _openverse_results(search_query, orientation, limit=12)
         except (requests.RequestException, ValueError) as error:
             print(f"Openverse search unavailable for {search_query!r}: {error}")
+            if "429" in str(error):
+                _OPENVERSE_COOLDOWN_UNTIL = time.time() + 240
+                print("Openverse rate limited; pausing Openverse for 4 minutes.")
+                break
             continue
+        time.sleep(0.35)
         candidates = []
         for result in results:
             title = str(result.get("title", ""))
@@ -2243,8 +2311,6 @@ def _fetch_broll_or_ai_visual_uncached(
             return f"media/scene_{idx}_stock.mp4", "video"
     if try_archive_org_video(query, idx, orientation, clip_path):
         return f"media/scene_{idx}_stock.mp4", "video"
-    if try_wikimedia_video(query, idx, orientation, clip_path):
-        return f"media/scene_{idx}_stock.mp4", "video"
 
     # Real, licensed stills come before generative images. The previous order
     # spent a Flux request on every scene first, so a keyless quota failure
@@ -2256,12 +2322,20 @@ def _fetch_broll_or_ai_visual_uncached(
     except (requests.RequestException, ValueError, TypeError, OSError) as error:
         print(f"Wikimedia Commons photo fallback on scene {idx}: {error}")
 
-    try:
-        relative_path, media_kind = _fetch_openverse_photo(query, idx, orientation)
-        if media_kind != "none":
-            return relative_path, media_kind
-    except (requests.RequestException, ValueError, TypeError, OSError) as error:
-        print(f"Openverse photo fallback on scene {idx}: {error}")
+    if time.time() < _OPENVERSE_COOLDOWN_UNTIL:
+        print(f"Openverse cooling down; scene {idx} keeps licensed or procedural media.")
+    else:
+        try:
+            relative_path, media_kind = _fetch_openverse_photo(query, idx, orientation)
+            if media_kind != "none":
+                return relative_path, media_kind
+        except (requests.RequestException, ValueError, TypeError, OSError) as error:
+            print(f"Openverse photo fallback on scene {idx}: {error}")
+
+    # A Commons video query costs a scarce public API request. Try it only
+    # after real stills fail, and before falling back to generated media.
+    if try_wikimedia_video(query, idx, orientation, clip_path):
+        return f"media/scene_{idx}_stock.mp4", "video"
 
     if not allow_generated:
         return "", "none"
@@ -2665,10 +2739,7 @@ def mix_final_audio(
         start = float(scene.get("startSec", 0))
         phase = (scene.get("productMotion") or {}).get("phase")
         offset = 0.0
-        impact = (scene.get("productMotion") or {}).get("impactFraction")
-        if impact is not None:
-            offset = max(0.0, float(scene.get("endSec", start)) - start) * impact
-        elif phase in {"action", "detail"}:
+        if phase in {"action", "detail"}:
             offset = min(1.15, max(0.0, float(scene.get("endSec", start)) - start) * 0.44)
         delay_ms = max(350 if scene_index == 0 else 0, round((start + offset) * 1000))
         input_index = len(audio_labels)
@@ -3033,7 +3104,6 @@ def enforce_explainer_visuals(
 
 
 def main():
-    global VOICE_PROVIDER
     offline_mode = os.environ.get("CINEMA_OFFLINE") == "1"
     allow_generated = os.environ.get("CINEMA_GENERATIVE_MEDIA", "").strip().casefold() in {
         "1", "true", "yes",
@@ -3697,34 +3767,6 @@ def main():
         words, total_duration = trim_voiceover_silence(
             "public/voiceover.mp3", words
         )
-
-        if intent.input_mode == "brief" and request_mode not in {"daily", "news"}:
-            target = route.duration_sec
-            voice_path = "public/voiceover.mp3"
-            shorter = edit_for_runtime(narration, total_duration, target)
-            if shorter != narration:
-                before = VOICE_PROVIDER
-                candidate = "public/voice-fit.mp3"
-                try:
-                    revised, _ = asyncio.run(synthesize_voice_and_timings(shorter, intent.voice, candidate))
-                    revised, duration = trim_voiceover_silence(candidate, revised)
-                    if abs(duration - target) < abs(total_duration - target):
-                        os.replace(candidate, voice_path)
-                        narration = storyboard["narration"] = shorter
-                        words, total_duration = revised, duration
-                    else:
-                        VOICE_PROVIDER = before
-                finally:
-                    Path(candidate).unlink(missing_ok=True)
-            speed = tempo(total_duration, target)
-            if speed != 1:
-                adjusted = "public/voice-paced.mp3"
-                subprocess.run([_ffmpeg_executable(), "-loglevel", "error", "-y", "-i", voice_path,
-                                "-af", f"atempo={speed:.6f}", "-b:a", "192k", adjusted], check=True)
-                updated_duration = _audio_duration_seconds(adjusted)
-                words = _retime_words(words, total_duration, updated_duration)
-                os.replace(adjusted, voice_path)
-                total_duration = updated_duration
 
         language_code = "hi" if is_hinglish else "en"
         aligned_words = align_with_whisperx(
