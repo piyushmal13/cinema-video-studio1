@@ -802,3 +802,23 @@ test('default private Windows queue holds briefs offline and requires a real rec
   await post('/unpairwindows');
   assert.equal((await next()).status,403);
 });
+
+test('explicit cloud fallback is available without moving normal briefs off Windows',{concurrency:false},async()=>{
+  const env=filmEnv();
+  delete env.WINDOWS_ONLY;
+  let queued='';
+  const messages=[];
+  globalThis.fetch=async(url,init)=>{
+    if(String(url).endsWith('dispatches')) {
+      queued=JSON.parse(init.body).client_payload.request_id;
+      return new Response(null,{status:204});
+    }
+    messages.push(JSON.parse(init.body).text);
+    return Response.json({ok:true});
+  };
+  assert.equal((await worker.fetch(filmRequest('/cloud 24 second reel on risk',88),env)).status,200);
+  assert.match(queued,/^telegram-/);
+  assert.match(messages.join('\n'),/Cloud production queued/);
+  assert.equal((await worker.fetch(filmRequest('24 second reel on risk',89),env)).status,200);
+  assert.match(messages.join('\n'),/Windows only/);
+});
