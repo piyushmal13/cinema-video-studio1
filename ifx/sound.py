@@ -1,6 +1,9 @@
 import hashlib
 import math
-from pathlib import Path
+import re
+import tempfile
+import os
+from scipy.ndimage import uniform_filter1d
 import numpy as np
 from scipy.signal import butter, sosfilt, resample_poly
 from scipy.io import wavfile
@@ -8,12 +11,73 @@ from .assets import CACHE
 RATE=48000
 
 
+def spoken_text(line):
+    """Pronunciation cues stay out of captions and recorded script matching."""
+    line=re.sub(r'\bIFX(?=Trades\b|\b)', 'I F X ',line,flags=re.I)
+    line=re.sub(r'\b(ETF|RSI|GDP|FOMC|CPI|USD|EUR|GBP|JPY|FX)\b',
+                lambda m:' '.join(m[0]),line)
+    return ' '.join(line.split())
+
+
+def clean_take(data,sr):
+    # Preserve soft consonants. Trim only outer dead air, never internal breaths.
+    if data.ndim!=1 or not .18*sr<=len(data)<=15*sr or not np.isfinite(data).all():
+        raise ValueError('Invalid voice take dimensions or duration')
+    data=data.astype(float)
+    data-=np.mean(data)
+    peak=np.max(np.abs(data))
+    if peak<.01 or data.std()<.001:
+        raise ValueError('Empty voice take')
+    active=np.flatnonzero(abs(data)>max(.002,peak*.012))
+    start=max(0,active[0]-int(.045*sr))
+    end=min(len(data),active[-1]+int(.09*sr))
+    if end-start<.18*sr:
+        raise ValueError('Insufficient active voice')
+    return data[start:end]
+
+
+def de_ess(x):
+    # Attenuate only the high band during strong sustained sibilance.
+    high=sosfilt(butter(2,[5000,10500],fs=RATE,btype='bandpass',output='sos'),x)
+    energy=uniform_filter1d(x*x,RATE//50)
+    hiss=uniform_filter1d(high*high,RATE//50)
+    reduction=np.clip((hiss/(np.maximum(0,energy)+.0001)-.30)*.68,0,.35)
+    return x-high*reduction
+
+
+def neural_take(path,generate):
+    if path.exists():
+        try:
+            return clean_take(np.load(path,allow_pickle=False),24000)
+        except (OSError,ValueError,TypeError,EOFError):
+            pass  # Replace a damaged cache entry only after successful synthesis.
+    data,sr=generate()
+    if sr!=24000:
+        raise ValueError('Unexpected voice sample rate')
+    result=clean_take(data,sr)
+    f=tempfile.NamedTemporaryFile(dir=path.parent,delete=False)
+    try:
+        with f:
+            np.save(f,data,allow_pickle=False)
+        os.replace(f.name,path)
+    finally:
+        if os.path.exists(f.name):
+            os.unlink(f.name)
+    return result
+
+
 def synthesize(plan, fps=30):
-    from kokoro_onnx import Kokoro
-    import onnxruntime as ort
-    opts=ort.SessionOptions()
-    opts.intra_op_num_threads=3
-    opts.inter_op_num_threads=1
+    # Only match a complete, locally prepared script. No brief-controlled paths.
+    script='\n'.join(c['line'] for c in plan['cues'])
+    recordings=CACHE.parent/'narration'/hashlib.sha256(script.encode()).hexdigest()
+    recorded=recordings.is_dir()
+    plan.update(narration_id=recordings.name,narration_source='recorded' if recorded else 'kokoro')
+    if not recorded and os.getenv('IFX_REQUIRE_RECORDING')=='1':
+        raise ValueError('Human narration required in narration/'+recordings.name)
+    def key_name(j):
+        return f'{j+1:02d}.wav'
+    if recorded and not all((recordings/key_name(j)).is_file() for j in range(len(plan['cues']))):
+        raise ValueError('Incomplete human narration. Supply every take or move the narration folder.')
     engine=None
     folder=CACHE/'takes'
     folder.mkdir(exist_ok=True)
@@ -32,32 +96,49 @@ def synthesize(plan, fps=30):
         base={'warm':1.06,'energy':1.19}.get(plan.get('tone'),1.13)
         cue['speed']=round(base+(.045 if question else -.045 if j==len(plan['cues'])-1 else 0),3)
         if cue.get('role'):
-            inflection={'hook':.055,'proof':.015,'payoff':-.04,'close':-.055}[cue['role']]
-            cue['speed']=round(min(1.27,base+inflection+(.025 if question else 0)),3)
-        key=hashlib.sha256(str((cue['voice'],cue['line'],cue['speed'])).encode()).hexdigest()
+            # Leave space after a question and slow down when reading a number.
+            rate={'warm':.99,'energy':1.11}.get(plan.get('tone'),1.04)
+            dense=any(ch.isdigit() for ch in cue['line'])
+            cue['speed']=round(rate+{'hook':.025,'proof':0,'payoff':-.045,'close':-.025}[cue['role']]-(.025 if dense else 0),3)
+        spoken=spoken_text(cue['line'])
+        key=hashlib.sha256(str((cue['voice'],spoken,cue['speed'])).encode()).hexdigest()
         path=folder/(key+'.npy')
-        if not path.exists():
-            if engine is None:
-                engine=Kokoro.from_session(ort.InferenceSession(str(CACHE/'kokoro-v1.0.onnx'),opts,
-                    providers=['CPUExecutionProvider']),str(CACHE/'voices-v1.0.bin'))
-            data,sr=engine.create(cue['line'],voice=cue['voice'],speed=cue['speed'],lang='en-us')
-            if sr!=24000 or not np.isfinite(data).all() or np.max(abs(data))<.02:
-                raise ValueError('Bad voice take')
-            idx=np.where(np.abs(data)>.007)[0]
-            data=data[max(0,idx[0]-600):idx[-1]+1800]
-            np.save(path,data)
-        x=resample_poly(np.load(path,allow_pickle=False),2,1)
+        if recorded:
+            sr,raw=wavfile.read(recordings/(key_name(j)))
+            if sr not in (24000,44100,48000) or raw.dtype!=np.int16 or raw.ndim!=1 or not .35*sr<=len(raw)<=15*sr:
+                raise ValueError('Use mono PCM16 WAV, 24/44.1/48 kHz, 0.35 to 15 seconds')
+            data=raw.astype(float)/32768
+            if np.max(abs(data))>=.999 or data.std()<.004:
+                raise ValueError('Clipping or quiet recording')
+            x=resample_poly(clean_take(data,sr),RATE,sr)
+            cue.update(voice='recorded',speed=1.)
+        else:
+            def generate():
+                nonlocal engine
+                if engine is None:
+                    from kokoro_onnx import Kokoro
+                    import onnxruntime as ort
+                    opts=ort.SessionOptions()
+                    opts.intra_op_num_threads=3
+                    opts.inter_op_num_threads=1
+                    engine=Kokoro.from_session(ort.InferenceSession(str(CACHE/'kokoro-v1.0.onnx'),opts,
+                        providers=['CPUExecutionProvider']),str(CACHE/'voices-v1.0.bin'))
+                return engine.create(spoken,voice=cue['voice'],speed=cue['speed'],lang='en-us')
+            x=resample_poly(neural_take(path,generate),2,1)
         x=sosfilt(butter(2,78,fs=RATE,btype='highpass',output='sos'),x)
         x+=.06*sosfilt(butter(2,[1600,5600],fs=RATE,btype='bandpass',output='sos'),x)
+        x=de_ess(x)
         x=np.tanh(x*(.18/(np.mean(x*x)**.5+1e-6)))
         if cue.get('role') and len(x)>RATE:
             # Even out breathy/sustained phrases without shifting pitch or stereo position.
-            from scipy.ndimage import uniform_filter1d
             level=np.sqrt(np.maximum(0,uniform_filter1d(x*x,RATE//10)))
             x*=np.clip((.155/(.001+level))**.36,.75,1.19)
         x[:300]*=np.linspace(0,1,300)
         x[-600:]*=np.linspace(1,0,600)
-        frames=math.ceil(max(cue['minimum'],len(x)/RATE+.36)*fps)
+        pause=.36
+        if cue.get('role'):
+            pause=.53 if question else .48 if cue['role']=='payoff' else .31
+        frames=math.ceil(max(cue['minimum'],len(x)/RATE+pause)*fps)
         cue.update(start=pos,frames=frames,voice_seconds=round(len(x)/RATE,3))
         takes.append(x)
         pos+=frames
@@ -87,7 +168,13 @@ def mix(plan,takes,path):
     voice=np.zeros(total)
     music=np.zeros((total,2))
     fx=np.zeros_like(music)
-    rng=np.random.default_rng(772)
+    seed=hashlib.sha256('\n'.join(c.get('line','') for c in plan['cues']).encode()).digest()
+    rng=np.random.default_rng(int.from_bytes(seed[:4],'big'))
+    # Stable reprises for each script, different harmonic arcs across episodes.
+    roots=((73.416,58.27,65.406,55),(73.416,87.307,58.27,65.406),
+           (73.416,65.406,49,58.27),(73.416,55,58.27,49))[seed[4]%4]
+    motif=((6,4,8,4.5),(4,4.5,6,8),(8,6,4,6))[seed[5]%3]
+    sparse=plan.get('tone')=='warm' or plan.get('cut')=='macro'
     tau=2*np.pi
     def put(track,at,x,pan=0):
         i=int(at*sr)
@@ -111,10 +198,16 @@ def mix(plan,takes,path):
         wind=sosfilt(butter(2,[240,3200],btype='bandpass',fs=sr,output='sos'),rng.normal(size=len(t)))
         put(fx,at-.37,.14*wind*np.exp(-((t-.32)/.114)**2),pan)
     cues=plan['cues']
+    if len(takes)!=len(cues):
+        raise ValueError('Missing dialogue take')
     starts={c['shot']:c['start']/plan['fps'] for c in cues}
     for c,x in zip(cues,takes):
         at=starts[c['shot']]
         i=round((at+.125)*sr)
+        if len(x)<1 or not np.isfinite(x).all() or np.std(x)<.005:
+            raise ValueError('Silent or invalid dialogue')
+        if i+len(x)>round((c['start']+c['frames'])*sr/plan['fps']):
+            raise ValueError('Dialogue exceeds shot')
         voice[i:i+len(x)]=x
         if c['shot'] in ('both','a','b','product','review','end'):
             swipe(at,(-1)**c['frames']*.59)
@@ -195,23 +288,26 @@ def mix(plan,takes,path):
             continue
         if plan.get('cut') and release-.7<at<release:
             continue
-        root=[73.416,58.27,65.406,55][(j//4)%4]*2**(transposition/12)
+        root=roots[(j//4)%4]*2**(transposition/12)
         t=clock(beat*2.6)
         if j%2==0:
             env=np.sin(np.pi*t/t[-1])**2
             for k,r in enumerate([1,2,3,4.5]):
                 put(music,at,.041*env*np.sin(tau*(root*r+.13*k)*t),.37*(k-1.5))
-        if at<starts['end']:
+        if at<starts['end'] and (not sparse or j%2==0):
             put(music,at,.15*np.sin(tau*(51*t+2*(1-np.exp(-60*t))))*np.exp(-12*t))
             for k in range(2):
                 high=np.diff(rng.normal(size=len(t)),prepend=0)
                 put(music,at+k*.5*beat,.019*high*np.exp(-82*t),.54*(-1)**k)
-            hz=root*[6,4,8,4.5][j%4]
+            hz=root*motif[j%4]
             put(music,at+.75*beat,.042*np.sin(tau*hz*t)*(1-np.exp(-600*t))*np.exp(-8*t),.41*(-1)**j)
     # Voice-following bed duck with lookahead at 10ms resolution.
     level=np.max(abs(np.pad(voice,(0,(-total)%480))).reshape(-1,480),axis=1)
     env=np.convolve(np.minimum(1,level*5),np.ones(23)/23,mode='same')
     duck=1-.44*np.interp(np.arange(total)/480+4,np.arange(len(env)),env)
-    mix=.90*voice[:,None]+(.80*music+.58*fx)*duck[:,None]
-    mix[-sr//2:]*=np.linspace(1,0,sr//2)[:,None]
+    # Fade the score independently so that the final spoken phrase stays clear.
+    bed=(.80*music+.58*fx)*duck[:,None]
+    fade=min(sr//2,total)
+    bed[-fade:]*=np.linspace(1,0,fade)[:,None]
+    mix=.90*voice[:,None]+bed
     wavfile.write(path,sr,np.int16(30500*np.tanh(mix)))

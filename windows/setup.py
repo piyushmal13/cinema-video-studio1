@@ -60,11 +60,30 @@ def install():
     if STATE.is_file():
         try: state=json.loads(STATE.read_text(encoding='utf8'))
         except (OSError,ValueError): state={}
+    if not isinstance(state,dict) or not PY.is_file():
+        state={}
     if not PY.exists():
         subprocess.run([sys.executable,'-m','venv',str(HOME/'venv')],check=True)
     if state.get('version')!=STUDIO_VERSION or state.get('requirements_sha256')!=digest:
         subprocess.run([str(PY),'-m','pip','install','--only-binary=:all:','-r','ifx/requirements.txt','pywin32>=308',LLAMA_WHEEL],cwd=HOME,check=True)
-        STATE.write_text(json.dumps({'version':STUDIO_VERSION,'requirements_sha256':digest}),encoding='utf8')
+        temp=STATE.with_suffix('.tmp')
+        temp.write_text(json.dumps({'version':STUDIO_VERSION,'requirements_sha256':digest}),encoding='utf8')
+        temp.replace(STATE)
+    # pywin32, OpenGL and the pairing dependencies live only in the installed venv.
+    if Path(sys.executable).resolve()!=PY.resolve():
+        subprocess.run([str(PY),str(HERE/'setup.py'),'activate'],cwd=HOME,check=True)
+        return
+    activate()
+
+
+def activate():
+    try:
+        status=subprocess.run([str(PY),'-m','ifx.compat'],cwd=HOME,timeout=70,check=False).returncode
+    except (OSError,subprocess.TimeoutExpired):
+        status=1
+    if status:
+        print('AI planning needs attention. Start Ollama and run windows/Connect-Qwen.cmd. '
+              'You can still use journal test research=off.')
     shell=configure_shortcuts()
     if (HOME/'device.dat').is_file():
         start_worker(shell)
@@ -93,4 +112,9 @@ def pair_new(shell=None):
 
 
 if __name__=='__main__':
-    pair_new() if sys.argv[1:]==['pair'] else install()
+    if sys.argv[1:]==['activate']:
+        activate()
+    elif sys.argv[1:]==['pair']:
+        pair_new()
+    else:
+        install()

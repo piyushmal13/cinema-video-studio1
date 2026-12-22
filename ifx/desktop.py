@@ -11,7 +11,7 @@ from .assets import ROOT
 def main():
     app=tk.Tk()
     app.title('IFX Trades   /   Film Studio')
-    app.geometry('820x735')
+    app.geometry('900x755')
     app.minsize(730,675)
     bg='#101218'
     ink='#f9f9fa'
@@ -43,23 +43,29 @@ def main():
     state={}
     def start_worker():
         if not (ROOT/'device.dat').is_file():
-            status.config(text='Pair first. Run Install.cmd, choose Y and use /pairwindows.')
+            status.config(text='Run Install.cmd. Pair only if requested.')
             return
         subprocess.Popen([sys.executable.replace('pythonw.exe','python.exe'),'-m','ifx.login'],
                          cwd=ROOT,creationflags=subprocess.CREATE_NEW_CONSOLE)
         status.config(text='Worker launch requested. Check the renderer console for idle or sent.')
     def pick():
-        files=filedialog.askopenfilenames(title='One approved image per shot, in filename order',
-                                        filetypes=[('Product photos','*.png *.jpg *.jpeg *.webp')])
+        files=filedialog.askopenfilenames(title='One approved still or video per shot, in filename order',
+                                        filetypes=[('Approved media','*.png *.jpg *.jpeg *.webp *.mp4 *.mov *.webm')])
         state['plates']=sorted(files)[:15]
-        status.config(text=f"{len(state['plates'])} images for the next custom film, sorted by filename. Cancel selection to clear.")
+        status.config(text=f"{len(state['plates'])} files for the next custom film, sorted by filename. Cancel selection to clear.")
+    def example():
+        mode.set('film')
+        state.pop('plates',None)
+        brief.delete('1.0','end')
+        brief.insert('1.0','journal test voice=female cut=friction research=off')
+        status.config(text='Seven wins example ready. Render to hear the narration.')
     def library():
         folder=ROOT/'out'/'windows'
         folder.mkdir(parents=True,exist_ok=True)
         os.startfile(folder)
     row=tk.Frame(app,bg=bg)
     row.pack(fill='x',padx=36,pady=6)
-    for name,fn in [('Start Telegram worker',start_worker),('Telegram renders',library),('Product images',pick)]:
+    for name,fn in [('Start Telegram worker',start_worker),('Telegram renders',library),('Photos + video',pick),('Seven wins',example)]:
         tk.Button(row,text=name,command=fn,bg='#373b46',fg=ink,relief='flat',font=('Segoe UI',11)).pack(side='left',padx=5)
     def tick():
         proc=state['proc']
@@ -92,7 +98,7 @@ def main():
             (folder/'plates.json').write_text(json.dumps(state.pop('plates')),encoding='utf8')
         with (folder/'studio.log').open('w',encoding='utf8') as log:
             state['proc']=subprocess.Popen([sys.executable,'-u','-m','ifx.render','--master','--output',str(folder)],
-                env={**os.environ,'PROMPT':prompt,'IFX_CPU_PLAN':'1','IFX_LOCAL_ONLY':'1','IFX_PLAN_AI':'0'},
+                env={**os.environ,'PROMPT':prompt,'IFX_SELECTED_MEDIA':str(int((folder/'plates.json').exists())),'IFX_CPU_PLAN':'1','IFX_LOCAL_ONLY':'1','IFX_PLAN_AI':'0'},
                 cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         state['folder']=folder
         run.config(state='disabled')

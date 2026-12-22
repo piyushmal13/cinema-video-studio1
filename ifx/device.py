@@ -79,6 +79,25 @@ def produce(folder,brief):
     raise ValueError('Delivery file too large')
 
 
+def failure_code(folder,exc):
+    # Only publish known categories. Logs can contain confidential brief text.
+    try:
+        with (folder/'studio.log').open('rb') as fh:
+            fh.seek(max(0,fh.seek(0,2)-8192))
+            tail=fh.read()
+    except OSError:
+        tail=b''
+    for marker,reason in [(b'Local planner unavailable', 'Run_Connect-Qwen'),
+                          (b'Human narration required', 'Recording_required'),
+                          (b'Incomplete human narration','Missing_voice_takes'),
+                          (b'Spoken script exceeds','Script_too_long'),
+                          (b'Script did not pass','Editorial_review_failed'),
+                          (b'0xc000001d','Native_CPU_error')]:
+        if marker in tail:
+            return reason
+    return type(exc).__name__
+
+
 def once(url,key):
     response=request(url,key,'next')
     if response.status_code==204:
@@ -104,7 +123,7 @@ def once(url,key):
         if folder.is_dir():
             with (folder/'studio.log').open('a',encoding='utf8') as log:
                 print('Production stopped:',type(exc).__name__,file=log)
-        mark(url,key,ident,'failed',type(exc).__name__)
+        mark(url,key,ident,'failed',failure_code(folder,exc))
         return 'failed '+ident
     mark(url,key,ident,'uploading')
     with video.open('rb') as f:

@@ -44,3 +44,38 @@ Under %LOCALAPPDATA%\\IFX Studio\\out look in windows\\JOB or desktop\\TIMESTAMP
 **direction.json** contains selected copy, timings, research, voices and media URLs. Keep it private. **audit.json** records frame and audio checks. **studio.log** helps diagnose a failed render. A failed production is removed from the pending queue. Fix the source, disk, driver or script issue and resend. Upload failures retry from an approved master while the job remains available. Single-device polling and eventually consistent storage can delay status or deliver duplicates if a receipt is lost. Closing the console pauses polling. No remote shell or bot token is installed on the PC.
 
 The PC is configured with a 12 GB working budget, eight CPU threads and an 8,192-token local planning context on a 16 GB machine. This is a ceiling for concurrent planning and render work, not a request to consume every free byte. Leaving headroom prevents Windows, the graphics driver and FFmpeg from competing with the model.
+
+## December Windows update
+
+Run windows/Install.cmd after extracting the entire folder. Close older renderer windows first. Keep the existing LocalAppData folder. The Seven wins button fills the editor with a worked example that needs no planning model. The standalone windows/Seven-Wins.cmd renders the same example at 30 fps. In Telegram send the following as a fresh job for the 60 fps master.
+
+    seven wins voice=female cut=friction research=off
+
+The local renderer saves final.mp4, captions.srt, direction.json and audit.json in its output folder. Captions follow measured speech intervals at sentence level. Check every upload for accuracy, pronunciation and rights. The renderer never posts to social media.
+
+### If planning fails
+
+Use windows/Check.cmd. Windows probes the native library in a subprocess and also isolates each inference pass. If native initialization or inference fails, the planner tries the local Ollama service on 127.0.0.1 port 11434. Install and start Ollama if needed and run windows/Connect-Qwen.cmd once. It creates or replaces ifx-studio-qwen:local using verified Qwen weights. Allow several GB of free disk space and enough RAM to run a 4B quantized model. If missing, weights download from Hugging Face. Wait for the local inference check to pass before resubmitting a custom job. No private pairing file is needed for troubleshooting.
+
+### Real footage and narration
+
+In the desktop editor choose Photos + video and select approved JPG, PNG, WebP, MP4, MOV or WebM files in filename order for a custom brief. Each file occupies one pre-logo shot. Clips use the first 15 seconds at most and their original audio is muted. The last frame holds if a clip ends early. Fixed lessons use their own graphics. Use research=off and omit links for private briefs.
+
+For a human read, record the exact lines in direction.json as 01.wav, 02.wav and so on. Use mono 16-bit PCM at 24, 44.1 or 48 kHz. Place all takes inside the installed narration folder in a subfolder named for narration_id. Reuse the same script. To retain an exact custom script, copy its direction.json to a fresh output folder as plan.json and run the following from the installed Studio directory, with any approved media reselected as needed.
+
+    set IFX_LOCAL_ONLY=1
+    set IFX_REQUIRE_RECORDING=1
+    venv\Scripts\python.exe -m ifx.render --master --planned --output out\recorded
+
+Only use your own previously generated plans. Incomplete recordings stop the render. Without a matching narration directory the default is synthetic Kokoro narration. Remove the recording requirement to restore that default.
+
+### Feedback and rollback
+
+Log actual reach, watch time, length, shares and saves in insights.csv using the cut from direction.json. The existing selector starts using a style after two qualifying observations with at least 200 reach each. It also avoids recently completed cuts. This is a local heuristic. Social account analytics are not fetched automatically.
+
+For rollback stop the worker, reinstall the previously extracted release, and keep device.dat and your output folders. The prior code ignores the new optional modules. Run the targeted Python tests from the repository root using the renderer requirements installed in an isolated environment.
+
+    python -m unittest discover -s tests -p "test_*upgrade.py"
+    python -m unittest discover -s tests -p "test_ifx.py"
+    python -m unittest discover -s tests -p "test_windows_direction.py"
+    python -m unittest discover -s tests -p "test_studio_finish.py"

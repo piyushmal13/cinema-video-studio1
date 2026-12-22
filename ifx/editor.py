@@ -19,7 +19,7 @@ def edit(text,ask=None):
     brief=re.sub(r'\b(?:voice=(?:female|male|duet)|tone=(?:warm|energy|natural))\b','',text,flags=re.I).strip()
     local=os.getenv('IFX_LOCAL_ONLY')=='1'
     if local:
-        from .direction import choose,remember
+        from .direction import choose
         decision,brief,recent=choose(brief)
     page=None
     if url:
@@ -41,10 +41,9 @@ def edit(text,ask=None):
                 tone='energy'
             for i,cue in enumerate(plan['cues']):
                 cue['role']='hook' if not i else 'close' if i==len(plan['cues'])-1 else 'payoff' if i==len(plan['cues'])-2 else 'proof'
-        remember(decision,plan)
     plan.update(performance=profile,tone=tone,tight=not bool(re.search(r'\d+\s*(?:sec|s\b|सेकंड)',brief,re.I)))
-    auto_search=local and 'research=off' not in text.lower() and 'search=off' not in text.lower()
-    if not page and not plan.get('method') and (auto_search or os.getenv('GITHUB_ACTIONS')=='true') and not ask:
+    auto_search=local and os.getenv('IFX_SELECTED_MEDIA')!='1' and 'research=off' not in text.lower() and 'search=off' not in text.lower()
+    if not page and not plan.get('method') and 'ledger' not in plan['cues'][0] and (auto_search or os.getenv('GITHUB_ACTIONS')=='true') and not ask:
         # Query only a short, public topic from the approved script.
         idea=plan['title']
         if re.fullmatch(r'[A-Za-z0-9 -]{3,68}',idea):
@@ -56,7 +55,7 @@ def edit(text,ask=None):
     if page:
         plan['media']=match(page,plan['cues'])
     if re.search(r'\b(?:must use|require) (?:photos|media|footage)\b',brief,re.I):
-        if not plan.get('media'):
+        if not plan.get('media') and os.getenv('IFX_SELECTED_MEDIA')!='1':
             raise ValueError('No matching source media')
         plan['require_media']=True
     return plan

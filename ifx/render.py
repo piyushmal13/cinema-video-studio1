@@ -75,14 +75,17 @@ def render(brief,folder,master=False,plan=None):
             model.cache_clear()
     takes=synthesize(plan,60 if master else 30)
     (folder/'direction.json').write_text(json.dumps(plan,indent=2),encoding='utf8')
+    from .finishing import captions,prepare_media
+    (folder/'captions.srt').write_text(captions(plan),encoding='utf8')
     wav=folder/'mix.wav'
     mix(plan,takes,wav)
     film=Film(plan,master)
     selection=folder/'plates.json'
-    if selection.exists() and os.getenv('IFX_LOCAL_ONLY')=='1' and not plan.get('method'):
-        from .plates import prepare
-        film.plates=prepare(json.loads(selection.read_text(encoding='utf8'))[:15])
-    if plan.get('media') and not film.plates:
+    if selection.exists() and os.getenv('IFX_LOCAL_ONLY')=='1':
+        if plan.get('method') or 'ledger' in plan['cues'][0]:
+            raise ValueError('Use a custom brief for selected media. Preset lessons have fixed graphics.')
+        film.web=prepare_media(json.loads(selection.read_text(encoding='utf8')),folder,exe,len(plan['cues'])-1)
+    if plan.get('media') and not film.web:
         from .sources import load_assets
         film.web=load_assets(plan,folder,exe)
         print('Source shots loaded:',sorted(film.web),flush=True)
@@ -106,9 +109,18 @@ def render(brief,folder,master=False,plan=None):
         enc.stdin.close()
         if enc.wait():
             raise RuntimeError('Encoder failed')
+    for asset in film.web.values():
+        if hasattr(asset,'release'):
+            asset.release()
     result=audit(tmp,plan,exe)
     (folder/'audit.json').write_text(json.dumps(result))
     tmp.replace(folder/'final.mp4')
+    if plan.get('cut') and os.getenv('IFX_LOCAL_ONLY')=='1':
+        from .direction import remember
+        try:
+            remember(plan,plan)
+        except OSError:
+            print('Could not update local cut history')
     return result
 
 

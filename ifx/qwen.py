@@ -4,7 +4,11 @@ import secrets
 import hashlib
 import json
 import os
+import sys
+import subprocess
+import tempfile
 from urllib.request import urlopen
+from pathlib import Path
 from .assets import CACHE
 
 MODEL='Qwen3-4B-Q4_K_M.gguf'
@@ -16,14 +20,26 @@ def model_path():
     CACHE.mkdir(exist_ok=True)
     dest=CACHE/MODEL
     if not dest.exists():
-        tmp=dest.with_suffix('.partial')
-        with urlopen(URL,timeout=180) as remote, tmp.open('wb') as out:
-            while chunk:=remote.read(2**20):
-                out.write(chunk)
-        tmp.replace(dest)
-    with dest.open('rb') as fp:
-        if hashlib.file_digest(fp,'sha256').hexdigest()!=SHA:
-            raise ValueError('Invalid Qwen weights')
+        # Never publish a partial or corrupt download. Desktop and worker may race.
+        tmp=None
+        try:
+            checksum=hashlib.sha256()
+            with tempfile.NamedTemporaryFile(dir=CACHE,delete=False) as out:
+                tmp=Path(out.name)
+                with urlopen(URL,timeout=180) as remote:
+                    while chunk:=remote.read(2**20):
+                        checksum.update(chunk)
+                        out.write(chunk)
+            if checksum.hexdigest()!=SHA:
+                raise ValueError('Invalid Qwen download')
+            tmp.replace(dest)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+    else:
+        with dest.open('rb') as fp:
+            if hashlib.file_digest(fp,'sha256').hexdigest()!=SHA:
+                raise ValueError('Invalid Qwen weights')
     return dest
 
 
@@ -59,6 +75,31 @@ def schemas(count):
 
 
 def ask(stage,system,user,count):
+    from .compat import native,local_chat,isolated
+    global _failed
+    if sys.platform!='win32':
+        return _infer(stage,system,user,count)
+    if native() and not _failed:
+        try:
+            answer=isolated(stage,system,user,count)
+            print('Qwen CPU pass:',stage,flush=True)
+            return answer
+        except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired) as exc:
+            print('Switching to local Ollama:',type(exc).__name__,flush=True)
+            _failed=True
+    return local_chat(stage,system,user,schemas(count)[stage])
+
+
+_failed=False
+
+
+def run_child():
+    request=json.load(sys.stdin.buffer)
+    answer=_infer(*request)
+    sys.stdout.write(json.dumps(answer))
+
+
+def _infer(stage,system,user,count):
     from llama_cpp import LlamaGrammar
     schema=schemas(count)[stage]
     grammar=LlamaGrammar.from_json_schema(json.dumps(schema),verbose=False)
@@ -67,5 +108,4 @@ def ask(stage,system,user,count):
             '<|im_start|>user\n'+clean+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n')
     result=model().create_completion(prompt,grammar=grammar,max_tokens=2800 if stage=='draft' else 470,
                                      temperature=.38,stop=['<|im_end|>'])
-    print('Qwen CPU pass:',stage,flush=True)
     return json.loads(result['choices'][0]['text'])

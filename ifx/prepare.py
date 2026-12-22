@@ -12,6 +12,8 @@ def portable(plan):
                                         for c in plan['cues']], 'target':plan['target'],'method':plan.get('method')}
     else:
         result={'kind':'tradebook','hook':plan['hook']}
+    if plan.get('cues') and 'ledger' in plan['cues'][0]:
+        result['journal']=True
     for key in ('media','performance','tone','tight','require_media'):
         if key in plan:
             result[key]=plan[key]
@@ -39,6 +41,12 @@ def unpack(data):
     opts={k:data[k] for k in ('media','performance','tone','tight','require_media') if k in data}
     if opts.get('performance','male') not in ('male','female','duet') or opts.get('tone','natural') not in ('energy','warm','natural'):
         raise ValueError('Invalid performance')
+    if data.get('journal') is True:
+        from .journal_cut import plan
+        journal=plan()
+        if shots!=portable(journal)['shots'] or media:
+            raise ValueError('Journal script does not match graphics')
+        return dict(journal,**opts)
     return dict(**opts,kind='custom',palette=palette,target=data['target'],method=data.get('method'),cues=[
         dict(shot='scene'+str(i),speed=1.08 if data.get("method")=="calculated_recovery" else 1.04,minimum=1.65,**{k:c[k] for k in
             ('voice','line','visual','hero','first','second')}) for i,c in enumerate(shots)])
