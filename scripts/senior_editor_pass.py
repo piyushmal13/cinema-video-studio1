@@ -137,6 +137,7 @@ def apply_editor_pass(
     identity: Any = None,
     *,
     allow_gemini: bool = True,
+    protect_visual_queries: bool = False,
 ) -> dict[str, Any]:
     """Critique and bounded-repair a storyboard; attach notes to it."""
     critique = None
@@ -154,7 +155,10 @@ def apply_editor_pass(
             continue
         if not 0 <= index < len(scenes) or not isinstance(scenes[index], dict):
             continue
-        for field in ("headline", "kicker", "visualQuery"):
+        fields = ("headline", "kicker") if protect_visual_queries else (
+            "headline", "kicker", "visualQuery"
+        )
+        for field in fields:
             value = repair.get(field)
             if isinstance(value, str) and 1 <= len(value.strip()) <= 180:
                 scenes[index][field] = re.sub(r"\s+", " ", value).strip()
