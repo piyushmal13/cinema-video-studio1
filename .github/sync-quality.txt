@@ -1,1 +1,1 @@
-trigger final quality sync 2026-12-22
+trigger media-first script sync 2026-12-22
