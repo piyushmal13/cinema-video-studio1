@@ -841,7 +841,7 @@ export default {
     const studioBrief = useContext ? `Revise this earlier brief:\n${promptContext}\nNew direction:\n${prompt}` : prompt;
     const studio = Boolean(env.TELEGRAM_WEBHOOK_SECRET && env.ALLOWED_CHAT_ID &&
       message.chat.type === "private" && String(message.from?.id) === chatId &&
-      !reference && format === "vertical" && !["movie","cinema","story"].includes(selectedMode) &&
+      !reference && !/\bscript\s*:/i.test(prompt) && format === "vertical" && !["movie","cinema","story"].includes(selectedMode) &&
       (!seconds || (+seconds[1] >= 18 && +seconds[1] <= 60)) &&
       !/\b(?:\d+\s*min(?:ute)?s?|live (?:price|news|market)|today.s news|verbatim|exact script|(?:hindi|hinglish) (?:voice|audio|narration)|(?:speak|narrate|voice(?:over)?) in (?:hindi|hinglish))\b|हिंदी (?:आवाज़|वॉइस)/i.test(prompt) &&
       studioBrief.length <= 1794);

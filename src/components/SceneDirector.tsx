@@ -8,7 +8,7 @@ import {
 } from 'remotion';
 import type { SceneItem, VisualTreatment } from '../types';
 import { readableTextColor } from '../utils/color';
-import { GlassWidgets, MinimalKinetic, StudioConsole } from './ShortFormEffects';
+import { MinimalKinetic } from './ShortFormEffects';
 import {
   DashboardGrid,
   DemoCTA,
@@ -84,31 +84,6 @@ const treatmentFor = (scene: SceneItem): VisualTreatment => {
       return 'documentary_lower_third';
   }
 };
-
-const SceneNumber: React.FC<{
-  index: number;
-  count?: number;
-  color: string;
-  isLandscape?: boolean;
-}> = ({ index, count, color, isLandscape = false }) => (
-  <div style={{
-    position: 'absolute',
-    top: isLandscape ? '5.5%' : '7.5%',
-    right: isLandscape ? '5%' : '6%',
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 6,
-    font: '700 11px "JetBrains Mono", monospace',
-    letterSpacing: '0.2em',
-    color,
-    opacity: 0.72,
-    zIndex: 28,
-    pointerEvents: 'none',
-  }}>
-    <span>{String(index + 1).padStart(2, '0')}</span>
-    {count ? <span style={{ opacity: 0.45 }}>/ {String(count).padStart(2, '0')}</span> : null}
-  </div>
-);
 
 const formatStampPrice = (value: number, symbol: string): string => {
   if (symbol.endsWith('JPY')) return value.toFixed(3);
@@ -201,37 +176,6 @@ const MarketStamp: React.FC<{ scene: SceneItem; isLandscape?: boolean }> = ({
         {source}{stampTime ? ` · ${stampTime}` : ''}
         {scene.newsSource && scene.newsSource !== source ? ` · ${scene.newsSource}` : ''}
       </div>
-    </div>
-  );
-};
-
-const GhostIndex: React.FC<{
-  index: number;
-  color: string;
-  size: number;
-  side: 'left' | 'right';
-}> = ({ index, color, size, side }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const p = reveal(frame, fps, 2, 24, 70);
-  const edge = side === 'right' ? { right: '-2%' } : { left: '-2%' };
-  return (
-    <div style={{
-      position: 'absolute',
-      bottom: '-4%',
-      ...edge,
-      font: `900 ${size}px "Montserrat", "Arial Black", sans-serif`,
-      lineHeight: 0.72,
-      letterSpacing: '-0.08em',
-      color: 'transparent',
-      WebkitTextStroke: `1.5px ${color}26`,
-      opacity: p,
-      transform: `translateY(${(1 - p) * 28}px)`,
-      pointerEvents: 'none',
-      userSelect: 'none',
-      zIndex: 0,
-    }}>
-      {String(index + 1).padStart(2, '0')}
     </div>
   );
 };
@@ -499,7 +443,7 @@ const BulletList: React.FC<{
               font: '800 11px "JetBrains Mono", monospace',
               flexShrink: 0,
               marginTop: 3,
-            }}>{String(index + 1).padStart(2, '0')}</span>
+            }}>•</span>
             <span style={{ overflowWrap: 'break-word' }}>{item}</span>
           </div>
         );
@@ -611,22 +555,11 @@ const SceneDirectorInner: React.FC<Props> = ({
     pointerEvents: 'none',
   };
 
-  const sceneNumber = (
-    <SceneNumber index={sceneIndex} count={sceneCount} color={themeColor} isLandscape={isLandscape} />
-  );
 
-  // 0. Reverse-engineered short-form effects: one quiet word, glass data
-  // widgets, and the chat/console meta frame. They are reserved for scenes the
-  // visual director explicitly assigns so the film keeps a variety grammar.
-  if (treatment === 'minimal_kinetic') {
+  if (['minimal_kinetic','glass_widgets','studio_console'].includes(treatment)) {
     return <MinimalKinetic scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
   }
-  if (treatment === 'glass_widgets') {
-    return <GlassWidgets scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
-  }
-  if (treatment === 'studio_console') {
-    return <StudioConsole scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
-  }
+
   if (treatment === 'floating_panels') {
     return <FloatingPanels scene={scene} themeColor={themeColor} isLandscape={isLandscape} />;
   }
@@ -708,7 +641,6 @@ const SceneDirectorInner: React.FC<Props> = ({
         zIndex: 25,
         pointerEvents: 'none',
       }}>
-        <GhostIndex index={sceneIndex} color={themeColor} size={isLandscape ? 300 : 360} side={align} />
         <div style={{
           position: 'absolute',
           width: isLandscape ? '42%' : '66%',
@@ -732,7 +664,7 @@ const SceneDirectorInner: React.FC<Props> = ({
           boxShadow: `0 0 30px ${themeColor}55`,
         }} />
         <div style={{ width: '100%', maxWidth, paddingLeft: align === 'left' ? 24 : 0, paddingRight: align === 'right' ? 24 : 0 }}>
-          <AnimatedKicker color={themeColor} align={align}>{kicker || 'THE TURN'}</AnimatedKicker>
+          <AnimatedKicker color={themeColor} align={align}>{kicker}</AnimatedKicker>
           <AnimatedHeadline
             text={title}
             size={Math.max(50, Math.min(isLandscape ? 98 : 88, fittedTitleSize * 1.62))}
@@ -763,7 +695,6 @@ const SceneDirectorInner: React.FC<Props> = ({
         zIndex: 25,
         pointerEvents: 'none',
       }}>
-        <GhostIndex index={sceneIndex} color={themeColor} size={isLandscape ? 250 : 300} side="right" />
         <div style={{ maxWidth: maxWidth * 0.86, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <div style={{
             width: 46,
@@ -778,7 +709,7 @@ const SceneDirectorInner: React.FC<Props> = ({
           }}>
             <div style={{ width: 7, height: 7, borderRadius: '50%', background: themeColor }} />
           </div>
-          <AnimatedKicker color={themeColor} align="center">{kicker || 'END FRAME'}</AnimatedKicker>
+          <AnimatedKicker color={themeColor} align="center">{kicker}</AnimatedKicker>
           <AnimatedHeadline
             text={title}
             size={Math.max(40, Math.min(isLandscape ? 78 : 72, fittedTitleSize * 1.24))}
@@ -789,12 +720,6 @@ const SceneDirectorInner: React.FC<Props> = ({
           />
           <AnimatedRule color={themeColor} width={110} align="center" />
           <Subline size={smallSize} align="center" maxWidth={maxWidth * 0.72}>{subline}</Subline>
-          <div style={{
-            marginTop: 22,
-            font: '700 10px "JetBrains Mono", monospace',
-            letterSpacing: '0.34em',
-            color: 'rgba(203,213,225,0.62)',
-          }}>END / {String(sceneIndex + 1).padStart(2, '0')}</div>
         </div>
         <ProgressLine color={themeColor} width={100} />
       </AbsoluteFill>
@@ -807,13 +732,6 @@ const SceneDirectorInner: React.FC<Props> = ({
     const hasItems = items.length > 0;
     return (
       <>
-        {sceneNumber}
-        <GhostIndex
-          index={sceneIndex}
-          color={themeColor}
-          size={isLandscape ? 300 : 360}
-          side={align === 'right' ? 'right' : 'left'}
-        />
         <div style={{
           ...shell,
           top: hasItems ? (isLandscape ? '7%' : '10%') : '50%',
@@ -821,7 +739,7 @@ const SceneDirectorInner: React.FC<Props> = ({
           padding: isLandscape ? '0 7%' : '0 6%',
         }}>
           <div style={{ maxWidth: maxWidth * 0.9 }}>
-          <AnimatedKicker color={themeColor}>{kicker}{kicker ? ' / SYSTEM FLOW' : ''}</AnimatedKicker>
+          <AnimatedKicker color={themeColor}>{kicker}</AnimatedKicker>
           <AnimatedHeadline
             text={title}
             size={fittedTitleSize}
@@ -875,7 +793,7 @@ const SceneDirectorInner: React.FC<Props> = ({
                       font: '800 11px "JetBrains Mono", monospace',
                       flexShrink: 0,
                       boxShadow: `0 0 18px ${themeColor}22`,
-                    }}>{String(index + 1).padStart(2, '0')}</div>
+                    }}>•</div>
                     <div style={{
                       flex: 1,
                       minWidth: 0,
@@ -922,7 +840,6 @@ const SceneDirectorInner: React.FC<Props> = ({
     };
     return (
       <>
-        {sceneNumber}
         <div style={{ ...shell, top: isLandscape ? '8%' : '11%', padding: isLandscape ? '0 7%' : '0 6%' }}>
           <div style={{ maxWidth: maxWidth * 0.9 }}>
           <AnimatedKicker color={themeColor}>{kicker}</AnimatedKicker>
@@ -995,13 +912,6 @@ const SceneDirectorInner: React.FC<Props> = ({
     const hasBody = bars.length > 0 || Boolean(scene.bullets?.length);
     return (
       <>
-        {sceneNumber}
-        <GhostIndex
-          index={sceneIndex}
-          color={themeColor}
-          size={isLandscape ? 300 : 360}
-          side={align === 'right' ? 'right' : 'left'}
-        />
         <div style={{
           ...shell,
           top: hasBody ? (isLandscape ? '7%' : '10%') : '50%',
@@ -1125,12 +1035,6 @@ const SceneDirectorInner: React.FC<Props> = ({
         zIndex: 25,
         pointerEvents: 'none',
       }}>
-        <GhostIndex
-          index={sceneIndex}
-          color={themeColor}
-          size={isLandscape ? 320 : 380}
-          side={right ? 'left' : 'right'}
-        />
         <div style={{
           width: isLandscape ? '48%' : '74%',
           maxWidth: maxWidth * 0.78,
@@ -1155,17 +1059,7 @@ const SceneDirectorInner: React.FC<Props> = ({
           <Subline size={smallSize} align={right ? 'right' : 'left'}>{subline}</Subline>
           <BulletList items={scene.bullets} color={themeColor} align={right ? 'right' : 'left'} />
         </div>
-        <div style={{
-          position: 'absolute',
-          ...(right ? { left: '4%' } : { right: '4%' }),
-          top: '50%',
-          transform: 'translateY(-50%)',
-          writingMode: 'vertical-rl',
-          font: '700 10px "JetBrains Mono", monospace',
-          letterSpacing: '0.32em',
-          color: `${themeColor}aa`,
-          textTransform: 'uppercase',
-        }}>SCENE {String(sceneIndex + 1).padStart(2, '0')}</div>
+
       </AbsoluteFill>
     );
   }
@@ -1179,12 +1073,6 @@ const SceneDirectorInner: React.FC<Props> = ({
     const opening = sceneIndex === 0;
     return (
       <>
-        <GhostIndex
-          index={sceneIndex}
-          color={themeColor}
-          size={isLandscape ? 320 : 380}
-          side={right ? 'left' : 'right'}
-        />
         <div style={{
           position: 'absolute',
           left: 0,
@@ -1254,13 +1142,6 @@ const SceneDirectorInner: React.FC<Props> = ({
   const photoEssay = treatment === 'photo_essay';
   return (
     <>
-      {sceneNumber}
-      <GhostIndex
-        index={sceneIndex}
-        color={themeColor}
-        size={isLandscape ? 300 : 360}
-        side={align === 'right' ? 'left' : 'right'}
-      />
       <div style={{
         position: 'absolute',
         left: isLandscape ? '7%' : '6%',
@@ -1286,7 +1167,7 @@ const SceneDirectorInner: React.FC<Props> = ({
             font: '700 9px "JetBrains Mono", monospace',
             letterSpacing: '0.3em',
             marginBottom: 7,
-          }}>FIELD NOTE / {String(sceneIndex + 1).padStart(2, '0')}</div>
+          }}></div>
         )}
         <AnimatedKicker color={themeColor} align={align}>{kicker}</AnimatedKicker>
         <AnimatedHeadline

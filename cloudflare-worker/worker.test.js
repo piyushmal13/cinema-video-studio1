@@ -750,3 +750,15 @@ test('ordinary owner briefs choose IFX Studio, preserve context and keep special
   assert.equal(events[3].client_payload.text,'/film Explain an ETF');
   assert.deepEqual(events.slice(4).map(x=>x.event_type),['telegram_video_request','telegram_video_request','ifx_film','ifx_film']);
 });
+
+test('preserves supplied SCRIPT and routes plain pit stop requests to studio',async()=>{
+  const env=filmEnv(), events=[];
+  globalThis.fetch=async(url,init)=>{
+    if(String(url).endsWith('dispatches'))events.push(JSON.parse(init.body));
+    return new Response(null,{status:200});
+  };
+  await worker.fetch(filmRequest('F1 pit stop in 32 seconds',701),env);
+  await worker.fetch(filmRequest('F1 SCRIPT: Preserve this voice.',702),env);
+  assert.equal(events[0].client_payload.text,'/film F1 pit stop in 32 seconds');
+  assert.equal(events[1].event_type,'telegram_video_request');
+});

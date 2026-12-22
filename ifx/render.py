@@ -72,6 +72,10 @@ def render(brief,folder,master=False,plan=None):
     wav=folder/'mix.wav'
     mix(plan,takes,wav)
     film=Film(plan,master)
+    selection=folder/'plates.json'
+    if selection.exists() and os.getenv('IFX_LOCAL_ONLY')=='1' and not plan.get('method'):
+        from .plates import prepare
+        film.plates=prepare(json.loads(selection.read_text(encoding='utf8'))[:15])
     tmp=folder/'rendering.mp4'
     with subprocess.Popen([exe,'-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920',
                 '-r',str(plan['fps']),'-i','-','-i',str(wav),'-c:v','libx264','-preset','slow' if master else 'medium',
