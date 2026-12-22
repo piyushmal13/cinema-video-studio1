@@ -45,6 +45,7 @@ class Film:
     def __init__(self,plan,superres=False):
         self.plan=plan
         self.plates=[]
+        self.web={}
         self.accent=ICE if plan['palette']=='silver' else GOLD
         self.tint=(.49,.81,1) if self.accent==ICE else (1,.72,.32)
         self.superres=superres
@@ -227,7 +228,10 @@ class Film:
         if self.plan.get('method')!='pit_lane':
             if self.plan.get('kind')=='custom':
                 n=self.plan['cues'].index(cue)
-                if n<len(self.plates) and cue['visual']!='brand':
+                if n in self.web:
+                    from .sources import show
+                    show(self,d,cue,t,i,n)
+                elif n<len(self.plates) and cue['visual']!='brand':
                     from .plates import compose
                     banner(d,t,cue['first'],cue['second'],self.accent)
                     compose(layer,self.plates[n],t,n)

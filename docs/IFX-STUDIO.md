@@ -62,3 +62,13 @@ Basic 22–34 second gold spread requests can use an authored example. It subtra
 3. For a mechanical English illustration send "F1 pit stop in 32 seconds" as plain text. For a trading example send "how to trade in gold Day 1". These authored lessons have different geometry. Detailed creative changes go to the planner. The paired PC renders the same approved shot plan with a larger geometry buffer. Its local document is additional to the cloud video.
 4. For a custom desktop brief choose Product images and select your approved website photos, named 01.jpg, 02.png, etc. Up to 15 pictures are sorted by filename, one per shot, excluding the outro. This option is local and only applies to a new AI-planned film. The fixed lessons and Telegram queue do not read those files.
 5. Exact scripts with SCRIPT: in ordinary messages and attached footage follow the separate media pipeline. This pipeline does not use the desktop master. Do not send private data. Use only assets you have permission to publish.
+
+### Website briefs and narration
+
+Send a public HTTPS article or product page in an ordinary private message, optionally with one sentence about your audience. For example
+
+    https://science.nasa.gov/mars/facts/ Explain Mars and its moons. voice=duet tone=energy
+
+Use voice=female, voice=male or voice=duet. Tone options are tone=warm, tone=natural and tone=energy. These change the pace and speaker assignment of synthetic English narration. Leave duration out for tighter cuts. Preserve voice tags in the message. Use "require media" to stop if no source asset can be rendered.
+
+Only share non-sensitive public URLs without private tokens. Page text is passed to the planner as evidence. The studio ranks public image and direct video candidates by page metadata and shot keywords, without executing scripts or signing in. A cloud brief without a link can search Wikipedia using the generated title. No match means procedural graphics. Sources, permissions and accuracy need human review before publication. Only use material you can republish. A paired Windows device may fetch selected assets again. Reinstall the updated package on that device before using website shots. Full scripts, attachments and specialist modes still use the separate production workflow.

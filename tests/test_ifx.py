@@ -118,3 +118,23 @@ class FilmTest(unittest.TestCase):
             draft['shots'][0]['first']=value
             with self.assertRaises(ValueError):
                 validate_shots(draft)
+
+    def test_page_director(self):
+        from ifx.editor import edit
+        from ifx.sources import Page
+        from unittest.mock import patch
+        page=Page('https://example.org/item')
+        page.feed('<title>Gold</title><script>fake</script><meta property="og:image" content="/gold.png"><img src="/logo.png"><video src="/balance.mp4"></video>')
+        answers=iter([{},story(),dict(approved=True)])
+        with patch('ifx.editor.inspect_page',return_value=page):
+            p=edit('https://example.org/item voice=female tone=energy',lambda *a:next(answers))
+        self.assertEqual(p['media']['0'],['https://example.org/gold.png',False])
+        self.assertEqual(unpack(portable(p))['performance'],'female')
+        self.assertNotIn('fake',page.copy)
+        self.assertEqual(len(page.media),2)
+
+    def test_private_urls(self):
+        from ifx.sources import address
+        for url in ('file:///tmp/a','http://example.org','https://127.0.0.1','https://[::1]','https://user@localhost','https://169.254.169.254'):
+            with self.assertRaises(ValueError):
+                address(url)

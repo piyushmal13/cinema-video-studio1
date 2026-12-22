@@ -76,6 +76,12 @@ def render(brief,folder,master=False,plan=None):
     if selection.exists() and os.getenv('IFX_LOCAL_ONLY')=='1' and not plan.get('method'):
         from .plates import prepare
         film.plates=prepare(json.loads(selection.read_text(encoding='utf8'))[:15])
+    if plan.get('media') and not film.plates:
+        from .sources import load_assets
+        film.web=load_assets(plan,folder,exe)
+        print('Source shots loaded:',sorted(film.web),flush=True)
+        if not film.web and plan.get('require_media'):
+            raise ValueError('No usable source media')
     tmp=folder/'rendering.mp4'
     with subprocess.Popen([exe,'-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920',
                 '-r',str(plan['fps']),'-i','-','-i',str(wav),'-c:v','libx264','-preset','slow' if master else 'medium',

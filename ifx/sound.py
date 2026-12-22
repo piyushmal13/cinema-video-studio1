@@ -19,9 +19,13 @@ def synthesize(plan, fps=30):
     folder.mkdir(exist_ok=True)
     pos=0
     takes=[]
-    for cue in plan['cues']:
-        # Keep a single narrator across cuts and across both renderers.
-        cue['voice']='am_michael'
+    profile=plan.get('performance','male')
+    for j,cue in enumerate(plan['cues']):
+        question=cue['line'].endswith('?')
+        lead=profile=='female' or (profile=='duet' and (question or j==0 or j==len(plan['cues'])-1))
+        cue['voice']='af_bella' if lead else 'am_michael'
+        base={'warm':1.06,'energy':1.19}.get(plan.get('tone'),1.13)
+        cue['speed']=round(base+(.045 if question else -.045 if j==len(plan['cues'])-1 else 0),3)
         key=hashlib.sha256(str((cue['voice'],cue['line'],cue['speed'])).encode()).hexdigest()
         path=folder/(key+'.npy')
         if not path.exists():
@@ -46,6 +50,8 @@ def synthesize(plan, fps=30):
         pos+=frames
     if plan.get('target'):
         target=plan['target']*fps
+        if plan.get('tight'):
+            target=min(target,pos+round(.16*fps*len(takes)))
         if pos>target:
             # Never truncate a take. Permit limited natural overrun.
             if pos>target+max(3*fps,target*.12):

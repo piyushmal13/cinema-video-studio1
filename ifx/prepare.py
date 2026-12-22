@@ -12,6 +12,9 @@ def portable(plan):
                                         for c in plan['cues']], 'target':plan['target'],'method':plan.get('method')}
     else:
         result={'kind':'tradebook','hook':plan['hook']}
+    for key in ('media','performance','tone','tight','require_media'):
+        if key in plan:
+            result[key]=plan[key]
     return dict(result,palette=plan['palette'])
 
 
@@ -26,7 +29,17 @@ def unpack(data):
     if data.get('kind')!='custom' or type(data['target']) is not int or not 18<=data['target']<=60:
         raise ValueError('Invalid master request')
     shots=validate_shots(data)
-    return dict(kind='custom',palette=palette,target=data['target'],method=data.get('method'),cues=[
+    media=data.get('media',{})
+    if not isinstance(media,dict) or len(media)>7:
+        raise ValueError('Invalid media list')
+    for key,pair in media.items():
+        if (key not in {str(i) for i in range(len(shots)-1)} or not isinstance(pair,list) or len(pair)!=2
+            or not isinstance(pair[0],str) or not pair[0].startswith('https://') or len(pair[0])>1000 or type(pair[1])!=bool):
+            raise ValueError('Invalid source')
+    opts={k:data[k] for k in ('media','performance','tone','tight','require_media') if k in data}
+    if opts.get('performance','male') not in ('male','female','duet') or opts.get('tone','natural') not in ('energy','warm','natural'):
+        raise ValueError('Invalid performance')
+    return dict(**opts,kind='custom',palette=palette,target=data['target'],method=data.get('method'),cues=[
         dict(shot='scene'+str(i),speed=1.08 if data.get("method")=="calculated_recovery" else 1.04,minimum=1.65,**{k:c[k] for k in
             ('voice','line','visual','hero','first','second')}) for i,c in enumerate(shots)])
 
