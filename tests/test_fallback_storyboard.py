@@ -86,6 +86,33 @@ class FallbackStoryboardTests(unittest.TestCase):
                 scene["visualQuery"],
             )
 
+    def test_script_headlines_and_bullets_are_complete_phrases(self):
+        script = (
+            "Ek Formula 1 car sirf 2.2 second mein rukti hai, aur chaar tyre badal jaate hain. "
+            "Yeh magic nahi, ek drilled team ka system hai. "
+            "Pehle, gunman signal par wait karta hai; car aate hi har wheel ke paas ek athlete pahunchta hai. "
+            "Phir, pneumatic wheel gun ek hi second mein purane nut ko kholta hai. "
+            "Naya tyre pehle se ready hota hai, sahi temperature aur sahi direction mein. "
+            "Team ka ek hi goal hota hai: har move pehle se practice kiya hua ho. "
+            "Isliye twenty mechanics ek body ki tarah kaam karte hain. "
+            "Race mein har tenth of a second matter karta hai. "
+            "Aur yahi discipline race jeetne aur haarne ka farq banati hai."
+        )
+        storyboard = build_script_storyboard(script, job_id="complete-phrases")
+        headlines = [scene["headline"] for scene in storyboard["scenes"]]
+        self.assertIn("Chaar tyre badal jaate hain", headlines)
+        self.assertIn("Naya tyre pehle se ready hota hai", headlines)
+        self.assertIn("Team ka ek hi goal hota hai", headlines)
+        self.assertIn("Race mein har tenth of a second matter karta hai", headlines)
+        self.assertIn("Discipline race jeetne aur haarne ka farq banati hai", headlines)
+        self.assertNotIn("Pneumatic wheel gun ek hi second mein purane", headlines)
+        self.assertIn("2.2 second mein rukti hai", " ".join(storyboard["scenes"][0]["bullets"]))
+        for scene in storyboard["scenes"]:
+            self.assertTrue(2 <= len(scene["bullets"]) <= 4, scene["bullets"])
+            for bullet in scene["bullets"]:
+                self.assertGreaterEqual(len(bullet.split()), 2)
+                self.assertNotIn(bullet.casefold(), {"pneumatic wheel gun ek hi"})
+
     def test_fallback_scenes_are_designed_graphics(self):
         # Mismatched stock photos failed the media admission gate; a degraded
         # film is an authored explainer, so every scene is a graphic.

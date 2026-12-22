@@ -353,7 +353,7 @@ def _local_direction(
         },
         "scenes": scenes[:scene_count],
         "marketing": {
-            "caption": "state this episode's concrete promise, then add context the reel cannot fit; avoid unsupported claims",
+            "caption": "",
             "hashtags": [],
             "cta": "",
             "coverIdea": "a unique, honest episode hook in the account's stable cover type and accent system; test at grid-thumbnail size",
