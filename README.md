@@ -2,6 +2,10 @@
 
 [IFX Trades film commands and Windows setup](docs/IFX-STUDIO.md)
 
+**The live Telegram route uses Windows-only production.** Install the current companion even if a previous renderer was paired. Send /status after signing in. The following cloud workflow documentation describes legacy or manually triggered tools. The production webhook has no cloud fallback.
+
+## Legacy cloud workflows
+
 Telegram-first video production built on the existing Cloudflare Worker, GitHub Actions, Python, FFmpeg, Remotion and optional Colab/Kaggle Wan worker. This upgrade improves the current pipeline incrementally rather than replacing the working infrastructure.
 
 ## Telegram prompt understanding

@@ -17,6 +17,10 @@ def edit(text,ask=None):
     profile={'woman':'female','man':'male','two voices':'duet'}.get(voice[1].lower(),voice[1].lower()) if voice else 'male'
     tone='warm' if re.search(r'\b(warm|calm|gentle)\b',text,re.I) else 'energy' if re.search(r'\b(energetic|fast|punchy|energy)\b',text,re.I) else 'natural'
     brief=re.sub(r'\b(?:voice=(?:female|male|duet)|tone=(?:warm|energy|natural))\b','',text,flags=re.I).strip()
+    local=os.getenv('IFX_LOCAL_ONLY')=='1'
+    if local:
+        from .direction import choose,remember
+        decision,brief,recent=choose(brief)
     page=None
     if url:
         target=url[0].rstrip('.,);')
@@ -27,9 +31,20 @@ def edit(text,ask=None):
     evidence=''
     if page:
         evidence=(page.title+'\n'+' '.join(dict.fromkeys(page.copy)))[:1450]
-    plan=plan_brief(brief,ask,evidence=evidence,angle=secrets.choice(ANGLES))
+    angle=decision['angle'] if local else secrets.choice(ANGLES)
+    plan=plan_brief(brief,ask,evidence=evidence,angle=angle,
+                    avoid=[item.get('hook') for item in recent] if local else ())
+    if local:
+        plan.update(decision)
+        if not plan.get('method'):
+            if plan['cut']=='clock' and tone=='natural':
+                tone='energy'
+            for i,cue in enumerate(plan['cues']):
+                cue['role']='hook' if not i else 'close' if i==len(plan['cues'])-1 else 'payoff' if i==len(plan['cues'])-2 else 'proof'
+        remember(decision,plan)
     plan.update(performance=profile,tone=tone,tight=not bool(re.search(r'\d+\s*(?:sec|s\b|सेकंड)',brief,re.I)))
-    if not page and not plan.get('method') and os.getenv('GITHUB_ACTIONS')=='true' and not ask:
+    auto_search=local and 'research=off' not in text.lower() and 'search=off' not in text.lower()
+    if not page and not plan.get('method') and (auto_search or os.getenv('GITHUB_ACTIONS')=='true') and not ask:
         # Query only a short, public topic from the approved script.
         idea=plan['title']
         if re.fullmatch(r'[A-Za-z0-9 -]{3,68}',idea):
@@ -40,8 +55,8 @@ def edit(text,ask=None):
                 print('Optional reference unavailable:',type(error).__name__)
     if page:
         plan['media']=match(page,plan['cues'])
-        if url and re.search(r'\b(?:must use|require) (?:photos|media|footage)\b',brief,re.I):
-            if not plan['media']:
-                raise ValueError('No matching source media')
-            plan['require_media']=True
+    if re.search(r'\b(?:must use|require) (?:photos|media|footage)\b',brief,re.I):
+        if not plan.get('media'):
+            raise ValueError('No matching source media')
+        plan['require_media']=True
     return plan

@@ -67,6 +67,12 @@ def render(brief,folder,master=False,plan=None):
         import imageio_ffmpeg
         exe=imageio_ffmpeg.get_ffmpeg_exe()
     plan=plan or direct(brief)
+    local=master and os.getenv('IFX_LOCAL_ONLY')=='1'
+    if local:
+        from .qwen import model
+        if model.cache_info().currsize:
+            model().close()
+            model.cache_clear()
     takes=synthesize(plan,60 if master else 30)
     (folder/'direction.json').write_text(json.dumps(plan,indent=2),encoding='utf8')
     wav=folder/'mix.wav'
@@ -83,11 +89,12 @@ def render(brief,folder,master=False,plan=None):
         if not film.web and plan.get('require_media'):
             raise ValueError('No usable source media')
     tmp=folder/'rendering.mp4'
+    limits=[] if local else ['-maxrate',str(min(9500,int(347000*plan['fps']/plan['frames'])))+'k','-bufsize','8M']
     with subprocess.Popen([exe,'-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920',
                 '-r',str(plan['fps']),'-i','-','-i',str(wav),'-c:v','libx264','-preset','slow' if master else 'medium',
                 '-crf','14' if master else '16','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709',
                 '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709',
-                '-maxrate',str(min(9500,int(347000*plan['fps']/plan['frames'])))+'k','-bufsize','8M','-c:a','aac','-b:a','256k','-af','loudnorm=I=-14:TP=-2:LRA=8',
+                *limits,'-c:a','aac','-b:a','320k' if local else '256k','-af','loudnorm=I=-14:TP=-2:LRA=8',
                 '-ar','48000','-movflags','+faststart',str(tmp)],stdin=subprocess.PIPE) as enc:
         for i in range(plan['frames']):
             if i%100==0:

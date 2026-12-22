@@ -24,8 +24,16 @@ def synthesize(plan, fps=30):
         question=cue['line'].endswith('?')
         lead=profile=='female' or (profile=='duet' and (question or j==0 or j==len(plan['cues'])-1))
         cue['voice']='af_bella' if lead else 'am_michael'
+        if plan.get('cut'):
+            pair={'clock':('af_heart','am_fenrir'),'macro':('af_bella','am_michael'),
+                  'handoff':('af_nova','am_onyx'),'friction':('af_heart','am_michael'),
+                  'montage':('af_bella','am_fenrir')}[plan['cut']]
+            cue['voice']=pair[0 if lead else 1]
         base={'warm':1.06,'energy':1.19}.get(plan.get('tone'),1.13)
         cue['speed']=round(base+(.045 if question else -.045 if j==len(plan['cues'])-1 else 0),3)
+        if cue.get('role'):
+            inflection={'hook':.055,'proof':.015,'payoff':-.04,'close':-.055}[cue['role']]
+            cue['speed']=round(min(1.27,base+inflection+(.025 if question else 0)),3)
         key=hashlib.sha256(str((cue['voice'],cue['line'],cue['speed'])).encode()).hexdigest()
         path=folder/(key+'.npy')
         if not path.exists():
@@ -42,6 +50,11 @@ def synthesize(plan, fps=30):
         x=sosfilt(butter(2,78,fs=RATE,btype='highpass',output='sos'),x)
         x+=.06*sosfilt(butter(2,[1600,5600],fs=RATE,btype='bandpass',output='sos'),x)
         x=np.tanh(x*(.18/(np.mean(x*x)**.5+1e-6)))
+        if cue.get('role') and len(x)>RATE:
+            # Even out breathy/sustained phrases without shifting pitch or stereo position.
+            from scipy.ndimage import uniform_filter1d
+            level=np.sqrt(np.maximum(0,uniform_filter1d(x*x,RATE//10)))
+            x*=np.clip((.155/(.001+level))**.36,.75,1.19)
         x[:300]*=np.linspace(0,1,300)
         x[-600:]*=np.linspace(1,0,600)
         frames=math.ceil(max(cue['minimum'],len(x)/RATE+.36)*fps)
@@ -110,6 +123,25 @@ def mix(plan,takes,path):
     if plan.get('kind')=='custom':
         for i,c in enumerate(cues):
             at=starts[c['shot']]
+            if c.get('role'):
+                duration=c['frames']/plan['fps']
+                if c['role']=='hook' and plan['cut']=='clock':
+                    for k in range(6):
+                        chime(at+k*duration/6,1150 if k%2 else 840,.06,.16*(-1)**k)
+                elif c['role']=='hook' and plan['cut']=='montage':
+                    for k in range(3):
+                        slam(at+k*.099,.18)
+                elif c['role']=='payoff':
+                    slam(at,.35)
+                    chime(at+.075,880,.07,0)
+                elif c['role']=='hook':
+                    slam(at,.26)
+                elif c['visual']=='ticket':
+                    swipe(at,.22)
+                elif c['visual']=='spread':
+                    for k in (-1,1):
+                        chime(at+.21+k*.06,730+120*k,.06,.33*k)
+                continue
             if i%2:
                 swipe(at,.41)
             else:
@@ -154,12 +186,16 @@ def mix(plan,takes,path):
     for j in range(3):
         chime(starts['end']+.11+.161*j,[293.66,440,659.25][j],.093,.48*(j-1))
     # Separate the voices from the bass pulse, stereo plucks and pad.
-    beat=60/113
+    beat=60/plan.get('bpm',113)
+    release=cues[-2]['start']/plan['fps']
+    transposition={'clock':2,'macro':-2,'montage':5,'friction':-3}.get(plan.get('cut'),0)
     for j in range(int(total/sr/beat)+1):
         at=beat*j
         if starts['rewind']-.1<at<starts['both'] or starts['gap']-.1<at<starts['mae']:
             continue
-        root=[73.416,58.27,65.406,55][(j//4)%4]
+        if plan.get('cut') and release-.7<at<release:
+            continue
+        root=[73.416,58.27,65.406,55][(j//4)%4]*2**(transposition/12)
         t=clock(beat*2.6)
         if j%2==0:
             env=np.sin(np.pi*t/t[-1])**2

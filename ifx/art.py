@@ -120,8 +120,7 @@ def proof_card(cue,accent,index):
         d.line([(x,624),(x+133,35)],'#1f2531',2)
     d.rounded_rectangle((20,20,1269,639),44,outline='#575761',width=3)
     canvas.paste(logo(127),(68,75),logo(127))
-    label(d,(228,107),'FIELD NOTES',37,GRAY,500)
-    label(d,(1215,107),f'{index:02d}',55,accent,520,'rm')
+    d.line((940,107,1215,107),accent,9)
     d.line((69,187,1216,187),'#444956',2)
     label(d,(646,390),cue['hero'],225,accent,620,'mm',1080)
     for x in range(78,1216,19):

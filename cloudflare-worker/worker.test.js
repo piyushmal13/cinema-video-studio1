@@ -18,6 +18,7 @@ function makeRequest(message, updateId = undefined, secret = undefined) {
 
 function makeEnv(overrides = {}) {
   return {
+    WINDOWS_ONLY:'false',
     TELEGRAM_BOT_TOKEN: "test-token",
     GITHUB_PAT: "test-pat",
     GITHUB_REPO: "owner/repo",
@@ -761,4 +762,43 @@ test('preserves supplied SCRIPT and routes plain pit stop requests to studio',as
   await worker.fetch(filmRequest('F1 SCRIPT: Preserve this voice.',702),env);
   assert.equal(events[0].client_payload.text,'/film F1 pit stop in 32 seconds');
   assert.equal(events[1].event_type,'telegram_video_request');
+});
+
+test('default private Windows queue holds briefs offline and requires a real receipt',async()=>{
+  const env=filmEnv();
+  delete env.WINDOWS_ONLY;
+  const messages=[];
+  let valid=false;
+  globalThis.fetch=async(url,init)=>{
+    assert.match(String(url),/^https:\/\/api.telegram.org\//);
+    if(String(url).endsWith('sendDocument')) return Response.json({ok:true,result:valid?{document:{file_id:'abc'},chat:{id:123}}:{}});
+    messages.push(JSON.parse(init.body).text);
+    return Response.json({ok:true});
+  };
+  const post=(...args)=>worker.fetch(filmRequest(...args),env);
+  const call=(...args)=>worker.fetch(pc(...args),env);
+  assert.equal((await post('hello',1,'group')).status,403);
+  assert.equal((await call('plan','callback')).status,403);
+  await post('/pairwindows');
+  const {key}=await (await call('pair',messages.pop().split('#')[1])).json();
+  await post('https://example.org/',30);
+  await post('https://example.org/',30);
+  assert.equal(messages.length,1);
+  assert.equal((await call('next',key)).status,204);
+  const next=()=>call('next',key,'',{'X-Studio-Protocol':'2'});
+  assert.deepEqual(await (await next()).json(),{id:'30',brief:'https://example.org/'});
+  const headers={'X-Job':'30','Content-Length':'100008'};
+  const send=()=>call('result',key,'0000ftyp'+'a'.repeat(100000),headers);
+  assert.equal((await send()).status,502);
+  assert.equal((await next()).status,200);
+  valid=true;
+  assert.equal((await send()).status,200);
+  assert.equal((await next()).status,204);
+  await post('/film example',31);
+  await call('progress',key,'',{'X-Job':'31','X-Phase':'failed'});
+  assert.equal((await next()).status,204);
+  await post('/status');
+  assert.match(messages.pop(),/31 failed/);
+  await post('/unpairwindows');
+  assert.equal((await next()).status,403);
 });

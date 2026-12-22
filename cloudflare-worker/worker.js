@@ -1,4 +1,4 @@
-import {telegramFilm, whatsapp, device} from './film.js';
+import {windowsOnly, windowsInbox, telegramFilm, whatsapp, device} from './film.js';
 const CONTEXT_TTL_SECONDS = 30 * 24 * 60 * 60;
 const MAX_CONTEXT_PROMPTS = 4;
 const MAX_PROMPT_LENGTH = 3500;
@@ -617,7 +617,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/studio/')) return device(request,env,url.pathname);
-    if (url.pathname==='/whatsapp') return whatsapp(request,env,msg=>sendMessage(env,env.ALLOWED_CHAT_ID,msg));
+    if (url.pathname==='/whatsapp') return windowsOnly(env)?new Response('Paused',{status:403}):whatsapp(request,env,msg=>sendMessage(env,env.ALLOWED_CHAT_ID,msg));
     if (request.method === "GET") {
       if (url.pathname === "/healthz") {
         const configured = Boolean(
@@ -629,6 +629,7 @@ export default {
           env.PIPELINE_CALLBACK_SECRET
         );
         return Response.json({
+          production: windowsOnly(env)?'windows-only':'legacy',
           status: configured ? "ready" : "degraded",
           service: "telegram-video-bridge",
           ingress: "cloudflare-worker",
@@ -661,6 +662,7 @@ export default {
     } catch {
       return new Response("Invalid JSON", { status: 400 });
     }
+    if (windowsOnly(env)) return windowsInbox(request,env,update,text=>sendMessage(env,env.ALLOWED_CHAT_ID,text));
     if (update.callback_query) {
       return processCallback(update, env);
     }

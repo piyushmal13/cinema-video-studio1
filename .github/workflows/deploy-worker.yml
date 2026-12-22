@@ -117,7 +117,7 @@ jobs:
           wrangler deploy \
             --keep-vars \
             --secrets-file "${RUNNER_TEMP}/worker-secrets.json" \
-            --var "GITHUB_REPO:${GITHUB_REPOSITORY}" "ALLOWED_CHAT_ID:${TELEGRAM_CHAT_ID}" \
+            --var "WINDOWS_ONLY:true" "GITHUB_REPO:${GITHUB_REPOSITORY}" "ALLOWED_CHAT_ID:${TELEGRAM_CHAT_ID}" \
             --config cloudflare-worker/wrangler.toml
 
       - name: Register Telegram webhook
@@ -128,7 +128,7 @@ jobs:
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
             --data-urlencode "url=${webhook_url}" \
             --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
-            --data-urlencode 'allowed_updates=["message","channel_post","callback_query"]' \
+            --data-urlencode 'allowed_updates=["message"]' \
             --data-urlencode "drop_pending_updates=false" \
             | tee "${RUNNER_TEMP}/set-webhook.json"
           python - <<'PY'
@@ -147,16 +147,11 @@ jobs:
         run: |
           set -euo pipefail
           commands='[
-            {"command":"menu","description":"Open the IFX Reels Studio"},
-            {"command":"reel","description":"Create a reel from a topic or script"},
-            {"command":"story","description":"Create an original story reel"},
-            {"command":"product","description":"Create an IFX Trades product promo"},
-            {"command":"series","description":"Create a continuing trading episode"},
-            {"command":"news","description":"Choose a live IFX news story"},
-            {"command":"daily","description":"Create today’s market update"},
-            {"command":"status","description":"Check the latest production"},
-            {"command":"stop","description":"Cancel the active production"},
-            {"command":"forget","description":"Clear saved prompt context"}
+            {"command":"reel","description":"Queue a brief or HTTPS page on your Windows PC"},
+            {"command":"status","description":"Check PC contact, queue and delivery"},
+            {"command":"pairwindows","description":"Connect or replace the Windows renderer"},
+            {"command":"unpairwindows","description":"Disconnect the PC and pause production"},
+            {"command":"help","description":"Show Windows reel options"}
           ]'
           curl --fail-with-body -sS -X POST \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" \
@@ -193,7 +188,7 @@ jobs:
           with open(path, encoding="utf-8") as handle:
               health = json.load(handle)
           print(json.dumps(health, indent=2))
-          if health.get("status") != "ready":
+          if health.get("status") != "ready" or health.get("production") != "windows-only":
               raise SystemExit("Worker deployed but degraded: " + json.dumps(health))
           PY
           test "$http_status" = "200"
@@ -218,7 +213,7 @@ jobs:
           actual = str(result.get("url", "")).rstrip("/")
           if actual != expected:
               raise SystemExit(f"Webhook URL mismatch: expected {expected}, got {actual}")
-          expected_updates = {"message", "channel_post", "callback_query"}
+          expected_updates = {"message"}
           if set(result.get("allowed_updates", [])) != expected_updates:
               raise SystemExit("Webhook update types mismatch: " + json.dumps(result.get("allowed_updates")))
           if result.get("last_error_message"):

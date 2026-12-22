@@ -1,74 +1,42 @@
-# IFX Trades • message to film
+# IFX Trades on Windows
 
-Send an ordinary text brief in the authorised private Telegram chat. Look for **IFX Studio • 60 fps** and use /status for progress. Example messages
+The deployed bot accepts private messages from its configured owner. Windows handles research, writing, voice synthesis, animation, encoding and checks. Telegram carries messages and files. Cloudflare verifies the webhook, holds pending briefs for up to seven days and relays the MP4. There is no automatic GitHub render or WhatsApp intake in this mode. The GitHub production and benchmark workflows remain separate manual tools.
 
-    how to trade in gold Day 1
-    /reel Explain how a wider spread changes the cost of entering a position. 25 seconds.
+## Install or upgrade
 
-Gold Day 1 has a dedicated English lesson with an illustrative long position before fees, two voices and nine scenes. A different episode or additional direction goes to the custom planner. /video, /product and /series also use Studio for supported vertical briefs. Attachments, story mode, landscape, long briefs, news, daily and requests for unsupported durations use the earlier specialist pipeline. Studio accepts up to 1794 characters including prior context. Use plain text for follow-ups.
+1. Close the old renderer console and desktop editor first. Keep the existing installation and device key. Extract the whole archive to a new folder.
+2. On 64-bit Windows 11, run **windows\\Install.cmd** as your normal user. Allow Python 3.12, the virtual environment and verified model downloads. A current graphics driver supporting OpenGL 3.3 is needed. Allow at least 8 GB free plus space for masters. The first general script may download another 2.5 GB for Qwen3 4B. The console prints the graphics adapter.
+3. If prompted to reuse pairing, press Enter. For a new connection choose Y, send **/pairwindows** in the bot’s private chat, then paste the full one-time code into the installer within ten minutes. Input stays hidden. Never send that code or the bot token to anyone. Replacing a pairing abandons pending jobs for the old device. Resubmit those briefs.
+4. Leave the console running after sign-in. To restart it use **IFX Film Studio → Start Telegram worker**. The PC must be signed in, awake and online for Telegram. **/status** shows UTC contact time and the first ten jobs. Idle polling is every 110 seconds. Contact time refreshes about every five minutes when idle. During a long render it can look stale. Allow another minute for queue replication. If it never updates, check the console, pairing and firewall.
+5. Send a message. The bot acknowledges the queue, then sends an MP4 document after Windows finishes. Verify the job number in the caption against **Telegram renders**. A successful webhook health check alone cannot verify a PC or file.
+6. For a private job, open the desktop editor, paste your prompt, optionally select your approved product stills in filename order, and click **Render on this PC**. This route keeps delivery local. Use research=off with a plain brief to avoid external topic lookups. Complete model downloads first.
+7. To disconnect, send **/unpairwindows**, close the renderer and run **windows\\Disconnect.cmd**. Local films remain.
 
-Explicit commands
+## Direction
 
-    /ifx Tradebook Pro gold hook=interrupt
-    /ifx Tradebook Pro silver hook=challenge
-    /film 30 second reel. Explain why a losing streak changes drawdown. Compare a hypothetical 10% loss with the gain needed to recover. Use a calm question and a worked example. End at IFX Trades.
+Send plain text, **/film** or **/reel**. Use English, Hindi or Hinglish instructions. Current speech and on-screen text are English. Use 18–60 seconds. The exact spoken duration can run slightly over to preserve complete words.
 
-The first two commands share one authored, English, eleven-shot story. The three available openings are interrupt, challenge and question. Tradebook capabilities and the free five-ticket sandbox come from the [IFX Trades site](https://www.ifxtrades.com/journal). Check current offers before publishing. Gold and silver refer to lighting. The buy tickets, dashboard and price paths are illustrations. They are neither live performance nor captured account screens. Both numbers are measured from entry, without including spread or slippage.
+- Explain why the same percentage gain cannot undo a loss. Show a hypothetical example. 28 seconds voice=duet tone=energy cut=friction
+- Show the decision before a market opens. How does spread change the cost? Use a hypothetical quote. 24 seconds cut=clock voice=female
+- https://www.ifxtrades.com/ Show one visible product action, then how to verify it. 26 seconds voice=male cut=handoff
+- Explain a mechanical camera shutter to a beginner. 23 seconds cut=macro tone=warm research=off
 
-For a different subject use /film. Brief it in English, Hindi or Hinglish. The director writes English copy, asks for three hooks, selects visuals and requests a critique and corrections. The planning limit is 20 minutes. It ends early when approved. Allow 18–60 seconds and 4–16 shots. The requested duration is a target. Excess speech is rejected rather than cut mid-sentence. The AI review is not independent financial verification. Review facts before posting. For /film the runner needs a free text provider or the downloadable local model. GitHub Models is tried with the workflow token, with the configured free providers as fallbacks. Only the explicit /ifx Tradebook preset with optional lighting and hook selects the comparison. Other /ifx text is planned as /film. Explicit /film and /ifx jobs have a separate queue without /status. Cancel these from GitHub Actions. The delivery step verifies a Telegram video file ID, message ID and configured recipient. It retries explicit short rate limits only.
+Without an override, new general scripts rotate between **friction**, **macro**, **clock**, **handoff** and **montage**. A local model proposes three hooks, drafts and critiques. The script validator rejects exact recent opening repeats, production labels and malformed shots. Specific gold, recovery math and F1 lessons retain their authored copy and geometry. The desktop Tradebook comparison also has its own fixed direction. Use a more specific new brief for a fresh demonstration.
 
-## Production and privacy
+Public pages must work without login or JavaScript. Only the first HTTPS URL is inspected. Metadata and copy are used as evidence. Matching images and short video excerpts are selected by descriptive text. Tell the bot **require media** to fail instead of using generated graphics if no match loads. For an ordinary brief the approved short ASCII title may be sent to Wikipedia for assets. Use **search=off** to disable that step or **research=off** to disable both that step and the public feeds. An explicit page is still fetched. Review relevance, permission, licensing and credits before posting. No social login, paywall bypass, or automatic Instagram posting is included.
 
-The signed Telegram webhook and private owner chat enqueue **ifx_film** through the existing Cloudflare Worker. GitHub Actions renders and delivers only to the repository's TELEGRAM_CHAT_ID. Manual workflow dispatch renders without messaging. No Instagram posting. The GitHub repository is public. Do not include private data in briefs. Briefs go to GitHub and planning providers. Only send text. No subscription is required by this code, but API allowances, terms, hardware, quotas and any service fees still apply.
+## Performance and measurement
 
-The cloud job renders 1080×1920 H.264 at 60 fps with a 1.5× geometry buffer, a measured voice timeline, an original generated score, ducking and AAC stereo. It checks every frame for dimension, duration, blank pictures, per-shot change, audio level and sync length. These are technical checks. A second Windows render uses a 2× geometry buffer. It consumes the same constrained plan. It does not pool memory with the cloud or replace cloud delivery. The PC uses OpenGL 3.3 and CPU inference. No open ports, system service or general-purpose runner.
+The PC checks the public IFX news wire and Google Trends India at the start of a general job. It logs matching entries under 36 hours old in direction.json, with fetch times or error types. Keyword overlap influences the choice of angle. Headlines never supply a price or a trade recommendation. Feed availability varies. These signals cannot measure Instagram reach.
 
-## Windows 11 x64
+For your own account, put a UTF-8 file named insights.csv in %LOCALAPPDATA%\\IFX Studio. Use one row per reel, the same measurement window for each, and the header below. The installer includes a blank template. No account credentials are required.
 
-1. Extract the entire package. Run windows/Install.cmd. It installs or finds Python 3.12, a private environment, verified model and graphic assets, and tests OpenGL. Use a current graphics driver and allow about 3 GB for setup and initial renders.
-2. Choose y for optional login rendering. When prompted, send /pairwindows privately to your bot. Paste the full origin and code into the installer only. The code expires after ten minutes. The device credential is protected by Windows DPAPI. Pairing replaces the previous device. Allow a minute for KV changes to propagate.
-3. Leave the console running or log in again. The shortcut runs at user login. Send /ifx Tradebook Pro gold hook=interrupt. The existing Telegram account receives the cloud render and, if available, a second PC document. Queued local plans expire after twelve hours. Polling runs every 110 seconds. A sleepy or offline PC does not delay the cloud.
-4. Look in %LOCALAPPDATA%\IFX Studio\out\windows for local files. Archive or remove old masters periodically. Close the console to pause. To revoke, send /unpairwindows and run windows/Disconnect.cmd. That removes the login shortcut and local key, not your films.
+    cut,reach,avg_watch_s,length_s,shares,saves
 
-## WhatsApp intake
+The local heuristic weights average watch fraction at 60% and shares plus saves per reached account at 40% (saturating at 10%). It uses two or more observations per cut with at least 200 reach each. This is a weak prior for new experiments, never a guarantee. See the [five-reference study](REFERENCE-EDITS.md).
 
-Optional, off by default. Requires an owner-managed Meta WhatsApp Business Cloud API app and number. Configure Worker secrets WA_VERIFY_TOKEN (your chosen verification string), WA_APP_SECRET (Meta app secret), WA_OWNER (authorised sender digits including country code) and WA_PHONE_ID (business phone number ID). In Meta use your Worker origin followed by /whatsapp for the callback. Use the same verification token and subscribe to messages. The Worker checks the signature, phone ID, sender and message ID. Send /ifx followed by a Tradebook brief, or send plain text for /film. Videos and notices go to the configured Telegram chat. There is no outbound WhatsApp messaging or public media link.
+## Output and diagnosis
 
-## Reproduce on Linux
+Under %LOCALAPPDATA%\\IFX Studio\\out look in windows\\JOB or desktop\\TIMESTAMP. **final.mp4** is a 1080 × 1920, 60 fps H.264 CRF 14 master with 2× geometry supersampling, AAC 320 kb/s at 48 kHz and a −14 LUFS normalization target. Source footage is processed at up to 30 distinct frames per second. A separate audited share.mp4 is made if needed to stay under 48.5 MB. Keep the master for publication.
 
-Install Python 3.12, EGL/Mesa and FFmpeg, then run from the repository root
-
-    python -m pip install -r ifx/requirements.txt
-    python -m ifx.render --master --brief "Tradebook Pro hook=interrupt"
-
-Model, voices, font and brand graphic are cached after the first verified download. Offline /ifx rendering then works. Inspect out/ifx/direction.json, mix.wav, cover.jpg, audit.json and final.mp4. The sources are [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), [ModernGL](https://github.com/moderngl/moderngl), [OpenCV](https://github.com/opencv/opencv), [Inter](https://github.com/rsms/inter), IFX Trades and FFmpeg. No reference footage, sampled reference voice, or model weights are committed.
-
-### Desktop prompt workflow
-
-The current Windows installer creates a desktop shortcut named **IFX Film Studio**. Pairing and sign-in launch are optional. Select New finance story, paste your own brief or a ChatGPT draft, then select Render on this PC. The local director downloads a checksum-verified Qwen3 4B model on the first custom story, about 2.5 GB extra. Allow 8 GB of free disk and preferably 16 GB of RAM. Open output folder for final.mp4. Desktop jobs keep their output on your own machine. Tradebook Pro comparison uses the pre-authored route. Do not run two heavy renders simultaneously on a small machine.
-
-The cloud workflow can also use the CPU director when remote providers return no usable content. It uses [llama-cpp-python](https://github.com/abetlen/llama-cpp-python) and [Qwen3-4B GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF). Model review and generated scripts can be wrong. Use the actual source for publication checks. The Windows worker and desktop app only need a shared local model cache, never GitHub credentials.
-
-### Two-way quote example
-
-    Gold trading Day 2. Explain the bid ask spread in 25 seconds with a hypothetical gold price. No live quotes.
-
-Basic 22–34 second gold spread requests can use an authored example. It subtracts integer cents before showing the gap. Additional requirements such as specific prices or a different topic go through the planner. The desktop allows up to two hours to start a review on slow CPUs. Cloud planning retains the twenty-minute step limit. Custom scripts still require review.
-
-## Windows and Telegram quick start
-
-1. Extract the whole archive, run windows/Install.cmd and select Y. In the private Telegram chat send /pairwindows and paste the response only into the installer.
-2. The renderer starts at login. The desktop shortcut can restart it via Start Telegram worker. Keep its console open. Telegram renders opens the folder of locally mastered films.
-3. For a mechanical English illustration send "F1 pit stop in 32 seconds" as plain text. For a trading example send "how to trade in gold Day 1". These authored lessons have different geometry. Detailed creative changes go to the planner. The paired PC renders the same approved shot plan with a larger geometry buffer. Its local document is additional to the cloud video.
-4. For a custom desktop brief choose Product images and select your approved website photos, named 01.jpg, 02.png, etc. Up to 15 pictures are sorted by filename, one per shot, excluding the outro. This option is local and only applies to a new AI-planned film. The fixed lessons and Telegram queue do not read those files.
-5. Exact scripts with SCRIPT: in ordinary messages and attached footage follow the separate media pipeline. This pipeline does not use the desktop master. Do not send private data. Use only assets you have permission to publish.
-
-### Website briefs and narration
-
-Send a public HTTPS article or product page in an ordinary private message, optionally with one sentence about your audience. For example
-
-    https://science.nasa.gov/mars/facts/ Explain Mars and its moons. voice=duet tone=energy
-
-Use voice=female, voice=male or voice=duet. Tone options are tone=warm, tone=natural and tone=energy. These change the pace and speaker assignment of synthetic English narration. Leave duration out for tighter cuts. Preserve voice tags in the message. Use "require media" to stop if no source asset can be rendered.
-
-Only share non-sensitive public URLs without private tokens. Page text is passed to the planner as evidence. The studio ranks public image and direct video candidates by page metadata and shot keywords, without executing scripts or signing in. A cloud brief without a link can search Wikipedia using the generated title. No match means procedural graphics. Sources, permissions and accuracy need human review before publication. Only use material you can republish. A paired Windows device may fetch selected assets again. Reinstall the updated package on that device before using website shots. Full scripts, attachments and specialist modes still use the separate production workflow.
+**direction.json** contains selected copy, timings, research, voices and media URLs. Keep it private. **audit.json** records frame and audio checks. **studio.log** helps diagnose a failed render. A failed production is removed from the pending queue. Fix the source, disk, driver or script issue and resend. Upload failures retry from an approved master while the job remains available. Single-device polling and eventually consistent storage can delay status or deliver duplicates if a receipt is lost. Closing the console pauses polling. No remote shell or bot token is installed on the PC.

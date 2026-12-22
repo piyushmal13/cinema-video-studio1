@@ -1,4 +1,4 @@
-"""Outbound-only Windows companion. Jobs are small typed scene plans, not scripts."""
+"""Outbound-only Windows companion. Only the paired PC handles production."""
 import json
 import os
 import re
@@ -8,7 +8,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import requests
 from .assets import ROOT
-from .prepare import unpack
 
 
 def request(url,key,action,**kwargs):
@@ -17,7 +16,7 @@ def request(url,key,action,**kwargs):
         raise ValueError('Invalid Worker address')
     if not re.fullmatch('[0-9a-f]{64}',key):
         raise ValueError('Invalid device key')
-    headers={'Authorization':'Bearer '+key,**kwargs.pop('headers',{})}
+    headers={'X-Studio-Protocol':'2','Authorization':'Bearer '+key,**kwargs.pop('headers',{})}
     return requests.post(url+'/studio/'+action,headers=headers,allow_redirects=False,timeout=(8,200),**kwargs)
 
 
@@ -34,6 +33,48 @@ def pair():
     raise RuntimeError('Pairing failed. Request /pairwindows in your private bot chat.')
 
 
+def mark(url,key,ident,phase):
+    response=request(url,key,'progress',headers={'X-Job':ident,'X-Phase':phase})
+    if response.status_code!=200:
+        raise RuntimeError('PC status update failed')
+
+
+def produce(folder,brief):
+    import subprocess
+    from hashlib import sha256
+    folder.mkdir(parents=True,exist_ok=True)
+    video=folder/'final.mp4'
+    stamp=folder/'approved.txt'
+    fingerprint=sha256(brief.encode()).hexdigest()
+    # Only retry a previously audited master of this exact request.
+    if not (video.exists() and stamp.exists() and stamp.read_text()==fingerprint):
+        env={k:v for k,v in os.environ.items() if k not in ('IFX_DEVICE','IFX_PAIR')}
+        env.update(IFX_CPU_PLAN='1',IFX_PLAN_AI='0',IFX_LOCAL_ONLY='1',PROMPT='/film '+brief)
+        with (folder/'studio.log').open('w',encoding='utf8') as log:
+            subprocess.run([sys.executable,'-u','-m','ifx.render','--master','--output',str(folder)],
+                           env=env,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=24*3600)
+        if not json.loads((folder/'audit.json').read_text())['passed'] or not video.is_file():
+            raise RuntimeError('Audit failed')
+        stamp.write_text(fingerprint)
+    if video.stat().st_size<=48_500_000:
+        return video
+    import imageio_ffmpeg
+    from .render import audit
+    exe=imageio_ffmpeg.get_ffmpeg_exe()
+    share=folder/'share.mp4'
+    plan=json.loads((folder/'direction.json').read_text(encoding='utf8'))
+    rate=min(16500,int(365000*plan['fps']/plan['frames'])-340)
+    for cap in (rate,int(rate*.8)):
+        subprocess.run([exe,'-v','error','-y','-i',str(video),'-c:v','libx264','-preset','slow',
+                        '-crf','16','-maxrate',str(cap)+'k','-bufsize',str(cap)+'k','-c:a','copy',
+                        '-movflags','+faststart',str(share)],check=True,timeout=3600)
+        if share.stat().st_size<=48_500_000:
+            report=audit(share,plan,exe)
+            (folder/'share-audit.json').write_text(json.dumps(report))
+            return share
+    raise ValueError('Delivery file too large')
+
+
 def once(url,key):
     response=request(url,key,'next')
     if response.status_code==204:
@@ -44,25 +85,24 @@ def once(url,key):
         raise ValueError('Invalid job response')
     job=response.json()
     ident=job['id']
-    if not isinstance(ident,str) or not re.fullmatch('[0-9]{1,24}',ident):
+    brief=job.get('brief')
+    if not isinstance(ident,str) or not re.fullmatch('[0-9]{1,20}',ident):
         raise ValueError('Unexpected job ID')
+    if not isinstance(brief,str) or not 1<=len(brief)<=1800:
+        raise ValueError('Invalid brief')
+    if sys.platform!='win32':
+        raise RuntimeError('This queue requires Windows')
     folder=ROOT/'out'/'windows'/ident
-    plan=unpack(job['plan'])
-    video=folder/'final.mp4'
-    if not video.exists():
-        from .render import render
-        render('',folder,True,plan)
-    if not json.loads((folder/'audit.json').read_text())['passed']:
-        raise RuntimeError('Audit failed')
-    if video.stat().st_size>48_500_000:
-        # Keep the pristine local file, send a size-bounded copy through Telegram.
-        import imageio_ffmpeg
-        import subprocess
-        share=folder/'share.mp4'
-        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-i',str(video),'-c:v','libx264',
-                        '-preset','medium','-crf','20','-maxrate','4800k','-bufsize','5M','-c:a','copy',
-                        '-movflags','+faststart',str(share)],check=True)
-        video=share
+    mark(url,key,ident,'producing')
+    try:
+        video=produce(folder,brief)
+    except Exception as exc:
+        if folder.is_dir():
+            with (folder/'studio.log').open('a',encoding='utf8') as log:
+                print('Production stopped:',type(exc).__name__,file=log)
+        mark(url,key,ident,'failed')
+        return 'failed '+ident
+    mark(url,key,ident,'uploading')
     with video.open('rb') as f:
         result=request(url,key,'result',data=f,headers={'Content-Type':'video/mp4','X-Job':ident})
     if result.status_code!=200:

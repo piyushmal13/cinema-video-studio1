@@ -15,6 +15,8 @@ def install():
     if sys.version_info[:2]!=(3,12) or sys.maxsize<=2**32:
         raise RuntimeError('Requires 64-bit Python 3.12')
     HOME.mkdir(exist_ok=True)
+    if not (HOME/'insights.csv').exists():
+        shutil.copy2(HERE/'insights.csv',HOME/'insights.csv')
     package=HOME/'ifx'
     package.mkdir(exist_ok=True)
     for path in (HERE.parent/'ifx').iterdir():
@@ -42,6 +44,10 @@ def pair():
     app.WorkingDirectory=str(HOME)
     app.Save()
     print('Installed IFX Film Studio on your Desktop.')
+    if (HOME/'device.dat').is_file() and input('Reuse pairing and start updated worker? [Y/n] ').lower() not in ('n','no'):
+        subprocess.Popen([str(PY),'-m','ifx.login'],cwd=HOME,creationflags=subprocess.CREATE_NEW_CONSOLE)
+        print('Updated. Use /status in Telegram to check for a recent Windows contact.')
+        return
     if input('Also pair Telegram and launch a worker at sign-in? [y/N] ').strip().lower() not in ('y','yes'):
         return
     print('Send /pairwindows to your Telegram bot in a private chat. Paste its full https://...#... code. Never enter your bot token.')
