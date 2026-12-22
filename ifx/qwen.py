@@ -1,5 +1,6 @@
 """CPU-only structured planning on the GitHub runner. No network inference or tool calls."""
 from functools import lru_cache
+import secrets
 import hashlib
 import json
 import os
@@ -31,7 +32,7 @@ def model():
     from llama_cpp import Llama
     threads=min(6,os.cpu_count() or 2)
     return Llama(model_path=str(model_path()),n_ctx=7168,n_threads=threads,n_threads_batch=threads,
-                 n_gpu_layers=0,verbose=False,seed=239)
+                 n_gpu_layers=0,verbose=False,seed=secrets.randbelow(2147483647))
 
 
 def obj(**props):
