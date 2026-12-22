@@ -20,7 +20,7 @@ export async function queueFilm(env, message, sourceId, send) {
   if (!kv || !env.ALLOWED_CHAT_ID || !env.GITHUB_REPO || !env.GITHUB_PAT) {
     return new Response('Film service unavailable', {status:503});
   }
-  const id = await hash(sourceId);
+  const id = sourceId.startsWith('telegram-') ? sourceId : await hash(sourceId);
   if (await kv.get('ifx:event:'+id)) return ok();
   if (!message || message.length>1800) {
     await send('Use /ifx followed by a Tradebook risk brief, or /film followed by a finance explainer. Maximum 1800 characters.');
@@ -76,6 +76,15 @@ export async function windowsInbox(request,env,update,send) {
       msg?.chat?.type!=='private' || String(msg.chat.id)!==owner ||
       String(msg.from?.id)!==owner || msg.from.is_bot) return deny();
   const text=msg.text?.trim() || '';
+  const cloud=text.match(/^\/cloud(?:@\w+)?(?:\s+|$)/i);
+  if (cloud) {
+    const brief=text.slice(cloud[0].length).trim();
+    if (!brief || brief.length>1800) {
+      await send('Cloud fallback needs a brief after /cloud, up to 1800 characters. It uses the shared GitHub renderer and delivers the result here.');
+      return ok();
+    }
+    return queueFilm(env,filmText('film',brief),'telegram-'+update.update_id,send);
+  }
   if (/^\/(un)?pairwindows(?:@\w+)?$/i.test(text)) {
     return telegramFilm(request,env,msg,update,send);
   }
