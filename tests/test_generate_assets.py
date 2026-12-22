@@ -714,6 +714,7 @@ class GenerateAssetsTests(unittest.TestCase):
             ("focus mk3 race car", "Formula One car"),
             ("1931-04-12 Mille Miglia tyre change Alfa Romeo", "Formula One pit stop"),
             ("2019 DXC Technology 600", "Formula One race"),
+            ("Ralph DePalma at the 1921 French Grand Prix", "Formula One race"),
         ):
             self.assertLess(
                 generate_assets._openverse_score(title, [], query),
