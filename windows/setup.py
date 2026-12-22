@@ -1,6 +1,8 @@
 """Single-user Windows installer. All files stay in LocalAppData except the login shortcut."""
 from pathlib import Path
 import getpass
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -9,6 +11,36 @@ import sys
 HERE=Path(__file__).resolve().parent
 HOME=Path(os.environ['LOCALAPPDATA'])/'IFX Studio'
 PY=HOME/'venv'/'Scripts'/'python.exe'
+STATE=HOME/'install-state.json'
+STUDIO_VERSION='2026.12.23.3'
+LLAMA_WHEEL='https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-win_amd64.whl#sha256=8c6a06b7128cd9dff06e9c3d918e6a7a7f95b39554a1bec12e84537df9a4bdf4'
+
+
+def requirements_hash(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def configure_shortcuts():
+    import win32com.client
+    shell=win32com.client.Dispatch('WScript.Shell')
+    app=shell.CreateShortcut(str(Path(shell.SpecialFolders('Desktop'))/'IFX Film Studio.lnk'))
+    app.TargetPath=str(PY.with_name('pythonw.exe'))
+    app.Arguments='-m ifx.desktop'
+    app.WorkingDirectory=str(HOME)
+    app.Save()
+    return shell
+
+
+def start_worker(shell=None):
+    import win32com.client
+    shell=shell or win32com.client.Dispatch('WScript.Shell')
+    link=shell.CreateShortcut(str(Path(shell.SpecialFolders('Startup'))/'IFX Studio.lnk'))
+    link.TargetPath=str(PY)
+    link.Arguments='-m ifx.login'
+    link.WorkingDirectory=str(HOME)
+    link.WindowStyle=7
+    link.Save()
+    subprocess.Popen([str(PY),'-m','ifx.login'],cwd=HOME,creationflags=subprocess.CREATE_NEW_CONSOLE)
 
 
 def install():
@@ -22,14 +54,26 @@ def install():
     for path in (HERE.parent/'ifx').iterdir():
         if path.suffix in ('.py','.png') or path.name=='requirements.txt':
             shutil.copy2(path,package/path.name)
+    requirements=package/'requirements.txt'
+    digest=requirements_hash(requirements)
+    state={}
+    if STATE.is_file():
+        try: state=json.loads(STATE.read_text(encoding='utf8'))
+        except (OSError,ValueError): state={}
     if not PY.exists():
         subprocess.run([sys.executable,'-m','venv',str(HOME/'venv')],check=True)
-    subprocess.run([str(PY),'-m','pip','install','--only-binary=:all:','-r','ifx/requirements.txt','pywin32>=308',
-        'https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-win_amd64.whl#sha256=8c6a06b7128cd9dff06e9c3d918e6a7a7f95b39554a1bec12e84537df9a4bdf4'],cwd=HOME,check=True)
-    subprocess.run([str(PY),str(Path(__file__).resolve()),'pair'],cwd=HOME,check=True)
+    if state.get('version')!=STUDIO_VERSION or state.get('requirements_sha256')!=digest:
+        subprocess.run([str(PY),'-m','pip','install','--only-binary=:all:','-r','ifx/requirements.txt','pywin32>=308',LLAMA_WHEEL],cwd=HOME,check=True)
+        STATE.write_text(json.dumps({'version':STUDIO_VERSION,'requirements_sha256':digest}),encoding='utf8')
+    shell=configure_shortcuts()
+    if (HOME/'device.dat').is_file():
+        start_worker(shell)
+        print('Updated automatically. Existing Windows pairing was preserved. Use /status in Telegram.')
+        return
+    pair_new(shell)
 
 
-def pair():
+def pair_new(shell=None):
     import win32crypt
     import win32com.client
     sys.path.insert(0,str(HOME))
@@ -37,35 +81,16 @@ def pair():
     from ifx.stage import Stage
     ensure()
     print('Renderer:',Stage(540,960).ctx.info['GL_RENDERER'])
-    shell=win32com.client.Dispatch('WScript.Shell')
-    app=shell.CreateShortcut(str(Path(shell.SpecialFolders('Desktop'))/'IFX Film Studio.lnk'))
-    app.TargetPath=str(PY.with_name('pythonw.exe'))
-    app.Arguments='-m ifx.desktop'
-    app.WorkingDirectory=str(HOME)
-    app.Save()
-    print('Installed IFX Film Studio on your Desktop.')
-    if (HOME/'device.dat').is_file() and input('Reuse pairing and start updated worker? [Y/n] ').lower() not in ('n','no'):
-        subprocess.Popen([str(PY),'-m','ifx.login'],cwd=HOME,creationflags=subprocess.CREATE_NEW_CONSOLE)
-        print('Updated. Use /status in Telegram to check for a recent Windows contact.')
-        return
-    if input('Also pair Telegram and launch a worker at sign-in? [y/N] ').strip().lower() not in ('y','yes'):
-        return
+    shell=shell or configure_shortcuts()
     print('Send /pairwindows to your Telegram bot in a private chat. Paste its full https://...#... code. Never enter your bot token.')
     code=getpass.getpass('Private code (hidden): ').strip()
     result=subprocess.run([str(PY),'-m','ifx.device','--pair'],env={**os.environ,'IFX_PAIR':code},
                           stdout=subprocess.PIPE,check=True)
     encrypted=win32crypt.CryptProtectData(result.stdout.strip(),'IFX device',None,None,None,1)
     (HOME/'device.dat').write_bytes(encrypted)
-    shell=win32com.client.Dispatch('WScript.Shell')
-    link=shell.CreateShortcut(str(Path(shell.SpecialFolders('Startup'))/'IFX Studio.lnk'))
-    link.TargetPath=str(PY)
-    link.Arguments='-m ifx.login'
-    link.WorkingDirectory=str(HOME)
-    link.WindowStyle=7
-    link.Save()
-    subprocess.Popen([str(PY),'-m','ifx.login'],cwd=HOME,creationflags=subprocess.CREATE_NEW_CONSOLE)
+    start_worker(shell)
     print('Paired. Starts at login. Close the renderer window to pause. Files:',HOME)
 
 
 if __name__=='__main__':
-    pair() if sys.argv[1:]==['pair'] else install()
+    pair_new() if sys.argv[1:]==['pair'] else install()
