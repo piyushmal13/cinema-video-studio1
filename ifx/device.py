@@ -49,7 +49,8 @@ def produce(folder,brief):
     # Only retry a previously audited master of this exact request.
     if not (video.exists() and stamp.exists() and stamp.read_text()==fingerprint):
         env={k:v for k,v in os.environ.items() if k not in ('IFX_DEVICE','IFX_PAIR')}
-        env.update(IFX_CPU_PLAN='1',IFX_PLAN_AI='0',IFX_LOCAL_ONLY='1',PROMPT='/film '+brief)
+        env.update(IFX_CPU_PLAN='1',IFX_PLAN_AI='0',IFX_LOCAL_ONLY='1',IFX_RAM_BUDGET_GB='12',
+                   IFX_CPU_THREADS='8',IFX_QWEN_CONTEXT='8192',PROMPT='/film '+brief)
         with (folder/'studio.log').open('w',encoding='utf8') as log:
             subprocess.run([sys.executable,'-u','-m','ifx.render','--master','--output',str(folder)],
                            env=env,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=24*3600)
