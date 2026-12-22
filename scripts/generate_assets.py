@@ -2112,6 +2112,9 @@ def _openverse_score(
     if f1_query:
         if not _F1_EVIDENCE_RE.search(haystack):
             return -1
+        # Formula 1 began in 1950. A 1921 French Grand Prix portrait is not F1.
+        if re.search(r"\b(?:18\d\d|19[0-4]\d)\b", haystack):
+            return -1
         # Verified Formula 1 evidence certifies the sport; credit the sport
         # anchor so real GP photos are not rejected for spelling out "GP"
         # instead of the full words "Formula One".
