@@ -33,8 +33,11 @@ def pair():
     raise RuntimeError('Pairing failed. Request /pairwindows in your private bot chat.')
 
 
-def mark(url,key,ident,phase):
-    response=request(url,key,'progress',headers={'X-Job':ident,'X-Phase':phase})
+def mark(url,key,ident,phase,error=None):
+    headers={'X-Job':ident,'X-Phase':phase}
+    if error:
+        headers['X-Error']=re.sub(r'[^A-Za-z0-9_.-]','_',str(error))[:80]
+    response=request(url,key,'progress',headers=headers)
     if response.status_code!=200:
         raise RuntimeError('PC status update failed')
 
@@ -101,7 +104,7 @@ def once(url,key):
         if folder.is_dir():
             with (folder/'studio.log').open('a',encoding='utf8') as log:
                 print('Production stopped:',type(exc).__name__,file=log)
-        mark(url,key,ident,'failed')
+        mark(url,key,ident,'failed',type(exc).__name__)
         return 'failed '+ident
     mark(url,key,ident,'uploading')
     with video.open('rb') as f:

@@ -166,7 +166,8 @@ export async function device(request,env,path) {
     const name=prefix+id;
     if (!/^\d{1,20}$/.test(id) || !['producing','uploading','failed'].includes(phase) || !await kv.get(name)) return deny();
     if (phase==='failed') {
-      await kv.put('latest:'+digest,id+' failed • Check studio.log on the PC and resend.',{expirationTtl:week});
+      const error=(request.headers.get('X-Error')||'RendererError').replace(/[^A-Za-z0-9_.-]/g,'_').slice(0,80);
+      await kv.put('latest:'+digest,id+' failed • '+error+' • Check studio.log on the PC and resend.',{expirationTtl:week});
       await kv.put('ifx:sent:'+name,'failed',{expirationTtl:week});
       await kv.delete(name);
     } else {
