@@ -670,37 +670,80 @@ class GenerateAssetsTests(unittest.TestCase):
 
         self.assertLess(score, 0)
 
-    def test_public_photo_search_uses_the_core_subject_pair(self):
+    def test_public_photo_search_preserves_sport_and_core_subject(self):
         self.assertEqual(
             generate_assets._best_public_search_query(
                 "Formula 1 pit crew tyre change closeup"
             ),
-            "tyre change",
+            "Formula One pit stop",
         )
         self.assertEqual(
             generate_assets._best_public_search_query(
                 "pneumatic wheel gun removing wheel nut closeup"
             ),
-            "wheel gun",
+            "Formula One wheel gun",
+        )
+        self.assertEqual(
+            generate_assets._best_public_search_query(
+                "Formula 1 garage mechanics working closeup"
+            ),
+            "Formula One pit crew",
+        )
+        self.assertEqual(
+            generate_assets._best_public_search_query(
+                "Formula 1 mechanics team working closeup"
+            ),
+            "Formula One pit crew",
         )
         self.assertEqual(
             generate_assets._best_public_search_query(
                 "Formula 1 race car speeding closeup"
             ),
-            "race car",
+            "Formula One car",
         )
         self.assertEqual(
             generate_assets._best_public_search_query(
                 "wide Formula 1 race start pit lane"
             ),
-            "pit lane",
+            "Formula One race",
+        )
+
+    def test_formula_one_query_rejects_non_f1_photos(self):
+        for title, query in (
+            ("C002654 General Motors Marching Girls Team - The Mechanics", "Formula One pit crew"),
+            ("focus mk3 race car", "Formula One car"),
+            ("1931-04-12 Mille Miglia tyre change Alfa Romeo", "Formula One pit stop"),
+            ("2019 DXC Technology 600", "Formula One race"),
+        ):
+            self.assertLess(
+                generate_assets._openverse_score(title, [], query),
+                0,
+                title,
+            )
+        self.assertGreater(
+            generate_assets._openverse_score(
+                "Pit crew at the 2019 British Grand Prix", [], "Formula One pit crew"
+            ),
+            0,
+        )
+        self.assertGreater(
+            generate_assets._openverse_score(
+                "2018 Austrian Grand Prix turn 1", [], "Formula One car"
+            ),
+            0,
+        )
+        self.assertGreater(
+            generate_assets._openverse_score(
+                "Pit lane exit Monza", [], "Formula One race"
+            ),
+            0,
         )
 
     def test_openverse_rejects_antique_firearm_for_wheel_gun_query(self):
         score = generate_assets._openverse_score(
             "Monogramist HLF Wheel-lock gun 13",
             ["gun", "antique"],
-            "wheel gun",
+            "Formula One wheel gun",
         )
         self.assertLess(score, 0)
 
