@@ -26,7 +26,7 @@ def unpack(data):
     if data.get('kind')!='custom' or type(data['target']) is not int or not 18<=data['target']<=60:
         raise ValueError('Invalid master request')
     shots=validate_shots(data)
-    return dict(kind='custom',palette=palette,target=data['target'],cues=[
+    return dict(kind='custom',palette=palette,target=data['target'],method=data.get('method'),cues=[
         dict(shot='scene'+str(i),speed=1.08 if data.get("method")=="calculated_recovery" else 1.04,minimum=1.65,**{k:c[k] for k in
             ('voice','line','visual','hero','first','second')}) for i,c in enumerate(shots)])
 

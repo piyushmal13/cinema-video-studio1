@@ -43,8 +43,9 @@ def text(length):
 
 
 def schemas(count):
+    from .brief import STYLES
     shot=obj(line=text(100),first=text(22),second=text(22),hero=text(10),
-             visual=dict(enum=['candles','tiles','dial','type','brand']),
+             visual=dict(enum=list(STYLES)),
              voice=dict(enum=['am_michael','af_bella']))
     return {
         'intent':obj(audience=text(60),idea=text(150),hooks=dict(type='array',items=text(85),minItems=3,maxItems=3)),

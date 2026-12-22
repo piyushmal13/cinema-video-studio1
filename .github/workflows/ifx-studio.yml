@@ -24,6 +24,14 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: ifx/requirements.txt
+      - name: Studio status planning
+        if: startsWith(github.event.client_payload.request_id, 'telegram-')
+        continue-on-error: true
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+        run: python scripts/telegram_status.py --quiet --stage planning --message "Preparing your IFX storyboard."
       - name: Install headless renderer
         run: |
           sudo apt-get update -q
@@ -51,16 +59,48 @@ jobs:
           CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
           PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
         run: python -m ifx.prepare --offer
+      - name: Studio status assembly
+        if: startsWith(github.event.client_payload.request_id, 'telegram-')
+        continue-on-error: true
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+        run: python scripts/telegram_status.py --quiet --stage assembly --message "Recording voices, rendering 3D shots and checking the master."
       - name: Voice, render and decode every frame
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: python -m ifx.render --planned --master
+      - name: Studio status delivery
+        if: startsWith(github.event.client_payload.request_id, 'telegram-')
+        continue-on-error: true
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+        run: python scripts/telegram_status.py --quiet --stage delivery --message "Uploading the finished video to Telegram."
       - name: Delivery
         if: github.event_name == 'repository_dispatch'
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m ifx.deliver
+      - name: Studio status completed
+        if: startsWith(github.event.client_payload.request_id, 'telegram-')
+        continue-on-error: true
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+        run: python scripts/telegram_status.py --quiet --stage completed --message "Telegram confirmed video delivery."
+      - name: Studio status failed
+        if: failure() && startsWith(github.event.client_payload.request_id, 'telegram-')
+        continue-on-error: true
+        env:
+          CINEMA_JOB_ID: ${{ github.event.client_payload.request_id }}
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+        run: python scripts/telegram_status.py --quiet --stage failed --message "Production failed. Check the Actions run."
       - name: Notify owner of failed render
         if: failure() && github.event_name == 'repository_dispatch'
         env:

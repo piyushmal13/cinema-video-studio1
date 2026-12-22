@@ -8,6 +8,13 @@ const deny = () => new Response('Denied', {status:403});
 const ok = () => new Response('OK');
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 
+function filmText(mode, brief) {
+  // Reserve the comparison for an explicit request for its known preset.
+  const preset = /^tradebook(?: pro)?(?:[ ,]+(?:gold|silver|hook=(?:interrupt|question|challenge)))*$/i;
+  if (!brief || (mode==='ifx' && preset.test(brief))) return brief;
+  return '/film '+brief;
+}
+
 export async function queueFilm(env, message, sourceId, send) {
   const kv = env.PROMPT_CONTEXT_KV;
   if (!kv || !env.ALLOWED_CHAT_ID || !env.GITHUB_REPO || !env.GITHUB_PAT) {
@@ -40,7 +47,7 @@ export async function telegramFilm(request,env,message,update,send) {
   const mode=match[1].toLowerCase();
   if (mode==='ifx'||mode==='film') {
     const brief=text.slice(match[0].length).trim();
-    const body=mode==='film' && brief ? '/film '+brief : brief;
+    const body=filmText(mode,brief);
     return queueFilm(env,body,'tg:'+update.update_id,send);
   }
   const kv=env.PROMPT_CONTEXT_KV;
@@ -68,7 +75,7 @@ export async function device(request,env,path) {
     const body=await request.text();
     if (body.length>30000) return deny();
     const {id,plan}=JSON.parse(body);
-    if (!/^\d{1,24}$/.test(id) || !Array.isArray(plan?.cues)) return deny();
+    if (!/^\d{1,24}$/.test(id) || !(plan?.kind==='custom' ? Array.isArray(plan.shots) : plan?.kind==='tradebook' && ['challenge','interrupt','question'].includes(plan.hook))) return deny();
     await kv.put('ifx:job:'+dev+':'+id,body,{expirationTtl:ttl});
     return ok();
   }
@@ -136,7 +143,7 @@ export async function whatsapp(request,env,send) {
     for (const msg of value.messages||[]) {
       if (msg.from!==env.WA_OWNER || msg.type!=='text' || !msg.id) continue;
       const raw=msg.text.body.trim();
-      const brief=/^\/ifx\s+/i.test(raw) ? raw.slice(5) : '/film '+raw.replace(/^\/film\s+/i,'');
+      const brief=filmText(/^\/ifx\s+/i.test(raw)?'ifx':'film', raw.replace(/^\/(?:ifx|film)\s+/i,'').trim());
       const r=await queueFilm(env,brief,'wa:'+msg.id,send);
       if (!r.ok) return r;
     }

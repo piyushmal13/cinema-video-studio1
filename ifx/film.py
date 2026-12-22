@@ -4,7 +4,7 @@ from math import sin,cos,pi
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw
-from .art import WHITE, GRAY, GOLD, RED, MINT, ICE, label, ticket, badge, dashboard, curve, logo
+from .art import WHITE, GRAY, GOLD, RED, MINT, ICE, label, ticket, badge, dashboard, curve, logo, proof_card
 from .stage import Stage
 
 def clamp(t):
@@ -49,10 +49,16 @@ class Film:
         self.superres=superres
         factor=2 if sys.platform=='win32' else 1.5
         self.stage=s=Stage(int(1080*factor),int(1920*factor)) if superres else Stage(1080,1920)
+        for i,cue in enumerate(plan['cues']):
+            if cue.get('visual')=='ticket':
+                s.texture(cue['shot'],proof_card(cue,self.accent,i+1))
         for letter in 'AB':
             s.texture(letter,ticket(letter,self.accent if letter=='A' else ICE))
             s.texture(letter+'!',ticket(letter,self.accent if letter=='A' else RED,reveal=True))
         s.texture('logo',badge())
+        if plan.get('method')=='gold_lesson':
+            from .gold_art import engraving
+            s.texture('gold',engraving())
         for i in range(3):
             s.texture(str(i),dashboard(self.accent,i))
         y,x=np.mgrid[0:480,0:270]/270.
@@ -256,11 +262,43 @@ class Film:
         a=self.accent
         s=self.stage
         visual=cue['visual']
+        if self.plan.get('method')=='gold_lesson':
+            from .gold_art import lesson
+            return lesson(s,d,visual,t,time)
         banner(d,t,cue['first'],cue['second'],a)
         p=ease(t*2.4)
         if visual=='brand':
             s.draw('badge','logo',518,946,(1-p)*320,474,474,60,(16*(1-p),-66*(1-p)+4,0),2.5*t-1,self.tint)
             label(d,(518,1380),'IFXTrades.com',67,WHITE,610,'mm')
+            return
+        if visual=='ticket':
+            q=smooth((t-.84)*6)
+            s.draw('ticket',cue['shot'],517+485*(1-p)-720*q,992+18*sin(time*2),
+                   -250+300*p+175*q,824,422,32,(9-10*p,-68*(1-p)+13*t-5-40*q,10*(1-p)-4*t),
+                   2*t-1,self.tint)
+            return
+        if visual=='spread':
+            gap=44+185*ease(t*2)-139*smooth((t-.57)*3)
+            for sign,color,tint,word in [(-1,MINT,(.27,.84,.64),'BID'),(1,RED,(1,.26,.17),'ASK')]:
+                x=519+sign*gap
+                s.draw('bar',None,x,990,-40,42,467,50,(9,32*sin(3*t),0),2*t-1,tint)
+                label(d,(x,667),word,41,color,620,'mm')
+            d.line((550-gap,987,488+gap,987),a,4)
+            label(d,(519,1411),cue['hero'],127,a,660,'mm',829)
+            return
+        if visual=='focus':
+            x,y=519+243*(1-p),1000-258*(1-p)
+            for j in range(17):
+                k=122+j*50
+                d.line((k,617,k,1417),'#77859c35',2)
+                d.line((122,k+495,922,k+495),'#77859c35',2)
+            for sign in (-1,1):
+                d.line((x+sign*320,y,x+sign*400,y),a,3)
+                d.line((x,y+sign*160,x,y+sign*399),a,3)
+            for j in range(4):
+                angle=90*j+90*(1-p)+12*t
+                d.arc((x-345,y-345,x+345,y+345),angle+17,angle+74,a,6)
+            label(d,(519,1000),cue['hero'],145,WHITE,670,'mm',571)
             return
         if visual=='tiles':
             for row in range(6):

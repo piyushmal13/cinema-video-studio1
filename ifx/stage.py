@@ -45,7 +45,17 @@ void main(){
     float fill=smoothstep(-.42,.76,ray.y);
     float rim=pow(1.-max(0.,dot(eye,n)),3.);
     vec3 metal=tint*(.19+fill*.68+strip*1.4+key*.95+rim*.6)+.27*strip+.22*key;
-    if(front>.999 && material>.5){
+    if(material>1.5 && front>.999){
+        vec2 st=vec2(uv.x,1.-uv.y);
+        float stamp=texture(tex,st).r;
+        float bevel=texture(tex,st+vec2(.003,.002)).r-texture(tex,st-vec2(.003,.002)).r;
+        float brush=fract(sin(dot(floor(st*vec2(68.,1800.)),vec2(91.3,37.2)))*4311.);
+        float glint=exp(-abs(angle+sweep*.33-.14)*14.);
+        float light=.64+.29*cos(angle*8.+.4)+.26*key+.18*strip+.39*glint+.04*brush;
+        metal=mix(vec3(.54,.29,.055),vec3(1.2,.89,.37),light)
+              +vec3(.12,.17,.37)*(glint+key+.4*strip);
+        metal=metal*(1.-.64*stamp)+bevel*.43;
+    } else if(front>.999 && material>.5){
         vec3 art=texture(tex,vec2(uv.x,1.-uv.y)).rgb;
         float spec=pow(key,.72);
         metal=art+(.018+.13*spec+.04*strip+.012*fill)*mix(tint,vec3(1.),.4);
@@ -96,7 +106,7 @@ class Stage:
         self.frame.use()
         ctx.enable(gl.DEPTH_TEST)
         self.meshes={}
-        for name,params in [('ticket',(860,440,28,42,6)),('screen',(738,1040,42,54,8)),
+        for name,params in [('bullion',(410,730,85,32,16)),('ticket',(860,440,28,42,6)),('screen',(738,1040,42,54,8)),
                             ('bar',(54,240,52,5,3)),('badge',(480,480,54,90,10))]:
             self.meshes[name]=ctx.vertex_array(self.program,[(ctx.buffer(slab(*params)),'3f 3f','xyz','normal')])
         self.maps={}
@@ -121,7 +131,7 @@ class Stage:
         p['thick'].value=d
         p['sweep'].value=sweep
         p['tint'].value=tint
-        p['material'].value=float(art is not None)
+        p['material'].value=2. if art=='gold' else float(art is not None)
         if art is not None:
             self.maps[art].use()
         self.meshes[shape].render()

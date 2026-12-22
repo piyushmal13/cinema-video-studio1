@@ -4,14 +4,19 @@ import re
 import os
 import time
 
-STYLES=('candles','tiles','type','dial','brand')
+STYLES=('candles','tiles','type','dial','brand','ticket','spread','focus')
+LESSON_STYLES=('ingot','exposure','quote','tape','fall','single','ten','size')
 VOICES=('af_bella','am_michael')
 SCHEMA="""Return only JSON with title (max 54 chars), palette (gold or silver), shots (array).
 Each shot must contain line (English dialogue, max 115 chars), first and second (two
-short on-screen lines, each 1-22 characters), visual (candles, tiles, type, dial, brand),
+short on-screen lines, each 1-22 characters), visual (candles, tiles, type, dial, ticket, spread, focus, brand),
 hero (1-10 character legible example figure or key word), voice (am_michael or af_bella).
 Vary the visual. Candles are decorative market bars, tiles are a 3D array, dial puts
-hero on a gauge, type enlarges hero, brand is the IFX logo and must be used only for
+hero on a gauge, type enlarges hero. Choose ticket for an example figure or journal entry,
+spread for a bid/ask or a gap, focus to mark a decision with a crosshair. Make hero a
+specific word or figure taken from that shot. Do not use consecutive identical visuals.
+Keep the first line surprising, demonstrate one concrete example, then answer the hook.
+The brand visual is the IFX logo and must be used only for
 the ending. Use printable ASCII including punctuation. Never use links or handles.
 Finish on a concrete action at IFX Trades. Say I F X Trades in the spoken copy.
 No investment advice, trading signals, fabricated performance, live data, testimonials
@@ -24,8 +29,15 @@ def validate_shots(data):
     if not isinstance(data,dict) or not isinstance(data.get('shots'),list) or not 4<=len(data['shots'])<=16:
         raise ValueError('Need 4 to 16 shots')
     shots=data['shots']
+    if data.get('method')=='gold_lesson':
+        from .gold import LESSON
+        if [x.get('visual') if isinstance(x,dict) else None for x in shots]!=[x[0] for x in LESSON]:
+            raise ValueError('Invalid gold lesson')
+        styles=LESSON_STYLES+('brand',)
+    else:
+        styles=STYLES
     for i,shot in enumerate(shots):
-        if not isinstance(shot,dict) or shot.get('visual') not in STYLES or shot.get('voice') not in VOICES:
+        if not isinstance(shot,dict) or shot.get('visual') not in styles or shot.get('voice') not in VOICES:
             raise ValueError('Unknown visual or voice')
         if (shot['visual']=='brand')!=(i==len(shots)-1):
             raise ValueError('Brand placement')
@@ -63,6 +75,10 @@ def plan_brief(brief, ask=None):
     target=int(seconds[1]) if seconds else 32
     if not 18<=target<=60:
         raise ValueError('Use 18 to 60 seconds')
+    from .gold import foundations
+    lesson=foundations(brief)
+    if lesson:
+        return lesson
     from .recovery import recovery
     example=recovery(brief)
     if example and target<=36:

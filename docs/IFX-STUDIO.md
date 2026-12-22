@@ -1,6 +1,13 @@
 # IFX Trades • message to film
 
-Use a private chat with the authorised existing bot. Choose a command.
+Send an ordinary text brief in the authorised private Telegram chat. Look for **IFX Studio • 60 fps** and use /status for progress. Example messages
+
+    how to trade in gold Day 1
+    /reel Explain how a wider spread changes the cost of entering a position. 25 seconds.
+
+Gold Day 1 has a dedicated English lesson with an illustrative long position before fees, two voices and nine scenes. A different episode or additional direction goes to the custom planner. /video, /product and /series also use Studio for supported vertical briefs. Attachments, story mode, landscape, long briefs, news, daily and requests for unsupported durations use the earlier specialist pipeline. Studio accepts up to 1794 characters including prior context. Use plain text for follow-ups.
+
+Explicit commands
 
     /ifx Tradebook Pro gold hook=interrupt
     /ifx Tradebook Pro silver hook=challenge
@@ -8,7 +15,7 @@ Use a private chat with the authorised existing bot. Choose a command.
 
 The first two commands share one authored, English, eleven-shot story. The three available openings are interrupt, challenge and question. Tradebook capabilities and the free five-ticket sandbox come from the [IFX Trades site](https://www.ifxtrades.com/journal). Check current offers before publishing. Gold and silver refer to lighting. The buy tickets, dashboard and price paths are illustrations. They are neither live performance nor captured account screens. Both numbers are measured from entry, without including spread or slippage.
 
-For a different subject use /film. Brief it in English, Hindi or Hinglish. The director writes English copy, asks for three hooks, selects visuals and requests a critique and corrections. The planning limit is 20 minutes. It ends early when approved. Allow 18–60 seconds and 4–16 shots. The requested duration is a target. Excess speech is rejected rather than cut mid-sentence. The AI review is not independent financial verification. Review facts before posting. For /film the runner needs a free text provider or the downloadable local model. GitHub Models is tried with the workflow token, with the configured free providers as fallbacks. /ifx has an authored fallback. /news, /daily, /product, /reel and other existing modes keep their original production pipeline. The new IFX jobs do not use the old /status or /stop commands. Cancel from GitHub Actions.
+For a different subject use /film. Brief it in English, Hindi or Hinglish. The director writes English copy, asks for three hooks, selects visuals and requests a critique and corrections. The planning limit is 20 minutes. It ends early when approved. Allow 18–60 seconds and 4–16 shots. The requested duration is a target. Excess speech is rejected rather than cut mid-sentence. The AI review is not independent financial verification. Review facts before posting. For /film the runner needs a free text provider or the downloadable local model. GitHub Models is tried with the workflow token, with the configured free providers as fallbacks. Only the explicit /ifx Tradebook preset with optional lighting and hook selects the comparison. Other /ifx text is planned as /film. Explicit /film and /ifx jobs have a separate queue without /status. Cancel these from GitHub Actions. The delivery step verifies a Telegram video file ID, message ID and configured recipient. It retries explicit short rate limits only.
 
 ## Production and privacy
 
