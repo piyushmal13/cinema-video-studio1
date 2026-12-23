@@ -14,6 +14,10 @@ The deployed bot accepts private messages from its configured owner. Windows han
 
 ## Direction
 
+Use **/film tradebook promo** for a short Tradebook Pro product demonstration. Optional voice=male, voice=female and voice=duet change the read. The two authored edits alternate after successful exports. The moving paths illustrate a hypothetical excursion and share the same baseline and stop. They are original diagrams, not account records or screenshots of the app.
+
+For custom product briefs include product, launch, promo, app demo or marketing. The local director rotates three approaches based on completed history. A workflow version cuts rapidly from friction to a longer demonstration. A device version anchors one product while each headline changes. A comparison version opens with a question and resolves it on a shared example. Supply approved product media for actual screen demonstrations. Review features, figures and claims before publication. The reference movies are not part of the runtime.
+
 Send plain text, **/film** or **/reel**. Use English, Hindi or Hinglish instructions. Current speech and on-screen text are English. Use 18–60 seconds. The exact spoken duration can run slightly over to preserve complete words.
 
 If the PC is offline, send **/cloud** followed by the brief. This is an explicit shared GitHub Actions fallback and sends the result to Telegram when complete. It uses the cloud renderer's limits and does not create the same local Windows master. Ordinary messages never fall back automatically, so a cloud render is never started unexpectedly.

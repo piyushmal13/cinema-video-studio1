@@ -43,6 +43,9 @@ def copy(im,c,t,secs,clock):
     mode=c['style']
     a,b=c['first'],c['second']
     p=ease(secs*2.7)
+    if mode in ('overview','pathA','pathB','compare'):
+        from .product import panel
+        return panel(im,c,t)
     def line(x,y,word,size,colour=INK,delay=0,align='lm',width=842,weight=540):
         if secs<delay or not word:
             return

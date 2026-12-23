@@ -150,7 +150,7 @@ def remember(decision,plan,root=ROOT):
         value['body']=body_key(cues)
         if decision.get('structure') in STRUCTURES:
             value['structure']=decision['structure']
-    for key in ('blocking','edition'):
+    for key in ('blocking','edition','product_cut','product_style'):
         if key in plan:value[key]=plan[key]
     with (root/'out'/'edits.jsonl').open('a',encoding='utf8') as out:
         print(json.dumps(value),file=out)

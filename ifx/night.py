@@ -71,12 +71,20 @@ def schedule(plan,seed=None):
     rng=random.Random(seed)
     plan['edit_seed']=seed
     used={}
+    seen=set()
+    alternatives={'eyes':['7580430','7033786','856199'],'hands':['12893577'],
+                  'keys':['12893577'],'city':['7580430','856199','7033786'],'note':['5684420'],
+                  'clock':['4531753'],'coffee':['6781906']}
     for i,c in enumerate(plan['cues']):
         subject=c['subject']
         options=POOLS[subject]
         previous=used.get(subject)
-        choices=[s for s in options if s!=previous and (not i or s!=plan['cues'][i-1]['clip'])]
-        c['clip']=rng.choice(choices or options)
+        last=plan['cues'][i-1]['clip'] if i else None
+        choices=([s for s in options if s not in seen] or
+                 [s for s in alternatives[subject] if s not in seen] or
+                 [s for s in options+alternatives[subject] if s!=last and s!=previous])
+        c['clip']=rng.choice(choices or [s for s in options+alternatives[subject] if s!=last])
+        seen.add(c['clip'])
         used[subject]=c['clip']
         c['offset']=rng.uniform(.02,.22) if not previous else rng.uniform(.41,.63)
         c['travel']=rng.choice([-1,1])
