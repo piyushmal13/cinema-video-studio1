@@ -9,6 +9,25 @@ from scripts import telegram_doctor
 
 
 class StoryBeats(TestCase):
+    def test_repeated_screens_and_lost_explanation(self):
+        from ifx.brief import check_story
+        source=('Show why a moving bicycle spoke blurs. Same wheel, same speed. '
+                'The camera records light while its shutter stays open. '
+                'A quick exposure catches a sharp spoke. A longer exposure records an arc.')
+        lines=['Spoke blurs differently with exposure.', 'Same wheel, same speed, different blur.',
+               'Light records motion in two ways.', 'Exposure time changes blur pattern.',
+               'Adjust exposure to see blur change.']
+        shots=[dict(line=line,first='Spoke moves.',second='Shutter opens.') for line in lines]
+        with self.assertRaisesRegex(ValueError,'different concrete detail'):
+            check_story(shots,source)
+        for shot,first in zip(shots,['Bicycle','Speed','Light','Shutter','Exposure']):
+            shot['first']=first
+        with self.assertRaisesRegex(ValueError,'concrete cause'):
+            check_story(shots,source)
+        shots[2]['line']='A quick exposure catches a sharp spoke.'
+        shots[3]['line']='Light traces an arc while the shutter stays open.'
+        check_story(shots,source)
+
     def test_numbers_must_come_from_the_subject_or_an_explicit_hypothetical(self):
         from ifx.brief import check_figures
         shot=dict(line='Watch the spokes.',first='Wheel',second='Motion',hero='18')

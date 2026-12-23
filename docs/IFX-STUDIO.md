@@ -47,6 +47,8 @@ The Windows desktop and Telegram render commands share a single render slot. On 
 
 New custom films vary how they demonstrate the idea independently of the opening and pacing. The last 20 completed edits supply local fingerprints for the opening and spoken body. Changing just a hook, caption or closing line cannot pass off the same body as a new story. Older records lack body fingerprints. Semantic paraphrases still need human review. Authored lessons and explicit plan replays remain repeatable.
 
+For best results give the director the concrete observation, the cause and the outcome. The local planner requests different shots for the setup, evidence and answer. It checks for repeated screens and unsupported figures before review. For compact, detailed English briefs it also checks whether the narration keeps the main vocabulary of the example. This heuristic can reject a valid paraphrase or miss a factual mistake. Review direction.json and captions.srt before publication. Mark invented examples as hypothetical in the brief.
+
 ## December Windows update
 
 Run windows/Install.cmd after extracting the entire folder. Close older renderer windows first. Keep the existing LocalAppData folder. The Next Click button fills the editor with a worked example that needs no planning model. The standalone windows/Seven-Wins.cmd renders the earlier Seven Wins example at 30 fps. In Telegram send the following as a fresh job for the 60 fps master.
