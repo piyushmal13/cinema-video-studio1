@@ -12,7 +12,7 @@ HERE=Path(__file__).resolve().parent
 HOME=Path(os.environ['LOCALAPPDATA'])/'IFX Studio'
 PY=HOME/'venv'/'Scripts'/'python.exe'
 STATE=HOME/'install-state.json'
-STUDIO_VERSION='2026.12.23.3'
+STUDIO_VERSION='2026.12.23.4'
 LLAMA_WHEEL='https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-win_amd64.whl#sha256=8c6a06b7128cd9dff06e9c3d918e6a7a7f95b39554a1bec12e84537df9a4bdf4'
 
 

@@ -14,7 +14,7 @@ def check(root=ROOT):
     folder=root/'out'/'windows'
     jobs=sorted((p for p in folder.glob('*') if p.is_dir() and p.name.isdigit()),
                 key=lambda p:p.stat().st_mtime,reverse=True)
-    for job in jobs[:3]:
+    for job in jobs:
         try:
             report=json.loads((job/'audit.json').read_text(encoding='utf8'))
             ok=report.get('passed') is True and (job/'final.mp4').is_file()

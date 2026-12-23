@@ -16,11 +16,16 @@ RESOURCES = {
 }
 
 
+def digest_file(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream,'sha256').hexdigest()
+
+
 def ensure():
     CACHE.mkdir(exist_ok=True)
     for name,(url,digest) in RESOURCES.items():
         path=CACHE/name
-        if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest()==digest:
+        if path.exists() and digest_file(path)==digest:
             continue
         tmp=path.with_suffix('.partial')
         print('Verifying asset:',name,flush=True)
@@ -33,7 +38,7 @@ def ensure():
                     req=Request(url,headers={'User-Agent':'IFX-Trades-Studio/1.0'})
                     with urlopen(req,timeout=150) as response, tmp.open('wb') as out:
                         shutil.copyfileobj(response,out,1024*1024)
-                if hashlib.sha256(tmp.read_bytes()).hexdigest()!=digest:
+                if digest_file(tmp)!=digest:
                     raise ValueError(f'Asset changed. Review the source before updating {name}')
                 tmp.replace(path)
                 break

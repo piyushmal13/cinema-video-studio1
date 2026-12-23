@@ -84,7 +84,8 @@ def copy(im,c,t,secs,clock):
     elif mode=='strike':
         line(106,927,a,131)
         line(106,1111,b,206,CORAL,.36,weight=740)
-        d.line((105,1251,105+round(563*ease((t-.49)*4)),1206),CORAL,7)
+        u=ease((t-.49)*4)
+        d.line((105,1251,105+round(563*u),1251-round(45*u)),CORAL,7)
     elif mode=='pause':
         u=smooth(t)
         d.arc((425,718,625,918),-90,-90+359*u,GOLD,7)
@@ -102,7 +103,8 @@ def copy(im,c,t,secs,clock):
         else:
             line(138,y,'Because…',55)
             line(138,y+100,a[:int(len(a)*ramp(t*1.78))],66,CORAL)
-            d.line((131,1170,131+round(645*ease((t-.71)*5)),1129),CORAL,7)
+            u=ease((t-.71)*5)
+            d.line((131,1170,131+round(645*u),1170-round(41*u)),CORAL,7)
     elif mode=='sign':
         line(520,1050,a,77,INK,.02,'mm',830)
         line(520,1164,b,63,GOLD,.32,'mm',823,670)
@@ -127,6 +129,7 @@ class Cinema:
         self.last=None
         self.paths={k:str(source(k)) for k in {c['clip'] for c in plan['cues']}}
         self.vignette=np.uint8(255*np.clip(.97-.29*np.linspace(-1,1,1080)[None,:]**2-.3*np.linspace(-1,1,1920)[:,None]**2,0,1))
+        self.vignette=cv2.cvtColor(self.vignette,cv2.COLOR_GRAY2RGB)
         self.lut=np.uint8(np.clip((np.arange(256)/255.)**.9*253,0,255))
         cv2.setNumThreads(3)
     def render(self,i):
@@ -164,7 +167,7 @@ class Cinema:
             r=1+int(4*smooth(secs*2))
             small=cv2.resize(frame,(1080//r,1920//r))
             frame=cv2.resize(cv2.GaussianBlur(small,(7,7),1.4),(1080,1920))
-        frame=cv2.multiply(frame,cv2.cvtColor(self.vignette,cv2.COLOR_GRAY2RGB),scale=dark/255.)
+        frame=cv2.multiply(frame,self.vignette,scale=dark/255.)
         if self.last is not None and secs<.13:
             k=smooth(secs/.13)
             frame=cv2.addWeighted(frame,.33+.67*k,self.last,.67*(1-k),0)

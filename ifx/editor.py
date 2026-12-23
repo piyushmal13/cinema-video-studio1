@@ -44,7 +44,8 @@ def edit(text,ask=None):
         evidence=(page.title+'\n'+' '.join(dict.fromkeys(page.copy)))[:1450]
     angle=decision['angle'] if local else secrets.choice(ANGLES)
     plan=plan_brief(brief,ask,evidence=evidence,angle=angle,
-                    avoid=[item.get('hook') for item in recent] if local else ())
+                    avoid=[item.get('hook') for item in recent] if local else (),
+                    avoid_bodies=[item['body'] for item in recent if 'body' in item] if local else ())
     if local:
         plan.update(decision)
         if not plan.get('method'):

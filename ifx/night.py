@@ -9,8 +9,8 @@ from .assets import CACHE
 
 # The brief never supplies a file path, a media URL, or an FFmpeg option.
 STORY=[
- ('Would you still take this trade','Would you still','take this trade','eyes','question'),
- ('if the last one had been a winner?', 'if you’d just','won?','clock','word'),
+ ('Look at the order you just opened.', 'Look at your','next order.','eyes','question'),
+ ('Would you take it after a win?', 'After a','win?','clock','word'),
  ('You just got stopped out.', 'Position closed','Stop hit','keys','alert'),
  ("And you're already opening another ticket.", 'New order','Review entry','hands','order'),
  ('Same chart. Same price.', 'Same chart.','Same price.','eyes','echo'),
@@ -20,7 +20,7 @@ STORY=[
  ("I'm taking this trade because...", 'I’m taking this trade','because…','note','type'),
  ('If all you can write is, "I need to get even,"','I need to get even.', '', 'note','delete'),
  ("there's your answer.", 'No setup.', 'Just a feeling.', 'eyes','resolve'),
- ('Follow for more trading psychology.', 'Trading psychology', 'Follow IFX Trades', 'city','sign')]
+ ('Save that question for tomorrow.', 'After a win?', 'Save the question', 'city','sign')]
 POOLS={'eyes':['7578640'],'hands':['5684420','4496268'],'keys':['4496268','5684420'],
        'city':['4531753'],'clock':['7033786','856199'],'note':['8554164','6781906'],
        'coffee':['7118064']}
@@ -35,7 +35,7 @@ ALTERNATES=[
   (8,'Write the reason down before you touch the mouse.', 'Reason for entry', 'Type here…'),
   (9,'If you wrote, "I want my money back,"', 'I want my money back.', ''),
   (10,'you found the feeling. Where’s the setup?', 'A feeling.', 'Where’s the setup?'),
-  (11,'Follow for more journal prompts.', 'Journal prompts', 'Follow IFX Trades')],
+  (11,'Keep that line in your journal.', 'Reason for entry', 'Keep this prompt')],
  [(5,'What changed in the last ten seconds?', 'What changed?', ''),
   (4,'The chart looks exactly the same.', 'Same price.', 'Same chart.'),
   (2,'But you just took a loss.', 'Last trade', 'Closed'),
@@ -50,7 +50,7 @@ ALTERNATES=[
   (3,'On an order ticket it just looks like another click.', 'Order ticket', 'Draft'),
   (7,'Give yourself a moment.', 'One breath.', ''),
   (10,'Can you name the setup without mentioning the loss?', 'What’s the setup?', 'Leave out the loss.'),
-  (11,'Follow for more trading psychology.', 'Trading psychology', 'Follow IFX Trades')]]
+  (11,'Try it on paper first.', 'Before the click', 'Try it on paper')]]
 def story(edition=0):
     order=list(OPENINGS[edition%len(OPENINGS)])
     order+=[i for i in range(len(STORY)) if i not in order]

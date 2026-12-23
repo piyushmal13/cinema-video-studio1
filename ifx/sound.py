@@ -385,6 +385,13 @@ def mix(plan,takes,path):
     duck=1-.44*np.interp(np.arange(total)/480+4,np.arange(len(env)),env)
     # Fade the score independently so that the final spoken phrase stays clear.
     bed=(.80*music+.58*fx)*duck[:,None]
+    # Pull the score back on the held breath and return it under the next cut.
+    for cue in cues:
+        if cue.get('style') in ('pause','silence'):
+            start=cue['start']*sr//plan['fps']
+            stop=(cue['start']+cue['frames'])*sr//plan['fps']
+            gain=np.interp(np.linspace(0,1,stop-start),[0,.15,.8,1],[1,.18,.18,1])
+            bed[start:stop]*=gain[:,None]
     fade=min(sr//2,total)
     bed[-fade:]*=np.linspace(1,0,fade)[:,None]
     mix=.90*voice[:,None]+bed

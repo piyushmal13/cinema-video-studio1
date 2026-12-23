@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import requests
 from .assets import ROOT
+from .runtime import cpu_threads
 
 
 def request(url,key,action,**kwargs):
@@ -42,16 +43,6 @@ def mark(url,key,ident,phase,error=None):
         raise RuntimeError('PC status update failed')
 
 
-def cpu_threads():
-    """Reserve capacity for the Windows desktop and respect a lower manual cap."""
-    count=getattr(os,'process_cpu_count',os.cpu_count)() or 2
-    available=max(1,count-max(1,count//8))
-    try:
-        return str(max(1,min(available,int(os.getenv('IFX_CPU_THREADS',available)))))
-    except ValueError:
-        return str(available)
-
-
 def renderer_python():
     # pythonw has no stdin/stdout. A console interpreter with CREATE_NO_WINDOW
     # supplies streams for FFmpeg and the isolated local inference subprocess.
@@ -69,8 +60,8 @@ def produce(folder,brief):
     # Only retry a previously audited master of this exact request.
     if not (video.exists() and stamp.exists() and stamp.read_text()==fingerprint):
         env={k:v for k,v in os.environ.items() if k not in ('IFX_DEVICE','IFX_PAIR')}
-        env.update(IFX_CPU_PLAN='1',IFX_PLAN_AI='0',IFX_LOCAL_ONLY='1',IFX_RAM_BUDGET_GB='12',
-                   IFX_CPU_THREADS=cpu_threads(),IFX_QWEN_CONTEXT='8192',PROMPT='/film '+brief)
+        env.update(IFX_CPU_PLAN='1',IFX_PLAN_AI='0',IFX_LOCAL_ONLY='1',
+                   IFX_CPU_THREADS=cpu_threads(),PROMPT='/film '+brief)
         with (folder/'studio.log').open('w',encoding='utf8') as log:
             subprocess.run([renderer_python(),'-u','-m','ifx.render','--master','--output',str(folder)],
                            creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),
@@ -87,7 +78,7 @@ def produce(folder,brief):
     plan=json.loads((folder/'direction.json').read_text(encoding='utf8'))
     rate=min(16500,int(365000*plan['fps']/plan['frames'])-340)
     for cap in (rate,int(rate*.8)):
-        subprocess.run([exe,'-v','error','-y','-i',str(video),'-c:v','libx264','-preset','slow',
+        subprocess.run([exe,'-v','error','-y','-i',str(video),'-c:v','libx264','-threads',cpu_threads(),'-preset','slow',
                         '-crf','16','-maxrate',str(cap)+'k','-bufsize',str(cap)+'k','-c:a','copy',
                         '-movflags','+faststart',str(share)],check=True,timeout=3600,
                         stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
@@ -117,7 +108,7 @@ def failure_code(folder,exc):
                           (b'Spoken script exceeds','Script_too_long'),
                           (b'Script did not pass','Editorial_review_failed'),
                           (b'0xc000001d','Native_CPU_error')]:
-        if marker in tail:
+        if marker.lower() in tail.lower():
             return reason
     return type(exc).__name__
 

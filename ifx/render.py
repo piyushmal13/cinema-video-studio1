@@ -11,6 +11,7 @@ from .director import direct
 from .sound import synthesize, mix
 from .film import Film
 from .continuity import check_frame
+from .runtime import HIDDEN,render_slot,video_encoder
 
 
 def audit(video,plan,exe):
@@ -40,7 +41,7 @@ def audit(video,plan,exe):
     if count!=plan['frames']:
         raise ValueError('Wrong duration')
     pcm=np.frombuffer(subprocess.check_output([exe,'-v','error','-i',str(video),'-map','0:a:0','-ar','48000',
-        '-ac','2','-f','f32le','-']),'<f4').reshape(-1,2)
+        '-ac','2','-f','f32le','-'],creationflags=HIDDEN),'<f4').reshape(-1,2)
     if abs(len(pcm)/48000-count/plan['fps'])>.06 or np.max(abs(pcm))>=1:
         raise ValueError('Audio duration or peak outside spec')
     for c in plan['cues']:
@@ -105,13 +106,15 @@ def render(brief,folder,master=False,plan=None):
         if not film.web and plan.get('require_media'):
             raise ValueError('No usable source media')
     tmp=folder/'rendering.mp4'
-    limits=[] if local else ['-maxrate',str(min(9500,int(347000*plan['fps']/plan['frames'])))+'k','-bufsize','8M']
+    encoder=video_encoder(exe,master,os.getenv('IFX_LOCAL_ONLY')=='1')
+    print('Encoder:',encoder[1],flush=True)
+    limits=[] if local or encoder[1]=='h264_amf' else ['-maxrate',str(min(9500,int(347000*plan['fps']/plan['frames'])))+'k','-bufsize','8M']
     with subprocess.Popen([exe,'-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920',
-                '-r',str(plan['fps']),'-i','-','-i',str(wav),'-c:v','libx264','-threads',str(min(24,max(1,int(os.environ.get('IFX_CPU_THREADS') or (os.cpu_count() or 4))))),'-preset','slow' if master else 'medium',
-                '-crf','14' if master else '16','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709',
+                '-r',str(plan['fps']),'-i','-','-i',str(wav),*encoder,
+                '-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709',
                 '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709',
                 *limits,'-c:a','aac','-b:a','320k' if local else '256k','-af','loudnorm=I=-14:TP=-2:LRA=8',
-                '-ar','48000','-movflags','+faststart',str(tmp)],stdin=subprocess.PIPE) as enc:
+                '-ar','48000','-movflags','+faststart',str(tmp)],stdin=subprocess.PIPE,creationflags=HIDDEN) as enc:
         for i in range(plan['frames']):
             if i%100==0:
                 print(i,'/',plan['frames'],flush=True)
@@ -145,4 +148,5 @@ if __name__=='__main__':
     parser.add_argument('--planned',action='store_true')
     args=parser.parse_args()
     plan=json.loads((args.output/'plan.json').read_text(encoding='utf8')) if args.planned else None
-    print(render(args.brief,args.output,args.master,plan))
+    with render_slot():
+        print(render(args.brief,args.output,args.master,plan))

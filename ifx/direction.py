@@ -19,6 +19,13 @@ CUTS={
     'handoff':('Start on the desired outcome. Trace one real input through a tool to a concrete output. Close on how to check it.',116,'#c5a5ff'),
     'montage':('Open with a fast contrast in short words. Slow down to prove a single claim. End with a useful action.',144,'#bbec75')
 }
+STRUCTURES={
+    'clue':'Follow one physical clue back to its cause. Show where the viewer can spot it again.',
+    'test':'Test a plausible explanation. Use a visible result to show where it breaks down.',
+    'walkthrough':'Follow one person through a task. Pair each spoken step with one visible change.',
+    'question':'Interrupt an inner monologue with a skeptical question. Answer it by showing the evidence.',
+    'contrast':'Compare two outcomes from the same starting point. Change one detail and explain the difference.'
+}
 TRENDS='https://trends.google.com/trending/rss?geo=IN'
 WIRE='https://ifxtrades-api.onrender.com/api/news'
 IGNORE=words('reel video explanation explain make create use please cinematic energy woman voice female male seconds about trades trading tutorial beginner punchy short')
@@ -126,19 +133,23 @@ def choose(text,root=ROOT):
     cut=requested[1].lower() if requested else max(eligible,key=lambda k:
         weights.get(k,.35)+.23*(fav==k)+secrets.randbelow(30)/100)
     direction=CUTS[cut][0]+(' A related public topic is active. Address its practical stakes without claiming breaking news.' if hits else '')
-    # Vary the structure independently from the palette or voice.
-    structures={'macro':'Show one physical clue, then reconstruct the decision that produced it.',
-        'clock':'Tell the events in reverse order. Reveal the first mistake last.',
-        'handoff':'Demonstrate a real task. Make each spoken phrase correspond to one visible action.',
-        'friction':'Use an inner monologue. Interrupt it with the question a friend would ask.',
-        'montage':'Contrast two decisions. Repeat one phrase once with a different ending.'}
-    direction+=' '+structures[cut]
-    return dict(cut=cut,bpm=CUTS[cut][1],research=signals,prior=weights,angle=direction),subject,recent
+    # A requested cut controls the opening and tempo. Rotate how the story proves its point.
+    used=[x['structure'] for x in recent if 'structure' in x]
+    previous=next((x['structure'] for x in reversed(recent) if x['cut']==cut and 'structure' in x),None)
+    structure=secrets.choice([s for s in STRUCTURES if s not in used[-3:] and s!=previous])
+    direction+=' '+STRUCTURES[structure]
+    return dict(cut=cut,bpm=CUTS[cut][1],research=signals,prior=weights,angle=direction,
+                structure=structure),subject,recent
 
 
 def remember(decision,plan,root=ROOT):
-    # Store only identifiers and a fingerprint of the spoken hook.
-    value=dict(cut=decision['cut'],hook=hook_key(plan['cues'][0]['line']))
+    # The local history contains identifiers and digests only, never the narration.
+    cues=plan['cues']
+    value=dict(cut=decision['cut'],hook=hook_key(cues[0]['line']))
+    if len(cues)>=4 and not plan.get('method') and 'ledger' not in cues[0] and 'edition' not in plan:
+        value['body']=body_key(cues)
+        if decision.get('structure') in STRUCTURES:
+            value['structure']=decision['structure']
     for key in ('blocking','edition'):
         if key in plan:value[key]=plan[key]
     with (root/'out'/'edits.jsonl').open('a',encoding='utf8') as out:
@@ -147,3 +158,8 @@ def remember(decision,plan,root=ROOT):
 
 def hook_key(line):
     return hashlib.sha256(' '.join(re.findall('[a-z0-9]+',line.lower())).encode()).hexdigest()
+
+
+def body_key(cues):
+    """Changing only the hook, shot boundaries or logo line is still the same story."""
+    return hook_key(' '.join(c['line'] for c in cues[1:-1]))

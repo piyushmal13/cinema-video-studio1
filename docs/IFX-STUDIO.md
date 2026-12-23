@@ -43,7 +43,9 @@ Under %LOCALAPPDATA%\\IFX Studio\\out look in windows\\JOB or desktop\\TIMESTAMP
 
 **direction.json** contains selected copy, timings, research, voices and media URLs. Keep it private. **audit.json** records frame and audio checks. **studio.log** helps diagnose a failed render. A failed production is removed from the pending queue. Fix the source, disk, driver or script issue and resend. Upload failures retry from an approved master while the job remains available. Single-device polling and eventually consistent storage can delay status or deliver duplicates if a receipt is lost. Closing the console pauses polling. No remote shell or bot token is installed on the PC.
 
-The PC is configured with a 12 GB working budget, eight CPU threads and an 8,192-token local planning context on a 16 GB machine. This is a ceiling for concurrent planning and render work, not a request to consume every free byte. Leaving headroom prevents Windows, the graphics driver and FFmpeg from competing with the model.
+The Windows desktop and Telegram render commands share a single render slot. On 12 logical processors Studio budgets eight threads for encoding and planning. IFX_CPU_THREADS can reduce this further. The local planner defaults to a 7,168-token context. Local previews try AMD AMF after a short encode probe. Set IFX_PREVIEW_ENCODER=libx264 to use the software encoder. Masters keep the quality-first x264 settings.
+
+New custom films vary how they demonstrate the idea independently of the opening and pacing. The last 20 completed edits supply local fingerprints for the opening and spoken body. Changing just a hook, caption or closing line cannot pass off the same body as a new story. Older records lack body fingerprints. Semantic paraphrases still need human review. Authored lessons and explicit plan replays remain repeatable.
 
 ## December Windows update
 
@@ -55,7 +57,7 @@ The local renderer saves final.mp4, captions.srt, direction.json and audit.json 
 
 ### If planning fails
 
-Use windows/Check.cmd. Windows probes the native library in a subprocess and also isolates each inference pass. If native initialization or inference fails, the planner tries the local Ollama service on 127.0.0.1 port 11434. Install and start Ollama if needed and run windows/Connect-Qwen.cmd once. It creates or replaces ifx-studio-qwen:local using verified Qwen weights. Allow several GB of free disk space and enough RAM to run a 4B quantized model. If missing, weights download from Hugging Face. Wait for the local inference check to pass before resubmitting a custom job. No private pairing file is needed for troubleshooting.
+Use windows/Check.cmd. Windows probes the native library in a subprocess and also isolates each inference pass. If native initialization or inference fails, the planner tries the local Ollama service on 127.0.0.1 port 11434. Start Ollama and run windows/Connect-Qwen.cmd once, including after upgrading from the older :local tag. Ollama 0.24 interprets that suffix as a routing instruction. The command registers ifx-studio-qwen:q4_k_m from verified weights and checks a real model response before enabling on-demand startup. Allow several GB of free disk space and enough RAM to run a 4B quantized model. If missing, weights download from Hugging Face. Wait for the local inference check to pass before resubmitting a custom job. No private pairing file is needed for troubleshooting.
 
 ### Real footage and narration
 
@@ -96,4 +98,4 @@ For new English trading scripts the director selects footage by line and avoids 
 
 Run python -m unittest discover -s tests from the repository root with Node installed. The Worker integration test uses mock Telegram transport, in-memory KV and a supplied video if IFX_TEST_MASTER is set. No production request is made by that test.
 
-For a local summary run windows/Check-Connection.cmd. It lists the CPU budget, worker status and up to three local job results without printing pairing data or briefs. It does not poll the queue. Check Telegram separately to confirm the actual receipt.
+For a local summary run windows/Check-Connection.cmd. It lists the CPU budget, worker status and all local Windows job results without printing briefs or credentials. It does not poll the queue. Check Telegram separately to confirm the actual receipt.

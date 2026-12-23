@@ -43,6 +43,8 @@ def validate_shots(data):
             raise ValueError('Brand placement')
         for key,n in [('line',115),('first',22),('second',22),('hero',10)]:
             value=shot.get(key)
+            if isinstance(value,str) and re.fullmatch(r'(?i)(line|first|second|hero|hook|scene|shot|placeholder|lorem ipsum|insert text)[ _#-]*\d*',value.strip()):
+                raise ValueError('Replace placeholder fields with concrete words from the example')
             if not isinstance(value,str) or not value.strip() or len(value)>n or not re.fullmatch(r'[ -~]+',value):
                 raise ValueError('Invalid '+key)
             if re.search(r'^(?:(?:part|scene|shot|frame|step)\s+(?:\d+|one|two|three|four)\b|\[?\d{1,2}:\d{2}|(?:voiceover|hook|script|cta|visual)\s*:)',value,re.I):
@@ -56,7 +58,7 @@ def validate_shots(data):
     return shots
 
 
-def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=()):
+def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=(), avoid_bodies=()):
     sports=bool(re.search(r'\b(f1|formula (?:1|one)|pit stop|motorsport|tyres?)\b',brief,re.I))
     if ask is None:
         def ask(system,text):
@@ -154,10 +156,11 @@ def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=()):
             shots=validate_shots(draft)
             from .finishing import review
             review(shots)
-            if avoid:
-                from .direction import hook_key
-                if hook_key(shots[0]['line']) in avoid:
-                    raise ValueError('Rewrite the opening with a different concrete hook')
+            from .direction import body_key,hook_key
+            if body_key(shots) in avoid_bodies:
+                raise ValueError('Write a new opening and demonstrate the idea with a different example and payoff')
+            if hook_key(shots[0]['line']) in avoid:
+                raise ValueError('Rewrite the opening with a different concrete hook')
             if isinstance(critic,dict) and critic.get('approved') is True and not critic.get('corrections'):
                 return dict(kind='custom',title=str(draft.get('title','IFX Trades'))[:54],
                     target=target,palette='silver' if draft.get('palette')=='silver' else 'gold',

@@ -138,6 +138,7 @@ def load_assets(plan,folder,exe):
     from PIL import Image,ImageOps
     from io import BytesIO
     import subprocess
+    from .runtime import HIDDEN,cpu_threads
     import cv2
     result={}
     end=monotonic()+85
@@ -153,7 +154,8 @@ def load_assets(plan,folder,exe):
                 subprocess.run([exe,'-v','error','-nostdin','-y','-protocol_whitelist','file',
                     '-f','mov' if raw[4:8]==b'ftyp' else 'matroska','-i',str(src),'-an','-t','8',
                     '-vf','fps=30,scale=1920:1920:force_original_aspect_ratio=decrease:force_divisible_by=2',
-                    '-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',str(dest)],timeout=75,check=True)
+                    '-c:v','libx264','-threads',cpu_threads(),'-preset','veryfast','-pix_fmt','yuv420p',str(dest)],
+                    timeout=75,check=True,creationflags=HIDDEN)
                 cap=cv2.VideoCapture(str(dest))
                 if cap.isOpened() and cap.get(cv2.CAP_PROP_FRAME_COUNT)>10:
                     result[int(key)]=cap

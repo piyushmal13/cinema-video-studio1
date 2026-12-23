@@ -193,7 +193,7 @@ class CreativeIntelligenceLibrary:
         item_id = hashlib.sha256(url.encode("utf-8")).hexdigest()
         now = time.time()
         safe_payload = json.dumps(payload, ensure_ascii=False, sort_keys=True)
-        with self._connect() as db:
+        with self._session() as db:
             exists = db.execute("SELECT 1 FROM intelligence_items WHERE item_id = ?", (item_id,)).fetchone()
             if not exists:
                 db.execute("""
@@ -222,7 +222,7 @@ class CreativeIntelligenceLibrary:
 
     def build_context(self, prompt: str, *, limit: int = 8) -> str:
         tokens = {word.casefold() for word in re.findall(r"[\w'-]+", str(prompt or "")) if len(word) > 2}
-        with self._connect() as db:
+        with self._session() as db:
             rows = db.execute("""
                 SELECT title, url, summary, source_name, category, published_at, captured_at
                 FROM intelligence_items ORDER BY captured_at DESC LIMIT 100
@@ -250,7 +250,7 @@ class CreativeIntelligenceLibrary:
         )
 
     def summary(self) -> dict[str, Any]:
-        with self._connect() as db:
+        with self._session() as db:
             items = int(db.execute("SELECT COUNT(*) FROM intelligence_items").fetchone()[0])
             observations = int(db.execute("SELECT COUNT(*) FROM intelligence_observations").fetchone()[0])
             sources = [dict(row) for row in db.execute(
