@@ -1,5 +1,5 @@
 numpy>=2.0,<2.4
-opencv-python-headless>=4.11,<5.2
+opencv-python-headless>=5.1.0.95,<5.2
 Pillow>=11,<13
 moderngl==5.13.0
 imageio-ffmpeg>=0.6,<0.7
