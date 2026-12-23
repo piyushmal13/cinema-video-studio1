@@ -1,3 +1,5 @@
+import type { ArtDirection, SceneDesignCue } from './artDirection';
+
 export type SceneType =
   | 'cinema_hero'
   | 'three_d_globe'
@@ -152,6 +154,8 @@ export interface SceneItem {
   shot?: string;
   effects?: string[];
   artDirection?: string;
+  /** Production art-direction cue for this scene (accent role, motif, reveal, composition). */
+  designCue?: SceneDesignCue;
   /** Playbook story role, beat label and VFX cue from scripts/format_playbooks.py. */
   storyRole?: string;
   beatLabel?: string;
@@ -193,6 +197,10 @@ export interface VideoProps extends Record<string, unknown> {
   format?: 'vertical' | 'landscape';
   viralMode?: 'phonk' | 'meme' | 'cinema' | 'newsroom' | 'commercial' | 'explainer' | 'travel' | 'story' | 'technology' | 'editorial';
   editingStyle?: string;
+  /** Complete renderer-ready design system from scripts/art_direction.py. */
+  artDirection?: ArtDirection;
+  artDirectionSignature?: string;
+  topicBrief?: Record<string, unknown>;
   masterDirection?: {
     source?: string;
     visualSystem?: { style?: string; medium?: string; palette?: string; typography?: string; mood?: string };

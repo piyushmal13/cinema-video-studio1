@@ -3,6 +3,7 @@ import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ease } from '../choreography/keyframes';
 import type { PatternInterrupt, SceneCraft } from '../choreography/keyframes';
 import type { CameraMotion } from '../types';
+import { isLightPalette, mixColors, useArtDirection } from '../artDirection';
 
 /** Apply timed graphic accents while the media and title layers animate independently. */
 export const SceneChoreography: React.FC<{
@@ -29,6 +30,10 @@ export const SceneChoreography: React.FC<{
 }) => {
   const frame = useCurrentFrame();
   const { fps, width } = useVideoConfig();
+  const ad = useArtDirection();
+  const light = isLightPalette(ad);
+  const flashColor = ad.palette.highlight || '#FFFFFF';
+  const darkColor = light ? ad.palette.ink : mixColors(ad.palette.background, '#000000', 0.3);
   const atSec = sceneStartSec + frame / fps;
   const moodText = mood.toLowerCase();
   let grade = 'contrast(1.04) saturate(1.02)';
@@ -58,8 +63,8 @@ export const SceneChoreography: React.FC<{
     if (style === 'flash') {
       overlays.push(
         <AbsoluteFill key={`fx-${index}`} style={{
-          backgroundColor: '#FFFFFF',
-          opacity: (1 - progress) * 0.42 * intensity,
+          backgroundColor: flashColor,
+          opacity: (1 - progress) * (light ? 0.22 : 0.42) * intensity,
           zIndex: 31,
           pointerEvents: 'none',
         }} />
@@ -89,7 +94,7 @@ export const SceneChoreography: React.FC<{
     } else if (style === 'masked_reveal') {
       overlays.push(
         <AbsoluteFill key={`fx-${index}`} style={{
-          backgroundColor: '#05080F',
+          backgroundColor: darkColor,
           opacity: 0.55 * intensity,
           zIndex: 31,
           pointerEvents: 'none',
@@ -109,7 +114,7 @@ export const SceneChoreography: React.FC<{
   });
 
   return (
-    <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#000000' }}>
+    <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: ad.palette.background }}>
       <AbsoluteFill
         style={{
           filter: grade,

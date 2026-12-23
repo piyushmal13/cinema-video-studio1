@@ -29,6 +29,29 @@ import '@fontsource/jetbrains-mono/800.css';
 import '@fontsource/noto-serif/500.css';
 import '@fontsource/noto-serif/700.css';
 import '@fontsource/noto-serif/700-italic.css';
+import '@fontsource/space-grotesk/500.css';
+import '@fontsource/space-grotesk/600.css';
+import '@fontsource/space-grotesk/700.css';
+import '@fontsource/oswald/500.css';
+import '@fontsource/oswald/600.css';
+import '@fontsource/oswald/700.css';
+import '@fontsource/bebas-neue/400.css';
+import '@fontsource/playfair-display/600.css';
+import '@fontsource/playfair-display/700.css';
+import '@fontsource/playfair-display/800.css';
+import '@fontsource/playfair-display/900.css';
+import '@fontsource/playfair-display/600-italic.css';
+import '@fontsource/playfair-display/700-italic.css';
+import '@fontsource/playfair-display/800-italic.css';
+import '@fontsource/playfair-display/900-italic.css';
+import '@fontsource/fraunces/600.css';
+import '@fontsource/fraunces/700.css';
+import '@fontsource/fraunces/800.css';
+import '@fontsource/fraunces/900.css';
+import '@fontsource/fraunces/600-italic.css';
+import '@fontsource/fraunces/700-italic.css';
+import '@fontsource/fraunces/800-italic.css';
+import '@fontsource/fraunces/900-italic.css';
 import rawVideoData from '../public/video_data.json';
 import { CinemaBackdrop } from './components/CinemaBackdrop';
 import { ThreeDScenes } from './components/ThreeDScenes';
@@ -41,8 +64,25 @@ import { EditorialAtmosphere } from './components/EditorialAtmosphere';
 import { ProductMotionStage } from './components/ProductMotionStage';
 import { VfxOverlay } from './components/VfxOverlay';
 import { ProductionSignature } from './components/ProductionSignature';
+import { ArtBrandTag, ArtFrame } from './components/ArtMotif';
 import { VideoProps, SceneItem } from './types';
-import { readableTextColor } from './utils/color';
+import {
+  ArtDirectionProvider,
+  contrastRatio,
+  isLightPalette,
+  legacyArtDirection,
+  mixColors,
+  panelSurface,
+  readableAccent,
+  readableOn,
+  resolveArtDirection,
+  sceneAccentFor,
+  sceneCueFor,
+  sceneMotifFor,
+  textShadowFor,
+  useArtDirection,
+  withAlpha,
+} from './artDirection';
 import { resolveSceneCraft } from './choreography/keyframes';
 
 const defaultVideoData = rawVideoData as VideoProps;
@@ -117,13 +157,17 @@ const phraseRange = (
   return { start, end };
 };
 
+const CAPTION_STYLES = new Set(['clean', 'documentary', 'editorial', 'karaoke', 'ticker', 'box']);
+
 const SubtitleOverlay: React.FC<{
   words: VideoProps['words'];
   scenes: SceneItem[];
   themeColor: string;
   isLandscape?: boolean;
-}> = ({ words, scenes, themeColor, isLandscape = false }) => {
+  useAuthored?: boolean;
+}> = ({ words, scenes, themeColor, isLandscape = false, useAuthored = false }) => {
   const frame = useCurrentFrame();
+  const ad = useArtDirection();
   const { fps, height } = useVideoConfig();
   const currentSec = frame / fps;
   if (!words || words.length === 0) return null;
@@ -141,20 +185,101 @@ const SubtitleOverlay: React.FC<{
   const scene = scenes.find(
     (item) => currentSec >= item.startSec && currentSec <= item.endSec
   );
-  const style = scene?.captionStyle || 'documentary';
+  const caps = ad.captions;
+  const legacyStyle = scene?.captionStyle || '';
+  const rawStyle = useAuthored ? (caps.style || 'clean') : (legacyStyle || caps.style || 'clean');
+  const style = CAPTION_STYLES.has(rawStyle) ? rawStyle : 'clean';
   const karaoke = style === 'karaoke';
   const documentary = style === 'documentary';
+  const editorial = style === 'editorial';
   const ticker = style === 'ticker';
-  const maxWords = isLandscape ? 4 : 3;
+  const box = style === 'box';
+  const maxWords = isLandscape ? (ticker ? 5 : 4) : (ticker ? 4 : 3);
   const { start, end } = phraseRange(words, activeIndex, maxWords);
   const visibleWords = words.slice(start, end);
   const baseSize = height * (isLandscape ? 0.028 : 0.026);
-  const fontSize = Math.max(32, Math.min(karaoke ? 56 : ticker ? 32 : 50, baseSize));
+  const fontSize = Math.max(30, Math.min(
+    karaoke ? 56 : ticker ? 32 : editorial ? 48 : 50,
+    baseSize * (editorial ? 1.04 : 1),
+  ));
+
+  const light = isLightPalette(ad);
+  const role = ticker ? 'label' : editorial ? 'display' : caps.font;
+  const family = role === 'display'
+    ? ad.typography.displayFamily
+    : role === 'label'
+      ? ad.typography.labelFamily
+      : ad.typography.bodyFamily;
+  const weight = ticker
+    ? ad.typography.labelWeight
+    : editorial
+      ? Math.min(ad.typography.displayWeight, 700)
+      : (caps.weight || 700);
+  const uppercase = ticker || editorial ? false : Boolean(caps.uppercase);
+  const letterSpacing = ticker
+    ? (caps.letterSpacing || '0.02em')
+    : editorial
+      ? '0em'
+      : (caps.letterSpacing || '0.01em');
+  const activeMode = karaoke || ticker
+    ? 'onAccent'
+    : box
+      ? 'highlight'
+      : (caps.activeColorMode || 'accent');
+  const bgMode = ticker
+    ? 'bar'
+    : documentary
+      ? (caps.background || 'underline')
+      : karaoke || box
+        ? 'pill'
+        : editorial
+          ? 'none'
+          : (caps.background || 'shadow');
+  const position = caps.position || 'low';
+  const bottomPct = position === 'mid_low'
+    ? (isLandscape ? '8%' : '15%')
+    : position === 'lower'
+      ? (isLandscape ? '5.4%' : '10.4%')
+      : (isLandscape ? '4.6%' : '8.4%');
+  const boxRadius = Math.max(0, typeof caps.boxRadius === 'number' ? caps.boxRadius : (karaoke ? 7 : 4));
+  const accent = themeColor || ad.palette.accent;
+  const onAccent = ad.palette.onAccent || readableOn(accent);
+  const highlight = contrastRatio(ad.palette.highlight, ad.palette.background) >= 2.2
+    ? ad.palette.highlight
+    : mixColors(accent, ad.palette.ink, 0.45);
+  const activeColor = activeMode === 'onAccent'
+    ? onAccent
+    : activeMode === 'highlight'
+      ? highlight
+      : accent;
+  const pillActive = activeMode === 'onAccent';
+  const underlineActive = !pillActive && (documentary || bgMode === 'underline');
+
+  const containerBg = bgMode === 'bar'
+    ? withAlpha(light ? ad.palette.surfaceStrong : mixColors(ad.palette.surfaceStrong, '#05080F', 0.45), 0.94)
+    : bgMode === 'pill'
+      ? withAlpha(light ? ad.palette.surfaceStrong : ad.palette.surface, 0.84)
+      : 'transparent';
+  const containerPadding = bgMode === 'bar'
+    ? '7px 13px'
+    : bgMode === 'pill'
+      ? '7px 14px'
+      : bgMode === 'underline'
+        ? '4px 10px'
+        : '0 4px';
+  const containerRadius = bgMode === 'bar'
+    ? Math.min(10, Math.max(2, boxRadius))
+    : bgMode === 'pill'
+      ? Math.max(8, boxRadius)
+      : 0;
+  const containerShadow = bgMode === 'bar' || bgMode === 'pill'
+    ? (light ? `0 10px 28px ${withAlpha(ad.palette.ink, 0.12)}` : '0 12px 30px rgba(0,0,0,0.35)')
+    : undefined;
 
   return (
     <div style={{
       position: 'absolute',
-      bottom: isLandscape ? '4.6%' : '8.4%',
+      bottom: bottomPct,
       left: '5%',
       right: '5%',
       display: 'flex',
@@ -169,15 +294,13 @@ const SubtitleOverlay: React.FC<{
         flexWrap: 'wrap',
         gap: karaoke ? '2px 7px' : '2px 6px',
         maxWidth: isLandscape ? '84%' : '92%',
-        padding: ticker ? '7px 13px' : documentary ? '4px 12px' : '0 6px',
-        borderLeft: ticker ? `3px solid ${themeColor}` : undefined,
-        borderBottom: documentary ? `1px solid ${themeColor}55` : undefined,
-        background: ticker
-          ? 'rgba(3,7,13,0.94)'
-          : documentary
-            ? 'linear-gradient(90deg,rgba(3,7,13,0.82),rgba(3,7,13,0.34))'
-            : 'transparent',
-        borderRadius: ticker ? 6 : undefined,
+        padding: containerPadding,
+        borderLeft: bgMode === 'bar' ? `3px solid ${accent}` : undefined,
+        border: bgMode === 'pill' ? `1px solid ${withAlpha(ad.palette.ink, light ? 0.14 : 0.18)}` : undefined,
+        borderBottom: bgMode === 'underline' ? `1.5px solid ${withAlpha(accent, 0.55)}` : undefined,
+        background: containerBg,
+        borderRadius: containerRadius,
+        boxShadow: containerShadow,
       }}>
         {visibleWords.map((item, index) => {
           const absoluteIndex = start + index;
@@ -189,29 +312,31 @@ const SubtitleOverlay: React.FC<{
             config: { damping: 15, stiffness: 190, mass: 0.45 },
           });
           const pop = isActive ? 0.94 + wordProgress * 0.06 : 1;
-          const activeColor = karaoke || ticker ? readableTextColor(themeColor) : themeColor;
+          const wordShadow = bgMode === 'shadow' || bgMode === 'none' || bgMode === 'underline'
+            ? textShadowFor(ad)
+            : undefined;
           return (
             <span key={`${item.word}-${item.start}`} style={{
               display: 'inline-block',
-              fontFamily: ticker ? '"JetBrains Mono", monospace' : '"Montserrat", system-ui, sans-serif',
+              fontFamily: family,
               fontSize: isActive ? fontSize : fontSize * 0.94,
-              fontWeight: isActive ? 900 : 700,
-              letterSpacing: ticker ? '0.01em' : karaoke ? '-0.02em' : '0.01em',
-              textTransform: ticker ? 'none' : 'uppercase',
+              fontWeight: isActive ? weight : Math.max(400, weight - (weight >= 700 ? 100 : 0)),
+              letterSpacing,
+              textTransform: uppercase ? 'uppercase' : 'none',
               color: isActive
                 ? activeColor
                 : isPast
-                  ? 'rgba(203,213,225,0.62)'
-                  : '#F8FAFC',
-              background: isActive && (karaoke || ticker) ? themeColor : 'transparent',
-              padding: isActive && (karaoke || ticker) ? '2px 9px' : '2px 2px',
-              borderRadius: isActive && (karaoke || ticker) ? 7 : 3,
-              borderBottom: documentary && isActive ? `2px solid ${themeColor}` : undefined,
-              textShadow: karaoke || ticker ? '0 3px 20px rgba(0,0,0,0.98)' : '0 3px 16px rgba(0,0,0,0.9)',
+                  ? withAlpha(ad.palette.ink, 0.55)
+                  : ad.palette.ink,
+              background: isActive && pillActive ? accent : 'transparent',
+              padding: isActive && pillActive ? '2px 9px' : '2px 2px',
+              borderRadius: isActive && pillActive ? Math.max(2, boxRadius || 6) : 3,
+              borderBottom: underlineActive && isActive ? `2px solid ${accent}` : undefined,
+              textShadow: wordShadow,
               transform: isActive
                 ? `translateY(${(1 - wordProgress) * -3}px) scale(${pop})`
                 : 'none',
-              boxShadow: isActive && karaoke ? `0 0 26px ${themeColor}55` : undefined,
+              boxShadow: isActive && pillActive ? `0 0 26px ${withAlpha(accent, 0.34)}` : undefined,
               transition: 'none',
             }}>{item.word}</span>
           );
@@ -227,6 +352,7 @@ const CaptionInterrupt: React.FC<{
   craft?: import('./choreography/keyframes').SceneCraft;
 }> = ({ sceneStartSec, themeColor, craft }) => {
   const frame = useCurrentFrame();
+  const ad = useArtDirection();
   const { fps } = useVideoConfig();
   const event = craft?.captionInterrupt;
   if (!event) return null;
@@ -248,12 +374,15 @@ const CaptionInterrupt: React.FC<{
       pointerEvents: 'none',
       opacity: Math.max(0, Math.min(1, opacity)),
       transform: `scale(${0.94 + (1 - Math.abs(progress - 0.45)) * 0.06})`,
-      font: '800 clamp(22px, 4.4vw, 40px) "Montserrat", system-ui, sans-serif',
-      letterSpacing: '-0.02em',
-      color: '#FFFFFF',
-      textShadow: '0 4px 24px rgba(0,0,0,0.9)',
+      fontFamily: ad.typography.displayFamily,
+      fontWeight: ad.typography.displayWeight,
+      fontSize: 'clamp(22px, 4.4vw, 40px)' as unknown as number,
+      letterSpacing: ad.typography.displayTracking,
+      color: ad.palette.ink,
+      textShadow: textShadowFor(ad),
     }}>
       <span style={{
+        ...panelSurface(ad, themeColor),
         display: 'inline-block',
         padding: '8px 16px',
         borderBottom: `4px solid ${themeColor}`,
@@ -263,6 +392,7 @@ const CaptionInterrupt: React.FC<{
 };
 
 const TransitionFlash: React.FC = () => {
+  const ad = useArtDirection();
   const frame = useCurrentFrame();
   const opacity = interpolate(frame, [0, 1, 4], [0, 0.2, 0], {
     extrapolateRight: 'clamp',
@@ -276,7 +406,7 @@ const TransitionFlash: React.FC = () => {
   return (
     <AbsoluteFill
       style={{
-        backgroundColor: '#FFFFFF',
+        backgroundColor: ad.palette.highlight || '#FFFFFF',
         opacity,
         transform: `scale(${scale})`,
         mixBlendMode: 'screen',
@@ -291,10 +421,33 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const videoData = { ...defaultVideoData, ...props };
   const { fps } = useVideoConfig();
   const frame = useCurrentFrame();
-  const themeColor = accent(videoData.title, videoData.scenes || [], videoData.themeColor || '#D4AF37');
+  const scenes = (videoData.scenes || []).map(screenScene);
+  const legacyThemeColor = accent(videoData.title, videoData.scenes || [], videoData.themeColor || '#D4AF37');
+  const authoredArtDirection = Boolean(
+    videoData.artDirection && typeof videoData.artDirection === 'object',
+  );
+  const ad = authoredArtDirection
+    ? resolveArtDirection(videoData.artDirection)
+    : legacyArtDirection({
+        title: videoData.title,
+        scenes,
+        themeColor: videoData.themeColor,
+        brandTag: videoData.brandTag,
+        jobId: videoData.jobId,
+      });
+  const themeColor = readableAccent(ad) || legacyThemeColor;
+  const landscape = Boolean(videoData.isLandscape || videoData.format === 'landscape');
+  const sceneAccents = scenes.map((scene, index) =>
+    sceneAccentFor(ad, scene, index, legacyThemeColor)
+  );
+  const cueTransitions = scenes.map((scene, index) => {
+    const authored = sceneCueFor(ad, scene, index).transition;
+    return (authoredArtDirection ? (authored || scene.transitionStyle) : (scene.transitionStyle || authored))
+      || ad.motion.transition
+      || 'cut';
+  });
   const editingStyle = String(videoData.editingStyle || '');
   const serifHeading = ['premium_minimal', 'photo_essay', 'cinematic_documentary'].includes(editingStyle);
-  const scenes = (videoData.scenes || []).map(screenScene);
   const selfContainedGraphicActive = scenes.some((scene) => (scene.productMotion || String(scene.mediaMode || '').toLowerCase() === 'graphic')
     && frame >= Math.round(scene.startSec * fps) && frame < Math.round(scene.endSec * fps));
   const productionCastSeed = stableCastSeed(
@@ -304,11 +457,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   // authored treatment (editorial cover, photo essay, data stage, etc.) for
   // each beat; routing every portrait scene through one centered card was
   // flattening those choices into the same-looking video.
-  const graphicMode = !(videoData.isLandscape || videoData.format === 'landscape');
+  const graphicMode = !landscape;
   // Respect the transition chosen by the visual director. Short, deliberate
   // overlaps preserve the authored rhythm without adding a long dissolve to
   // every boundary. A clean cut remains the default when no style is set.
-  const transitionFrames = (style: SceneItem['transitionStyle']) => {
+  const transitionFrames = (style: SceneItem['transitionStyle'] | string) => {
     switch (style) {
       case 'dissolve': return 8;
       case 'push':
@@ -318,8 +471,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
       default: return 0;
     }
   };
-  const boundaryFrames = scenes.slice(0, -1).map((scene) =>
-    transitionFrames(scene.transitionStyle)
+  const boundaryFrames = scenes.slice(0, -1).map((_scene, index) =>
+    transitionFrames(cueTransitions[index])
   );
   const sceneDurations = scenes.map((scene) =>
     Math.max(1, Math.round(scene.endSec * fps) - Math.round(scene.startSec * fps))
@@ -329,9 +482,19 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
     const outgoing = index < scenes.length - 1 ? Math.ceil(boundaryFrames[index] / 2) : 0;
     return duration + incoming + outgoing;
   });
+  const activeSceneIndexRaw = scenes.findIndex((scene) =>
+    frame >= Math.round(scene.startSec * fps) && frame < Math.round(scene.endSec * fps)
+  );
+  const activeSceneIndex = activeSceneIndexRaw >= 0 ? activeSceneIndexRaw : 0;
+  const activeScene = scenes[activeSceneIndex];
+  const activeMotif = activeScene
+    ? sceneMotifFor(ad, activeScene, activeSceneIndex)
+    : (ad.graphics.motif || 'grid');
+  const activeAccent = sceneAccents[activeSceneIndex] || themeColor;
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#05080F' }}>
+    <ArtDirectionProvider value={ad}>
+      <AbsoluteFill style={{ backgroundColor: ad.palette.background }}>
       {videoData.masterAudioFile && (
         <Audio src={staticFile(videoData.masterAudioFile)} volume={1} />
       )}
@@ -345,6 +508,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
       <TransitionSeries>
         {scenes.map((scene, index) => {
           const durationFrames = paddedDurations[index];
+          const sceneThemeColor = sceneAccents[index] || themeColor;
+          const transitionStyle = cueTransitions[index];
           // Every scene animates. A production without an authored edit plan
           // gets the same keyframe grammar derived from its own timing.
           const craft = resolveSceneCraft(scene, index, scenes.length);
@@ -398,7 +563,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                       cameraMotion={scene.cameraMotion}
                       beatTimestamps={videoData.beatTimestamps}
                       craft={craft}
-                      accentColor={themeColor}
+                      accentColor={sceneThemeColor}
                       mood={scene.mood}
                       effects={scene.effects}
                     >
@@ -407,10 +572,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                         motion={scene.productMotion}
                         previous={scenes[index - 1]?.productMotion}
                         duration={durationFrames}
-                        themeColor={themeColor}
+                        themeColor={sceneThemeColor}
                         brand={videoData.brandTag}
                         motionTrack={scene.finalCut?.motionTrack}
                         shadowIntensity={scene.finalCut?.shadowIntensity}
+                        sceneIndex={index}
                       />
                     </SceneChoreography>
                   ) : (
@@ -421,7 +587,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     cameraMotion={scene.cameraMotion}
                     beatTimestamps={videoData.beatTimestamps}
                     craft={craft}
-                    accentColor={themeColor}
+                    accentColor={sceneThemeColor}
                     mood={scene.mood}
                     effects={scene.effects}
                   >
@@ -436,7 +602,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     motionDurationInFrames={durationFrames}
                     beatSync={videoData.beatSync}
                     beatTimestamps={videoData.beatTimestamps}
-                    accentColor={themeColor}
+                    accentColor={sceneThemeColor}
                     isCinemaMode={Boolean(videoData.isLandscape && videoData.mode === 'cinema')}
                     motionTrack={scene.finalCut?.motionTrack}
                     colorGrade={scene.finalCut?.colorGrade}
@@ -444,15 +610,15 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   {!authoredGraphic && (!graphicMode || scene.type === 'three_d_globe' || scene.type === 'three_d_product') && (
                     <ThreeDScenes
                       sceneType={scene.type}
-                      themeColor={themeColor}
+                      themeColor={sceneThemeColor}
                       barValues={scene.barValues}
                       sceneIndex={index}
                     />
                   )}
                   {!authoredGraphic && showCast && (
                     <CharacterScene
-                      accentColor={themeColor}
-                      isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                      accentColor={sceneThemeColor}
+                      isLandscape={landscape}
                       scene={scene}
                       sceneIndex={index}
                       castSeed={productionCastSeed}
@@ -461,7 +627,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   {authoredGraphic ? (
                     <ViralScene
                       scene={{ ...scene, craft }}
-                      themeColor={themeColor}
+                      themeColor={sceneThemeColor}
                       index={index}
                       count={scenes.length}
                       seed={String(videoData.jobId || videoData.title || 'studio')}
@@ -478,10 +644,10 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     >
                       <SceneDirector
                         scene={{ ...scene, craft }}
-                        themeColor={themeColor}
+                        themeColor={sceneThemeColor}
                         sceneIndex={index}
                         sceneCount={scenes.length}
-                        isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                        isLandscape={landscape}
                         headingFont={serifHeading ? 'serif' : 'sans'}
                       />
                     </ShotMotion>
@@ -492,15 +658,19 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   {!graphicMode && !animated && String(videoData.inputMode || '') !== 'script' && (
                     <CaptionInterrupt
                       sceneStartSec={scene.startSec}
-                      themeColor={themeColor}
+                      themeColor={sceneThemeColor}
                       craft={craft}
                     />
                   )}
                   {index === scenes.length - 1 && scene.sourceNote && (
                     <div style={{
                       position: 'absolute', left: '8%', right: '8%', bottom: '13%',
-                      color: 'rgba(203,213,225,0.72)', font: '600 10px "JetBrains Mono", monospace',
-                      letterSpacing: '0.06em', textAlign: 'left', zIndex: 25,
+                      color: withAlpha(ad.palette.ink, 0.68),
+                      fontFamily: ad.typography.labelFamily,
+                      fontWeight: 600,
+                      fontSize: 10,
+                      letterSpacing: '0.06em',
+                      textAlign: 'left', zIndex: 25,
                       overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
                       pointerEvents: 'none',
                     }}>{scene.sourceNote}</div>
@@ -509,8 +679,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   )}
                   <VfxOverlay
                     scene={scene}
-                    themeColor={themeColor}
-                    isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+                    themeColor={sceneThemeColor}
+                    isLandscape={landscape}
                   />
                   {index > 0 && !videoData.masterAudioFile && sfxFile && (
                     <Sequence
@@ -527,17 +697,17 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                 </AbsoluteFill>
               </TransitionSeries.Sequence>
               {index < scenes.length - 1 && boundaryFrames[index] > 0 && (
-                scene.transitionStyle === 'push' ? (
+                transitionStyle === 'push' ? (
                   <TransitionSeries.Transition
                     presentation={slide({ direction: scene.textSide === 'right' ? 'from-left' : 'from-right' })}
                     timing={springTiming({ durationInFrames: boundaryFrames[index], config: { damping: 200 } })}
                   />
-                ) : scene.transitionStyle === 'wipe' ? (
+                ) : transitionStyle === 'wipe' ? (
                   <TransitionSeries.Transition
                     presentation={wipe({ direction: 'from-left' })}
                     timing={springTiming({ durationInFrames: boundaryFrames[index], config: { damping: 200 } })}
                   />
-                ) : scene.transitionStyle === 'flash' ? (
+                ) : transitionStyle === 'flash' ? (
                   <TransitionSeries.Transition
                     presentation={wipe({ direction: 'from-bottom' })}
                     timing={springTiming({ durationInFrames: boundaryFrames[index], config: { damping: 120 } })}
@@ -555,42 +725,27 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
       </TransitionSeries>
 
       {!selfContainedGraphicActive && (
-        <>
-          <ProductionSignature primaryMotif={videoData.motionSignature || ''} accentColor={themeColor} />
-          <EditorialAtmosphere />
-        </>
+        <ProductionSignature
+          primaryMotif={activeMotif}
+          accentColor={activeAccent}
+          sceneIndex={activeSceneIndex}
+        />
       )}
+      <EditorialAtmosphere />
+      <ArtFrame accent={activeAccent} isLandscape={landscape} />
 
-      {videoData.brandTag && !selfContainedGraphicActive && (
-        <div
-          style={{
-            position: 'absolute',
-            top: videoData.isLandscape ? '4.5%' : '5.5%',
-            left: '7%',
-            right: '7%',
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: 13,
-            fontWeight: 800,
-            letterSpacing: '0.18em',
-            color: themeColor,
-            backgroundColor: 'transparent',
-            padding: '4px 0',
-            borderRadius: 0,
-            border: 'none',
-            zIndex: 40,
-            textAlign: 'left',
-          }}
-        >
-          {videoData.brandTag}
-        </div>
+      {Boolean(videoData.brandTag || ad.brand.text) && !selfContainedGraphicActive && (
+        <ArtBrandTag brandText={videoData.brandTag || ad.brand.text} accent={themeColor} isLandscape={landscape} />
       )}
 
       <SubtitleOverlay
         words={videoData.words || []}
         scenes={scenes}
         themeColor={themeColor}
-        isLandscape={Boolean(videoData.isLandscape || videoData.format === 'landscape')}
+        isLandscape={landscape}
+        useAuthored={authoredArtDirection}
       />
     </AbsoluteFill>
+    </ArtDirectionProvider>
   );
 };

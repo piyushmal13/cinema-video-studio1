@@ -12,6 +12,7 @@ import {
 } from 'remotion';
 import { noise2D } from '@remotion/noise';
 import type { CameraMotion, MotionTrack, SceneType, VisualTreatment } from '../types';
+import { isLightPalette, mixColors, useArtDirection, withAlpha } from '../artDirection';
 
 const sceneAccentColors: Record<SceneType, string> = {
   cinema_hero: '#D4AF37',
@@ -72,12 +73,15 @@ export const CinemaBackdrop: React.FC<{
   colorGrade = '',
 }) => {
   const frame = useCurrentFrame();
+  const ad = useArtDirection();
+  const { palette, background: bgAd, graphics } = ad;
+  const light = isLightPalette(ad);
   const { durationInFrames, fps, width, height } = useVideoConfig();
   const totalMotionFrames = Math.max(1, motionDurationInFrames ?? durationInFrames);
   const progress = Math.min(1, Math.max(0, frame / totalMotionFrames));
   // Eased travel gives the shot a cinematic settle instead of a linear slide.
   const eased = Easing.inOut(Easing.cubic)(progress);
-  const backdropAccent = sceneType ? sceneAccentColors[sceneType] : accentColor;
+  const backdropAccent = accentColor || (sceneType ? sceneAccentColors[sceneType] : ad.palette.accent);
   // Every shot opens with a short punch-in pop, like a senior editor landing
   // a cut, then continues moving for the whole beat.
   const introFrames = Math.max(1, Math.min(14, Math.round(fps * 0.5)));
@@ -168,33 +172,42 @@ export const CinemaBackdrop: React.FC<{
   const hasUsableMedia = (mediaKind === 'video' && Boolean(mediaFile))
     || (mediaKind === 'image' && Boolean(activeImage));
 
-  // If a creative treatment is authored as a graphic but no plate was
-  // available, the usual photo-oriented gradient can collapse to near black.
-  // Keep the contrast, but give the fallback a visible colour field so a
-  // degraded/offline render still reads as deliberate motion design.
-  const fallbackBackground = !hasUsableMedia
-    ? `radial-gradient(ellipse at 52% 40%, ${backdropAccent}c8 0%, ${backdropAccent}88 20%, ${backdropAccent}44 42%, #111a28 72%, #080c13 100%)`
-    : GRAPHIC_TREATMENTS.has(visualTreatment)
-    ? `linear-gradient(90deg,${backdropAccent}1c 1px,transparent 1px),linear-gradient(${backdropAccent}1c 1px,transparent 1px),radial-gradient(ellipse at 65% 42%,${backdropAccent}25, #05080e 66%)`
-    : visualTreatment === 'comparative_split'
-      ? 'linear-gradient(105deg,rgba(127,29,29,0.42),rgba(4,8,14,0.9) 49%,rgba(34,197,94,0.22)),#05080e'
-      : visualTreatment === 'kinetic_typography'
-        ? `repeating-linear-gradient(135deg,${backdropAccent}10 0 2px,transparent 2px 22px),radial-gradient(ellipse at 72% 28%,${backdropAccent}2e 0%,#0b111b 46%,#04060a 100%)`
-        : `radial-gradient(ellipse at 58% 42%, ${backdropAccent}34 0%, #101722 42%, #04060a 100%)`;
+  // Palette-driven fallback fields. Each art direction selects its own
+  // background grammar (solid / wash / split / grid), glow and angle, so a
+  // media-free scene no longer falls back to the same navy gradient every reel.
+  const bg = palette.background;
+  const bgAlt = palette.backgroundAlt;
+  const glow = Math.max(0.08, Math.min(0.6, bgAd.glow || 0.3));
+  const accentTint = withAlpha(backdropAccent, glow);
+  const accentSoft = withAlpha(backdropAccent, glow * 0.56);
+  const accentFaint = withAlpha(backdropAccent, glow * 0.24);
+  const kindBackground = bgAd.kind === 'solid'
+    ? `linear-gradient(${bgAd.angle}deg, ${bg} 0%, ${bgAlt} 100%)`
+    : bgAd.kind === 'split'
+      ? `linear-gradient(${bgAd.angle}deg, ${bg} 0 46%, ${mixColors(bg, bgAlt, 0.72)} 46% 62%, ${bgAlt} 62% 100%)`
+      : `linear-gradient(${bgAd.angle}deg, ${bg} 0%, ${mixColors(bg, bgAlt, 0.75)} 48%, ${bgAlt} 100%)`;
 
+  const fallbackBackground = visualTreatment === 'comparative_split'
+    ? `linear-gradient(105deg,${withAlpha(palette.accent2, 0.26)}, ${bg} 49%, ${withAlpha(backdropAccent, 0.24)}),${bg}`
+    : visualTreatment === 'kinetic_typography'
+      ? `repeating-linear-gradient(${bgAd.angle}deg,${accentFaint} 0 2px,transparent 2px 22px),${kindBackground}`
+      : kindBackground;
+
+  const scrimBase = light ? mixColors(bg, '#FFFFFF', 0.16) : mixColors(bg, '#000000', 0.5);
   const scrim = !hasUsableMedia
-    ? 'linear-gradient(0deg,rgba(2,5,9,0.42) 0%,rgba(2,5,9,0.14) 52%,rgba(2,5,9,0.08) 100%)'
+    ? `linear-gradient(0deg,${withAlpha(scrimBase, 0.42)} 0%,${withAlpha(scrimBase, 0.12)} 52%,${withAlpha(scrimBase, 0.04)} 100%)`
     : LIGHT_TREATMENTS.has(visualTreatment)
-    ? 'linear-gradient(0deg,rgba(2,5,9,0.76) 0%,rgba(2,5,9,0.18) 37%,rgba(2,5,9,0.02) 68%)'
-    : SIDE_TREATMENTS.has(visualTreatment)
-      ? (visualTreatment === 'editorial_split'
-        ? 'linear-gradient(90deg,rgba(2,5,9,0.85) 0%,rgba(2,5,9,0.53) 48%,rgba(2,5,9,0.05) 83%)'
-        : 'linear-gradient(270deg,rgba(2,5,9,0.88) 0%,rgba(2,5,9,0.50) 43%,rgba(2,5,9,0.04) 82%)')
-      : GRAPHIC_TREATMENTS.has(visualTreatment) || visualTreatment === 'comparative_split'
-        ? 'linear-gradient(180deg,rgba(2,5,9,0.74) 0%,rgba(2,5,9,0.48) 42%,rgba(2,5,9,0.82) 100%)'
-        : visualTreatment === 'kinetic_typography' || visualTreatment === 'cinema_end_frame'
-          ? 'radial-gradient(ellipse at center,rgba(2,5,9,0.18),rgba(2,5,9,0.58) 92%)'
-          : 'linear-gradient(180deg,rgba(2,5,9,0.22) 0%,rgba(2,5,9,0.05) 34%,rgba(2,5,9,0.78) 100%)';
+      ? `linear-gradient(0deg,${withAlpha(scrimBase, 0.82)} 0%,${withAlpha(scrimBase, 0.28)} 37%,${withAlpha(scrimBase, 0.04)} 68%)`
+      : SIDE_TREATMENTS.has(visualTreatment)
+        ? (visualTreatment === 'editorial_split'
+          ? `linear-gradient(90deg,${withAlpha(scrimBase, 0.88)} 0%,${withAlpha(scrimBase, 0.54)} 48%,${withAlpha(scrimBase, 0.05)} 83%)`
+          : `linear-gradient(270deg,${withAlpha(scrimBase, 0.9)} 0%,${withAlpha(scrimBase, 0.5)} 43%,${withAlpha(scrimBase, 0.04)} 82%)`)
+        : GRAPHIC_TREATMENTS.has(visualTreatment) || visualTreatment === 'comparative_split'
+          ? `linear-gradient(180deg,${withAlpha(scrimBase, 0.78)} 0%,${withAlpha(scrimBase, 0.46)} 42%,${withAlpha(scrimBase, 0.84)} 100%)`
+          : visualTreatment === 'kinetic_typography' || visualTreatment === 'cinema_end_frame'
+            ? `radial-gradient(ellipse at center,${withAlpha(scrimBase, 0.16)},${withAlpha(scrimBase, 0.58)} 92%)`
+            : `linear-gradient(180deg,${withAlpha(scrimBase, 0.22)} 0%,${withAlpha(scrimBase, 0.05)} 34%,${withAlpha(scrimBase, 0.8)} 100%)`;
+  const mediaWash = light ? withAlpha(mixColors(bg, '#FFFFFF', 0.2), hasUsableMedia ? 0.36 : 0) : 'transparent';
 
   // Data and process treatments layer measured labels over the backdrop. A
   // sharp photograph of an exchange-rate board underneath produced OCR
@@ -212,7 +225,7 @@ export const CinemaBackdrop: React.FC<{
       : `saturate(1.24) contrast(1.12) brightness(0.93)${gradeLift}`;
 
   return (
-    <AbsoluteFill style={{ overflow: 'hidden', background: '#05070B' }}>
+    <AbsoluteFill style={{ overflow: 'hidden', background: palette.background }}>
       {mediaFile && mediaKind === 'video' && (
         <AbsoluteFill style={{ transform: mediaTransform }}>
           <Loop durationInFrames={totalMotionFrames}>
@@ -251,26 +264,29 @@ export const CinemaBackdrop: React.FC<{
               backdrop. */}
           <AbsoluteFill style={{
             background: fallbackBackground,
-            backgroundSize: GRAPHIC_TREATMENTS.has(visualTreatment) ? '58px 58px,58px 58px,cover' : 'cover',
             backgroundPosition: `${52 + fallbackDriftX}% ${48 + fallbackDriftY}%`,
           }} />
           <AbsoluteFill style={{
-            background: `radial-gradient(circle at ${50 + fallbackOrbX}% ${44 + fallbackOrbY}%, ${backdropAccent}42 0%, ${backdropAccent}18 24%, transparent 52%)`,
-            opacity: 0.9,
+            background: `radial-gradient(circle at ${50 + fallbackOrbX}% ${44 + fallbackOrbY}%, ${withAlpha(backdropAccent, 0.3)} 0%, ${withAlpha(palette.accent2, 0.12)} 26%, transparent 56%)`,
+            opacity: light ? 0.55 : 0.9,
           }} />
           <AbsoluteFill style={{
-            background: `radial-gradient(circle at ${28 - fallbackOrbX * 0.6}% ${68 - fallbackOrbY * 0.4}%, ${backdropAccent}24 0%, transparent 38%)`,
-            opacity: 0.8,
+            background: `radial-gradient(circle at ${28 - fallbackOrbX * 0.6}% ${68 - fallbackOrbY * 0.4}%, ${withAlpha(palette.accent2, 0.18)} 0%, transparent 40%)`,
+            opacity: light ? 0.5 : 0.8,
           }} />
         </>
       )}
 
+      {hasUsableMedia && (
+        <AbsoluteFill style={{ background: mediaWash }} />
+      )}
+
       <AbsoluteFill style={{ background: scrim }} />
 
-      {(visualTreatment === 'process_blueprint' || visualTreatment === 'data_stage' || visualTreatment === 'market_chart') && (
+      {(GRAPHIC_TREATMENTS.has(visualTreatment) || bgAd.grid || bgAd.kind === 'grid') && (
         <AbsoluteFill style={{
-          opacity: 0.18,
-          backgroundImage: 'linear-gradient(rgba(255,255,255,0.10) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.10) 1px,transparent 1px)',
+          opacity: graphics.intensity * 0.42,
+          backgroundImage: `linear-gradient(${withAlpha(palette.ink, light ? 0.2 : 0.14)} 1px,transparent 1px),linear-gradient(90deg,${withAlpha(palette.ink, light ? 0.2 : 0.14)} 1px,transparent 1px)`,
           backgroundSize: '42px 42px',
           backgroundPosition: `${(frame * 0.16) % 42}px ${(frame * 0.1) % 42}px`,
           maskImage: 'linear-gradient(90deg,transparent,black 28%,black 88%,transparent)',
@@ -279,7 +295,8 @@ export const CinemaBackdrop: React.FC<{
 
       {(visualTreatment === 'editorial_cover' || visualTreatment === 'cinema_end_frame') && (
         <AbsoluteFill style={{
-          border: '1px solid rgba(255,255,255,0.12)',
+          border: `1px solid ${withAlpha(palette.ink, light ? 0.22 : 0.14)}`,
+          borderRadius: ad.layout.cardRadius > 0 ? Math.min(30, ad.layout.cardRadius) : 0,
           margin: '3.5%',
           pointerEvents: 'none',
           opacity: 0.8,
@@ -288,8 +305,8 @@ export const CinemaBackdrop: React.FC<{
 
       {isCinemaMode && (
         <>
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 54, background: '#000', zIndex: 40 }} />
-          <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 54, background: '#000', zIndex: 40 }} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 54, background: mixColors(palette.background, '#000000', 0.72), zIndex: 40 }} />
+          <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 54, background: mixColors(palette.background, '#000000', 0.72), zIndex: 40 }} />
         </>
       )}
     </AbsoluteFill>

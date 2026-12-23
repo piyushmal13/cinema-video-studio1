@@ -81,6 +81,12 @@ if __package__:
     from .product_intelligence import audit_configured_products
     from .media_memory import MediaUsageLedger
     from .production_memory import ProductionRotationMemory
+    from .topic_comprehension import comprehend_topic, topic_brief_instruction
+    from .art_direction import (
+        apply_art_direction_to_scenes,
+        art_direction_instruction,
+        build_art_direction,
+    )
     from .market_intelligence import (
         build_snapshot as build_market_snapshot,
         build_news_storyboard,
@@ -163,6 +169,12 @@ else:
     from product_intelligence import audit_configured_products
     from media_memory import MediaUsageLedger
     from production_memory import ProductionRotationMemory
+    from topic_comprehension import comprehend_topic, topic_brief_instruction
+    from art_direction import (
+        apply_art_direction_to_scenes,
+        art_direction_instruction,
+        build_art_direction,
+    )
     from market_intelligence import (
         build_snapshot as build_market_snapshot,
         build_news_storyboard,
@@ -3455,6 +3467,22 @@ def main():
             "motion_signature", job_id=JOB_ID
         ),
     )
+    # Creative-director v2 step 1: understand the topic before writing or
+    # designing anything. The brief grounds the story in the viewer's real
+    # question, tension, concrete motifs and supplied/researched evidence.
+    topic_brief = agent_coordinator.run(
+        "story_architect",
+        lambda: comprehend_topic(
+            subject_text,
+            topic_kind=topic_kind,
+            research_context=trending_context,
+            insight_brief=deep_research_report.get("insightBrief", {}),
+            input_mode=intent.input_mode,
+            duration_sec=route.duration_sec,
+            playbook=playbook,
+            seed=JOB_ID,
+        ),
+    )
     creative_direction = agent_coordinator.run(
         "story_architect",
         lambda: build_creative_direction(
@@ -3508,6 +3536,38 @@ def main():
         ),
     )
 
+    # Creative-director v2 step 2: turn topic comprehension + recent-work
+    # memory into one coherent, renderer-ready art direction. Consecutive jobs
+    # avoid the previous family, palette, type pairing, layout, motif,
+    # transition and caption treatment.
+    explicit_brand_color = bool(
+        re.search(r"(?<!\S)--color=#[0-9A-Fa-f]{6}(?=\s|$)", RAW_PROMPT)
+    ) or (intent.brand == "IFXTRADES" and str(intent.color).upper() == "#D4AF37")
+    art_direction = agent_coordinator.run(
+        "story_architect",
+        lambda: build_art_direction(
+            topic_brief,
+            seed=JOB_ID,
+            identity=identity,
+            master_direction=master_direction,
+            playbook=playbook,
+            brand=intent.brand,
+            brand_color=intent.color if explicit_brand_color else "",
+            format_hint=orientation,
+            scene_count=viral_plan.scene_count,
+            duration_sec=route.duration_sec,
+            recent=rotation_memory.recent_art_direction(JOB_ID, limit=3),
+        ),
+    )
+    print(
+        "Art direction: "
+        f"{art_direction.get('familyLabel')} | "
+        f"{art_direction.get('palette', {}).get('name')} | "
+        f"{art_direction.get('typography', {}).get('name')} | "
+        f"{art_direction.get('layout', {}).get('system')} | "
+        f"{art_direction.get('signature')}"
+    )
+
     brand_style_instruction = (
         "IFXTRADES EDITORIAL STANDARD: This is a premium financial-technology explainer, not a hype ad. "
         "Keep IFX gold (#D4AF37) as a recognizable emphasis and cyan (#00D4FF) only for technical/data accents; "
@@ -3536,6 +3596,8 @@ def main():
         mode=intent.mode,
     )
     sys_prompt += "\n\n" + direction_instruction(master_direction)
+    sys_prompt += "\n\n" + topic_brief_instruction(topic_brief)
+    sys_prompt += "\n\n" + art_direction_instruction(art_direction, topic_brief)
     sys_prompt += "\n\n" + playbook_instruction(playbook, viral_plan.scene_count)
     if re.search(r"\bday\s+(?:one|1)\s+(?:of\s+)?trading\s+gold\b", subject_text, re.I):
         sys_prompt += (
@@ -3574,6 +3636,8 @@ def main():
         + "\nTOPIC CLASS: " + topic_kind
         +         "\nUse a fresh angle and distinct shots for this production."
     )
+    full_prompt += "\n\n" + topic_brief_instruction(topic_brief)
+    full_prompt += "\n\n" + art_direction_instruction(art_direction, topic_brief)
     full_prompt += "\n\n" + playbook_instruction(playbook, viral_plan.scene_count)
 
     if market_snapshot.get("available"):
@@ -3786,6 +3850,10 @@ def main():
         ),
     )
     scenes, final_cut = apply_selected_cut(scenes, selected_cut)
+    # Attach the production's per-scene design cues (composition, motif,
+    # accent colour, transition, camera language) after the final-cut blend so
+    # the renderer can execute one coherent visual identity.
+    scenes = apply_art_direction_to_scenes(scenes, art_direction)
     print(
         f"Final cut winner: {final_cut.get('winnerTitle')} "
         f"({final_cut.get('winnerScore')} pts, blends={len(final_cut.get('blends', []))})."
@@ -4014,6 +4082,8 @@ def main():
         editing_style=identity.editing_style,
         story_shape=identity.story_shape,
         motion_signature=identity.motion_signature,
+        art_direction=art_direction,
+        topic_brief=topic_brief,
         scenes=timed_scenes,
     )
     visual_report = agent_coordinator.run(
@@ -4100,6 +4170,9 @@ def main():
         "editorScore": storyboard.get("editorScore"),
         "editorSource": storyboard.get("editorSource", "local-editor"),
         "masterDirection": master_direction,
+        "topicBrief": topic_brief,
+        "artDirection": art_direction,
+        "artDirectionSignature": art_direction.get("signature", ""),
         "playbookKey": playbook.get("key", ""),
         "playbookTitle": playbook.get("title", ""),
         "playbook": {
@@ -4175,6 +4248,26 @@ def main():
     production_diagnostics = {
         "jobId": JOB_ID,
         "evidencePreflight": evidence_review,
+        "topicBrief": {
+            "subject": topic_brief.get("subject", ""),
+            "primaryDomain": topic_brief.get("primaryDomain", ""),
+            "viewerQuestion": topic_brief.get("viewerQuestion", ""),
+            "thesis": topic_brief.get("thesis", ""),
+            "evidenceMode": (topic_brief.get("evidence") or {}).get("mode", ""),
+            "comprehensionScore": topic_brief.get("comprehensionScore", 0),
+        },
+        "artDirection": {
+            "signature": art_direction.get("signature", ""),
+            "family": art_direction.get("family", ""),
+            "familyLabel": art_direction.get("familyLabel", ""),
+            "palette": (art_direction.get("palette") or {}).get("key", ""),
+            "typography": (art_direction.get("typography") or {}).get("key", ""),
+            "layout": (art_direction.get("layout") or {}).get("system", ""),
+            "motif": (art_direction.get("graphics") or {}).get("motif", ""),
+            "transition": (art_direction.get("motion") or {}).get("transition", ""),
+            "caption": (art_direction.get("captions") or {}).get("key", ""),
+            "recentContext": (art_direction.get("uniqueness") or {}).get("recentFamiliesAvoided", []),
+        },
         "creativeIntelligence": creative_intelligence_report,
         "productIntelligence": {
             "targetsChecked": product_intelligence_report.get("targets_checked", 0),
@@ -4226,6 +4319,8 @@ def main():
         json.dump(
             {
                 "diagnostics": production_diagnostics,
+                "topicBrief": topic_brief,
+                "artDirection": art_direction,
                 "visualQuality": visual_report,
                 "agentManifest": agent_manifest,
             },

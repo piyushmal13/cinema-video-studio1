@@ -1,6 +1,7 @@
 import React from 'react';
 import { useCurrentFrame, useVideoConfig } from 'remotion';
 import { hash } from './motion';
+import { isLightPalette, mixColors, useArtDirection, withAlpha } from '../../artDirection';
 
 /**
  * Illustrated set for animated scenes.
@@ -37,7 +38,10 @@ const GroundLine = 0.18; // share of frame height reserved below the horizon
 const Stars: React.FC<{ count?: number; accentColor: string }> = ({ count = 46, accentColor }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
   const t = frame / fps;
+  // Daytime palettes have no night sky; the sky gradient carries the depth.
+  if (isLightPalette(ad)) return null;
   return (
     <>
       {Array.from({ length: count }, (_, index) => {
@@ -73,6 +77,8 @@ const Skyline: React.FC<{ accentColor: string; sceneIndex: number }> = ({
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
+  const light = isLightPalette(ad);
   const t = frame / fps;
   const buildings = Array.from({ length: 11 }, (_, index) => {
     const seed = sceneIndex * 13.7 + index * 4.9;
@@ -94,8 +100,10 @@ const Skyline: React.FC<{ accentColor: string; sceneIndex: number }> = ({
             width={building.width}
             height={building.height}
             rx={6}
-            fill={index % 3 === 0 ? '#0E1930' : '#0A1428'}
-            stroke="rgba(120,160,220,0.16)"
+            fill={light
+              ? mixColors(ad.palette.backgroundAlt, ad.palette.ink, index % 3 === 0 ? 0.16 : 0.1)
+              : (index % 3 === 0 ? '#0E1930' : '#0A1428')}
+            stroke={light ? withAlpha(ad.palette.ink, 0.14) : 'rgba(120,160,220,0.16)'}
             strokeWidth={2}
           />
           {Array.from({ length: Math.max(2, Math.floor(building.height / 58)) }, (_, row) =>
@@ -111,7 +119,9 @@ const Skyline: React.FC<{ accentColor: string; sceneIndex: number }> = ({
                   width={20}
                   height={26}
                   rx={3}
-                  fill={lit ? (index % 2 ? '#FFD79A' : accentColor) : '#12203A'}
+                  fill={lit
+                    ? (index % 2 ? (light ? ad.palette.highlight : '#FFD79A') : accentColor)
+                    : (light ? withAlpha(ad.palette.ink, 0.1) : '#12203A')}
                   opacity={lit ? 0.35 + flicker * 0.5 : 0.5}
                 />
               );
@@ -219,6 +229,7 @@ const PropGrowth: React.FC<{ accentColor: string; sceneIndex: number }> = ({
 const PropMoney: React.FC<{ accentColor: string }> = ({ accentColor }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
   const t = frame / fps;
   return (
     <div style={{ position: 'absolute', right: '6%', bottom: '46%', width: 200, height: 260, transform: 'scale(0.58)', transformOrigin: 'bottom right', opacity: 0.62 }}>
@@ -237,7 +248,9 @@ const PropMoney: React.FC<{ accentColor: string }> = ({ accentColor }) => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              font: '800 34px "Montserrat", sans-serif',
+              fontFamily: ad.typography.displayFamily,
+              fontWeight: ad.typography.displayWeight,
+              fontSize: 34,
               color: '#141A26',
               background: `radial-gradient(circle at 34% 28%, #FFF2C4, ${accentColor} 62%, #9C6E1F)`,
               boxShadow: `0 12px 30px rgba(0,0,0,0.42), 0 0 22px ${accentColor}55`,
@@ -463,10 +476,14 @@ export const CartoonWorld: React.FC<{
 }> = ({ accentColor, sceneIndex, motif, motifText = '' }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
+  const light = isLightPalette(ad);
   const t = frame / fps;
   const resolvedMotif = motif ?? resolveMotif(motifText);
 
-  const sky = `linear-gradient(180deg, #040814 0%, #0A1730 34%, #14284A 62%, ${accentColor}2A 88%, #0C1626 100%)`;
+  const sky = light
+    ? `linear-gradient(180deg, ${ad.palette.background} 0%, ${ad.palette.backgroundAlt} 46%, ${mixColors(ad.palette.backgroundAlt, accentColor, 0.18)} 86%, ${ad.palette.surface} 100%)`
+    : `linear-gradient(180deg, #040814 0%, #0A1730 34%, #14284A 62%, ${withAlpha(accentColor, 0.16)} 88%, #0C1626 100%)`;
 
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: sky }}>
@@ -482,8 +499,10 @@ export const CartoonWorld: React.FC<{
           width: 152,
           height: 152,
           borderRadius: '50%',
-          background: `radial-gradient(circle at 38% 32%, #FFFDF2 0%, #F3E2BC 52%, ${accentColor} 100%)`,
-          boxShadow: `0 0 90px ${accentColor}55, 0 0 190px ${accentColor}22`,
+          background: light
+            ? `radial-gradient(circle at 38% 32%, ${ad.palette.highlight} 0%, ${mixColors(ad.palette.highlight, accentColor, 0.5)} 58%, ${accentColor} 100%)`
+            : `radial-gradient(circle at 38% 32%, #FFFDF2 0%, #F3E2BC 52%, ${accentColor} 100%)`,
+          boxShadow: `0 0 90px ${withAlpha(accentColor, 0.33)}, 0 0 190px ${withAlpha(accentColor, 0.13)}`,
           opacity: 0.92,
           transform: `translateY(${Math.sin(t * 0.4) * 6}px)`,
         }}
@@ -522,7 +541,9 @@ export const CartoonWorld: React.FC<{
           right: 0,
           bottom: 0,
           height: `${GroundLine * 100}%`,
-          background: `linear-gradient(180deg, ${accentColor}33 0%, #0A1220 32%, #060B14 100%)`,
+          background: light
+            ? `linear-gradient(180deg, ${withAlpha(accentColor, 0.2)} 0%, ${ad.palette.backgroundAlt} 32%, ${ad.palette.surfaceStrong} 100%)`
+            : `linear-gradient(180deg, ${withAlpha(accentColor, 0.2)} 0%, #0A1220 32%, #060B14 100%)`,
           overflow: 'hidden',
         }}
       >
@@ -530,7 +551,7 @@ export const CartoonWorld: React.FC<{
           style={{
             position: 'absolute',
             inset: 0,
-            backgroundImage: `linear-gradient(90deg, ${accentColor}33 1px, transparent 1px)`,
+            backgroundImage: `linear-gradient(90deg, ${withAlpha(accentColor, 0.2)} 1px, transparent 1px)`,
             backgroundSize: '9% 100%',
             transform: 'perspective(420px) rotateX(58deg)',
             transformOrigin: 'top center',

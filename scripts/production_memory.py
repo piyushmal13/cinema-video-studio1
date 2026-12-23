@@ -137,6 +137,33 @@ class ProductionRotationMemory:
                     return cleaned
         return []
 
+    def recent_art_direction(
+        self,
+        job_id: str = "",
+        limit: int = _DEFAULT_RECENT_JOBS,
+    ) -> dict[str, list[str]]:
+        """Return recent visual-identity labels for the art-direction guard.
+
+        Keys mirror the ``recent`` contract consumed by ``build_art_direction``
+        so consecutive productions cannot repeat the same family, palette,
+        type pairing, layout, motif, transition or caption treatment.
+        """
+        mapping = {
+            "signatures": "art_direction_signature",
+            "families": "art_direction_family",
+            "palettes": "art_direction_palette",
+            "typography": "art_direction_typography",
+            "layoutSystems": "art_direction_layout",
+            "motifs": "art_direction_motif",
+            "transitions": "art_direction_transition",
+            "captions": "art_direction_caption",
+            "backgrounds": "art_direction_background",
+        }
+        return {
+            key: self.recent_values(field, job_id=job_id, limit=limit)
+            for key, field in mapping.items()
+        }
+
     # ------------------------------------------------------------------ record
     def record(
         self,
@@ -146,6 +173,8 @@ class ProductionRotationMemory:
         story_shape: str,
         motion_signature: str,
         scenes: list[dict[str, Any]],
+        art_direction: dict[str, Any] | None = None,
+        topic_brief: dict[str, Any] | None = None,
     ) -> None:
         job = str(job_id or "").strip()
         if not job:
@@ -160,7 +189,7 @@ class ProductionRotationMemory:
             for scene in scenes
             if isinstance(scene, dict)
         ]
-        entry = {
+        entry: dict[str, Any] = {
             "job": job,
             "at": time.time(),
             "editing_style": str(editing_style or "").strip(),
@@ -169,6 +198,43 @@ class ProductionRotationMemory:
             "treatments": [item for item in treatments if item],
             "scene_types": [item for item in scene_types if item],
         }
+        direction = art_direction if isinstance(art_direction, dict) else None
+        if direction:
+            palette = direction.get("palette") or {}
+            typography = direction.get("typography") or {}
+            layout = direction.get("layout") or {}
+            graphics = direction.get("graphics") or {}
+            motion = direction.get("motion") or {}
+            captions = direction.get("captions") or {}
+            background = direction.get("background") or {}
+            concept = direction.get("concept") or {}
+            entry.update({
+                "art_direction_signature": str(direction.get("signature") or "").strip(),
+                "art_direction_family": str(direction.get("family") or "").strip(),
+                "art_direction_palette": str(palette.get("key") or "").strip(),
+                "art_direction_typography": str(typography.get("key") or "").strip(),
+                "art_direction_layout": str(layout.get("system") or "").strip(),
+                "art_direction_motif": str(graphics.get("motif") or "").strip(),
+                "art_direction_transition": str(motion.get("transition") or "").strip(),
+                "art_direction_caption": str(captions.get("key") or captions.get("style") or "").strip(),
+                "art_direction_background": str(background.get("kind") or "").strip(),
+                "art_direction": {
+                    "signature": str(direction.get("signature") or "").strip(),
+                    "family": str(direction.get("family") or "").strip(),
+                    "familyLabel": str(direction.get("familyLabel") or "").strip(),
+                    "palette": str(palette.get("key") or "").strip(),
+                    "paletteName": str(palette.get("name") or "").strip(),
+                    "typography": str(typography.get("key") or "").strip(),
+                    "layout": str(layout.get("system") or "").strip(),
+                    "motif": str(graphics.get("motif") or "").strip(),
+                    "transition": str(motion.get("transition") or "").strip(),
+                    "caption": str(captions.get("key") or captions.get("style") or "").strip(),
+                    "mood": str(concept.get("mood") or "").strip(),
+                },
+            })
+        if isinstance(topic_brief, dict):
+            entry["topic_domain"] = str(topic_brief.get("primaryDomain") or "").strip()
+            entry["topic_subject"] = str(topic_brief.get("subject") or "").strip()[:160]
         self.entries = [existing for existing in self.entries if existing.get("job") != job]
         self.entries.append(entry)
         self._prune()

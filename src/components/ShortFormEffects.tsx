@@ -1,22 +1,20 @@
 import React from 'react';
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { SceneItem } from '../types';
-import { readableTextColor } from '../utils/color';
+import {
+  contrastRatio,
+  isLightPalette,
+  mixColors,
+  panelSurface,
+  textShadowFor,
+  useArtDirection,
+  withAlpha,
+} from '../artDirection';
 
 type EffectProps = {
   scene: SceneItem;
   themeColor: string;
   isLandscape?: boolean;
-};
-
-const glass: React.CSSProperties = {
-  background: 'rgba(18,24,34,0.42)',
-  border: '1px solid rgba(255,255,255,0.18)',
-  borderRadius: 18,
-  backdropFilter: 'blur(14px)',
-  boxShadow: '0 18px 44px rgba(0,0,0,0.34)',
-  padding: '12px 16px',
-  color: '#F8FAFC',
 };
 
 const enter = (frame: number, fps: number, delay: number) => spring({
@@ -25,10 +23,52 @@ const enter = (frame: number, fps: number, delay: number) => spring({
   config: { damping: 18, stiffness: 130, mass: 0.6 },
 });
 
+/** Shared tokens for the short-form effect family, derived from the art direction. */
+const useEffectSkin = () => {
+  const ad = useArtDirection();
+  const light = isLightPalette(ad);
+  const ink = ad.palette.ink;
+  const muted = withAlpha(ad.palette.muted, 0.96);
+  const accentOnBg = contrastRatio(ad.palette.accent, ad.palette.background) >= 2.2
+    ? ad.palette.accent
+    : mixColors(ad.palette.accent, ink, 0.3);
+  const glass: React.CSSProperties = {
+    ...panelSurface(ad, ad.palette.accent),
+    backdropFilter: ad.layout.cardStyle === 'glass' ? 'blur(14px)' : undefined,
+    padding: '12px 16px',
+    color: ink,
+  };
+  const labelStyle: React.CSSProperties = {
+    fontFamily: ad.typography.labelFamily,
+    fontWeight: ad.typography.labelWeight,
+    fontSize: 11,
+    letterSpacing: ad.typography.labelTracking,
+    textTransform: ad.typography.labelTransform as React.CSSProperties['textTransform'],
+    color: muted,
+  };
+  const titleStyle: React.CSSProperties = {
+    fontFamily: ad.typography.displayFamily,
+    fontWeight: ad.typography.displayWeight,
+    letterSpacing: ad.typography.displayTracking,
+    lineHeight: ad.typography.displayLineHeight,
+    color: ink,
+  };
+  const bodyStyle: React.CSSProperties = {
+    fontFamily: ad.typography.bodyFamily,
+    fontWeight: ad.typography.bodyWeight,
+    lineHeight: ad.typography.bodyLineHeight,
+    color: ink,
+  };
+  const scrim = (angle: number, from: number, to: number) =>
+    `linear-gradient(${angle}deg, ${withAlpha(light ? ad.palette.background : mixColors(ad.palette.background, '#000000', 0.35), from)}, ${withAlpha(ad.palette.background, to)})`;
+  return { ad, light, ink, muted, accentOnBg, glass, labelStyle, titleStyle, bodyStyle, scrim };
+};
+
 /** Reel 1: one enormous quiet word on near-black footage. */
 export const MinimalKinetic: React.FC<EffectProps> = ({ scene, themeColor, isLandscape }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { ad, ink, muted, accentOnBg, titleStyle, bodyStyle, scrim } = useEffectSkin();
   const words = (scene.headline || 'STORY').trim().split(/\s+/).filter(Boolean);
   const cycleFrames = Math.max(12, Math.round(fps * 0.62));
   const index = Math.floor(frame / cycleFrames) % words.length;
@@ -37,7 +77,7 @@ export const MinimalKinetic: React.FC<EffectProps> = ({ scene, themeColor, isLan
   const size = isLandscape ? 104 : 118;
   return (
     <AbsoluteFill style={{ pointerEvents: 'none', zIndex: 26 }}>
-      <AbsoluteFill style={{ background: 'linear-gradient(90deg,rgba(2,5,9,0.82),rgba(2,5,9,0.18))' }} />
+      <AbsoluteFill style={{ background: scrim(90, 0.82, 0.18) }} />
       <div style={{
         position: 'absolute',
         left: isLandscape ? '8%' : '7%',
@@ -46,25 +86,27 @@ export const MinimalKinetic: React.FC<EffectProps> = ({ scene, themeColor, isLan
         opacity: p,
       }}>
         <div style={{
-          font: `400 ${size}px "Montserrat", system-ui, sans-serif`,
-          letterSpacing: '-0.045em',
+          ...titleStyle,
+          fontWeight: Math.min(ad.typography.displayWeight, 500),
+          fontSize: size,
           lineHeight: 1,
-          color: '#FFFFFF',
-          textShadow: '0 14px 50px rgba(0,0,0,0.7)',
+          color: ink,
+          textShadow: textShadowFor(ad),
         }}>{words[index]}</div>
       </div>
       {scene.subline ? (
         <div style={{
+          ...bodyStyle,
           position: 'absolute',
           left: '7%', right: '7%', bottom: '12%',
-          font: '500 13px "Inter", system-ui, sans-serif',
-          color: 'rgba(226,232,240,0.64)',
-          letterSpacing: '0.02em',
+          fontSize: 14,
+          fontWeight: 500,
+          color: muted,
         }}>{scene.subline}</div>
       ) : null}
       <div style={{
         position: 'absolute', right: '6%', bottom: '6%',
-        width: 46, height: 2, background: `${themeColor}aa`,
+        width: 46, height: 2, background: withAlpha(accentOnBg || themeColor, 0.8),
       }} />
     </AbsoluteFill>
   );
@@ -74,6 +116,7 @@ export const MinimalKinetic: React.FC<EffectProps> = ({ scene, themeColor, isLan
 export const GlassWidgets: React.FC<EffectProps> = ({ scene, themeColor, isLandscape }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { ad, ink, muted, glass, labelStyle, titleStyle, bodyStyle } = useEffectSkin();
   const float = Math.sin(frame / (fps * 1.4)) * 4;
   const stat = scene.statValue || (scene.headline.match(/\d+(?:[.,]\d+)?%?/) || ['01'])[0];
   const bars = scene.barValues?.length
@@ -82,7 +125,9 @@ export const GlassWidgets: React.FC<EffectProps> = ({ scene, themeColor, isLands
   const progress = interpolate(frame % Math.round(fps * 4), [0, fps * 4], [0.18, 0.92], {
     extrapolateRight: 'clamp',
   });
-  const accentText = readableTextColor(themeColor);
+  const accent = themeColor || ad.palette.accent;
+  const onAccent = ad.palette.onAccent;
+  const barTrack = withAlpha(ad.palette.ink, 0.14);
 
   return (
     <AbsoluteFill style={{ pointerEvents: 'none', zIndex: 26 }}>
@@ -93,10 +138,8 @@ export const GlassWidgets: React.FC<EffectProps> = ({ scene, themeColor, isLands
         opacity: enter(frame, fps, 4),
         transform: `translateY(${float}px)`,
       }}>
-        <div style={{ font: '700 10px "JetBrains Mono", monospace', letterSpacing: '0.16em', color: '#CBD5E1' }}>
-          {scene.kicker || 'SIGNAL'}
-        </div>
-        <div style={{ font: '800 36px "Montserrat", sans-serif', color: accentText, lineHeight: 1.1 }}>{stat}</div>
+        <div style={labelStyle}>{scene.kicker || 'SIGNAL'}</div>
+        <div style={{ ...titleStyle, fontSize: 36, fontWeight: 800, color: accent, lineHeight: 1.1 }}>{stat}</div>
       </div>
       <div style={{
         ...glass,
@@ -105,14 +148,14 @@ export const GlassWidgets: React.FC<EffectProps> = ({ scene, themeColor, isLands
         opacity: enter(frame, fps, 8),
         transform: `translateY(${-float}px)`,
       }}>
-        <div style={{ font: '700 10px "JetBrains Mono", monospace', color: '#CBD5E1' }}>RENDERING</div>
-        <div style={{ marginTop: 8, height: 8, borderRadius: 99, background: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
+        <div style={labelStyle}>RENDERING</div>
+        <div style={{ marginTop: 8, height: 8, borderRadius: 99, background: barTrack, overflow: 'hidden' }}>
           <div style={{
             width: `${Math.round(progress * 100)}%`, height: '100%',
-            background: themeColor, borderRadius: 99,
+            background: accent, borderRadius: 99,
           }} />
         </div>
-        <div style={{ marginTop: 6, font: '700 10px "JetBrains Mono", monospace', color: '#94A3B8' }}>
+        <div style={{ ...labelStyle, marginTop: 6, fontSize: 10 }}>
           {Math.round(progress * 100)}% · STUDIO
         </div>
       </div>
@@ -121,14 +164,14 @@ export const GlassWidgets: React.FC<EffectProps> = ({ scene, themeColor, isLands
         position: 'absolute', left: '6%', bottom: '24%',
         opacity: enter(frame, fps, 12),
       }}>
-        <div style={{ font: '700 10px "JetBrains Mono", monospace', color: '#CBD5E1', marginBottom: 8 }}>
+        <div style={{ ...labelStyle, marginBottom: 8 }}>
           TOP SIGNALS
         </div>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 52 }}>
           {bars.map((value, index) => (
             <div key={index} style={{
-              width: 12, height: `${value}%`, borderRadius: 4,
-              background: index === bars.length - 1 ? themeColor : 'rgba(255,255,255,0.36)',
+              width: 12, height: `${value}%`, borderRadius: ad.layout.cardRadius > 10 ? 4 : 1,
+              background: index === bars.length - 1 ? accent : withAlpha(ink, 0.36),
             }} />
           ))}
         </div>
@@ -137,10 +180,12 @@ export const GlassWidgets: React.FC<EffectProps> = ({ scene, themeColor, isLands
         ...glass,
         position: 'absolute', right: '6%', bottom: '24%',
         opacity: enter(frame, fps, 16),
-        font: '800 11px "JetBrains Mono", monospace',
+        ...labelStyle,
+        fontWeight: 800,
         letterSpacing: '0.12em',
-        color: accentText,
-        background: themeColor,
+        color: onAccent,
+        background: accent,
+        borderColor: accent,
       }}>EDITED BY STUDIO</div>
       <div style={{
         position: 'absolute', left: '8%', right: '8%', bottom: '16%',
@@ -148,9 +193,11 @@ export const GlassWidgets: React.FC<EffectProps> = ({ scene, themeColor, isLands
         opacity: enter(frame, fps, 2),
       }}>
         <span style={{
-          font: '800 30px "Montserrat", sans-serif',
-          color: '#FFFFFF',
-          textShadow: '0 6px 30px rgba(0,0,0,0.9)',
+          ...titleStyle,
+          fontSize: 30,
+          fontWeight: 800,
+          color: ink,
+          textShadow: textShadowFor(ad),
         }}>{scene.headline}</span>
       </div>
     </AbsoluteFill>
@@ -161,50 +208,59 @@ export const GlassWidgets: React.FC<EffectProps> = ({ scene, themeColor, isLands
 export const StudioConsole: React.FC<EffectProps> = ({ scene, themeColor, isLandscape }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { ad, light, ink, muted, accentOnBg, labelStyle, titleStyle, bodyStyle } = useEffectSkin();
   const p = enter(frame, fps, 2);
   const command = `/effects ${String(scene.kicker || 'studio').toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').slice(0, 2).join('-')}`;
   const topHeight = isLandscape ? '11%' : '13%';
   const bottomHeight = isLandscape ? '9%' : '11%';
+  const barSurface = withAlpha(light ? ad.palette.surfaceStrong : mixColors(ad.palette.surfaceStrong, '#000000', 0.4), 0.96);
+  const chipBg = withAlpha(ad.palette.ink, light ? 0.08 : 0.1);
   const bar: React.CSSProperties = {
     position: 'absolute', left: 0, right: 0,
-    background: 'rgba(14,17,20,0.96)',
+    background: barSurface,
+    borderColor: withAlpha(ad.palette.ink, 0.12),
     zIndex: 26, opacity: p,
+  };
+  const chip: React.CSSProperties = {
+    padding: '8px 18px', borderRadius: 99, fontFamily: ad.typography.labelFamily, fontSize: 13, fontWeight: 700,
+    letterSpacing: ad.typography.labelTracking,
   };
   return (
     <AbsoluteFill style={{ pointerEvents: 'none' }}>
-      <div style={{ ...bar, top: 0, height: topHeight, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+      <div style={{ ...bar, top: 0, height: topHeight, borderBottomWidth: 1, borderBottomStyle: 'solid' }}>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 8, paddingTop: '3%' }}>
-          <span style={{ padding: '8px 18px', borderRadius: 99, font: '700 13px "Inter", sans-serif', color: '#94A3B8', background: 'rgba(255,255,255,0.06)' }}>CHAT</span>
-          <span style={{ padding: '8px 18px', borderRadius: 99, font: '700 13px "Inter", sans-serif', color: '#0B0F14', background: '#E2E8F0' }}>STUDIO</span>
+          <span style={{ ...chip, color: muted, background: chipBg }}>CHAT</span>
+          <span style={{ ...chip, color: ad.palette.onAccent, background: ad.palette.highlight }}>STUDIO</span>
         </div>
         <div style={{
           position: 'absolute', right: '6%', top: '18%',
-          padding: '9px 13px', borderRadius: 12,
-          background: `${themeColor}24`, border: `1px solid ${themeColor}66`,
-          font: '700 12px "JetBrains Mono", monospace', color: '#F8FAFC',
+          padding: '9px 13px', borderRadius: Math.max(4, ad.layout.cardRadius),
+          background: withAlpha(themeColor || ad.palette.accent, 0.14),
+          border: `1px solid ${withAlpha(themeColor || ad.palette.accent, 0.4)}`,
+          ...labelStyle, fontSize: 12, color: ink,
         }}>{command}</div>
       </div>
       <div style={{
         position: 'absolute', left: '6%', top: '15.5%',
-        font: '600 12px "Inter", sans-serif', color: '#A7F3D0', zIndex: 26, opacity: p,
+        ...bodyStyle, fontWeight: 600, fontSize: 12, color: accentOnBg, zIndex: 26, opacity: p,
       }}>✳ Editing with {String(scene.kicker || 'studio').toLowerCase()}…</div>
       <div style={{
         position: 'absolute', right: '6%', top: '15.5%',
-        font: '700 10px "JetBrains Mono", monospace', letterSpacing: '0.14em',
-        color: '#94A3B8', zIndex: 26, opacity: p,
+        ...labelStyle, fontSize: 10, letterSpacing: '0.14em',
+        color: muted, zIndex: 26, opacity: p,
       }}>SPED UP</div>
-      <div style={{ ...bar, bottom: 0, height: bottomHeight, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+      <div style={{ ...bar, bottom: 0, height: bottomHeight, borderTopWidth: 1, borderTopStyle: 'solid' }}>
         <div style={{
           margin: '2.5% 6%', padding: '10px 16px', borderRadius: 99,
-          border: '1px solid rgba(255,255,255,0.16)',
-          font: '600 13px "Inter", sans-serif', color: '#94A3B8',
+          border: `1px solid ${withAlpha(ad.palette.ink, 0.16)}`,
+          ...bodyStyle, fontWeight: 600, fontSize: 13, color: muted,
         }}>Reply to director…</div>
       </div>
       <div style={{
         position: 'absolute', left: '8%', right: '8%', bottom: '15%',
         textAlign: 'center', zIndex: 27, opacity: p,
       }}>
-        <span style={{ font: '800 32px "Montserrat", sans-serif', color: '#FFFFFF', textShadow: '0 8px 34px rgba(0,0,0,0.95)' }}>
+        <span style={{ ...titleStyle, fontSize: 32, fontWeight: 800, color: ink, textShadow: textShadowFor(ad) }}>
           {scene.headline}
         </span>
       </div>
