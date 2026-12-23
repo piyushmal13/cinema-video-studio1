@@ -13,6 +13,11 @@ ANGLES=('Open on the surprising result and rewind to its cause.',
 
 def edit(text,ask=None):
     example=re.sub(r'(?i)\b(?:voice=(?:male|female|duet)|research=off|tone=warm)\b','',text).strip().casefold()
+    if example in ('tradebook promo','tradebook pro promo','tradebook ad'):
+        from .product import plan
+        from .direction import choose
+        _,_,recent=choose('tradebook research=off')
+        return plan(recent,'male' if 'voice=male' in text.lower() else 'duet' if 'voice=duet' in text.lower() else 'female')
     if example in ('next click','the next click'):
         from .night import schedule,story
         from .direction import choose
@@ -43,6 +48,11 @@ def edit(text,ask=None):
     if page:
         evidence=(page.title+'\n'+' '.join(dict.fromkeys(page.copy)))[:1450]
     angle=decision['angle'] if local else secrets.choice(ANGLES)
+    if local and re.search(r'\b(product|launch|promo|advert|ad|app demo|marketing)\b',brief,re.I):
+        from .product import approach,APPROACHES
+        style=decision['product_style']=approach(recent)
+        angle=APPROACHES[style]+' Demonstrate one visible action and its consequence. Match each caption to a different step. End with one invitation. Never invent features or metrics.'
+        decision['angle']=angle
     plan=plan_brief(brief,ask,evidence=evidence,angle=angle,
                     avoid=[item.get('hook') for item in recent] if local else (),
                     avoid_bodies=[item['body'] for item in recent if 'body' in item] if local else ())

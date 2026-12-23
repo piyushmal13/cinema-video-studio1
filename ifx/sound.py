@@ -282,6 +282,11 @@ def mix(plan,takes,path):
             at=starts[c['shot']]
             if c.get('role'):
                 duration=c['frames']/plan['fps']
+                if c.get('style') in ('pathA','pathB'):
+                    # The chart reaches its trough at 6/14 of the eased reveal.
+                    chime(at+.335*duration,660 if c['style']=='pathA' else 330,.062,.12)
+                    chime(at+.74*duration,880,.045,-.12)
+                    continue
                 if c.get('style') in ('type','delete','order','alert','word'):
                     style=c['style']
                     times={'word':[.12,.65],'order':[.04,.2,.4],'alert':[.08],
