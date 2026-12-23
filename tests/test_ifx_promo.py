@@ -18,6 +18,8 @@ class ProductMotion(TestCase):
         second=product.plan([{'product_cut':first['product_cut']}],'female')
         self.assertEqual(first['performance'],'male')
         self.assertNotEqual(first['cut'],second['cut'])
+        self.assertNotIn('comparison',first['cues'][2])
+        self.assertEqual(second['cues'][2]['comparison'],'bars')
         self.assertFalse(set(c['line'] for c in first['cues']) & set(c['line'] for c in second['cues']))
         for p in (first,second):
             self.assertEqual(len({c['clip'] for c in p['cues']}),7)
