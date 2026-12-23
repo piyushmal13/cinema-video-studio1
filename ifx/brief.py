@@ -119,7 +119,7 @@ def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=()):
     if not isinstance(intent,dict):
         raise ValueError('No creative direction')
     genre='motorsport documentary' if sports else 'financial education short' if finance else 'subject-specific documentary'
-    draft=ask('Write a '+genre+'. Select the strongest of the three openings. '+schema+goal,
+    draft=ask('Write a '+genre+'. Read each opening aloud as a skeptical viewer. Pick the most specific, and avoid conventional marketing language. '+schema+goal,
               json.dumps([brief,intent]))
     for attempt in range(4):
         if time.monotonic()>=deadline:
@@ -147,7 +147,7 @@ def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=()):
                         shot['visual']='focus' if previous=='ticket' else 'ticket'
                     previous=shot.get('visual')
         critic=ask('Review as a subject expert and motion editor. Check calculations, claims and relevance. '
-                   'Require a specific opening and a clear payoff. Reject repeated claims, unsupported figures and filler. JSON only, keys reason, approved (boolean), '
+                   'Check four things: viewer curiosity, factual accuracy, natural spoken cadence and whether the image explains the idea. Require a clear payoff. Reject repeated claims, unsupported figures and filler. JSON only, keys reason, approved (boolean), '
                    'corrections (empty list for approval, otherwise list of factual errors). '+goal,
                    json.dumps([brief,draft]))
         try:

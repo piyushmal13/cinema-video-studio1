@@ -12,6 +12,17 @@ ANGLES=('Open on the surprising result and rewind to its cause.',
 
 
 def edit(text,ask=None):
+    example=re.sub(r'(?i)\b(?:voice=(?:male|female|duet)|research=off|tone=warm)\b','',text).strip().casefold()
+    if example in ('next click','the next click'):
+        from .night import schedule,story
+        from .direction import choose
+        _,_,recent=choose('next click research=off')
+        last=next((x['edition'] for x in reversed(recent) if type(x.get('edition')) is int),-1)
+        edition=(last+1)%4
+        p=story(edition)
+        p.update(edition=edition)
+        p['performance']='male' if 'voice=male' in text.lower() else 'duet' if 'voice=duet' in text.lower() else 'female'
+        return schedule(p,191 if last==-1 else None)
     url=re.search(r'https://[^\s<>"]+',text)
     voice=re.search(r'\b(?:voice\s*=\s*)?(female|male|duet|woman|man|two voices)\b',text,re.I)
     profile={'woman':'female','man':'male','two voices':'duet'}.get(voice[1].lower(),voice[1].lower()) if voice else 'male'
@@ -43,7 +54,7 @@ def edit(text,ask=None):
                 cue['role']='hook' if not i else 'close' if i==len(plan['cues'])-1 else 'payoff' if i==len(plan['cues'])-2 else 'proof'
     plan.update(performance=profile,tone=tone,tight=not bool(re.search(r'\d+\s*(?:sec|s\b|सेकंड)',brief,re.I)))
     auto_search=local and os.getenv('IFX_SELECTED_MEDIA')!='1' and 'research=off' not in text.lower() and 'search=off' not in text.lower()
-    if not page and not plan.get('method') and 'ledger' not in plan['cues'][0] and (auto_search or os.getenv('GITHUB_ACTIONS')=='true') and not ask:
+    if not page and not re.search(r'\b(trader|trading|trade|trades|forex|drawdown)\b',brief,re.I) and not plan.get('method') and 'ledger' not in plan['cues'][0] and (auto_search or os.getenv('GITHUB_ACTIONS')=='true') and not ask:
         # Query only a short, public topic from the approved script.
         idea=plan['title']
         if re.fullmatch(r'[A-Za-z0-9 -]{3,68}',idea):
@@ -54,8 +65,14 @@ def edit(text,ask=None):
                 print('Optional reference unavailable:',type(error).__name__)
     if page:
         plan['media']=match(page,plan['cues'])
+    eligible=(local and not plan.get('method') and not plan.get('media') and 'ledger' not in plan['cues'][0]
+              and os.getenv('IFX_SELECTED_MEDIA')!='1' and not url and 'footage=off' not in text.lower()
+              and re.search(r'\b(trader|trading|trade|trades|forex|drawdown|revenge trading)\b',brief,re.I))
     if re.search(r'\b(?:must use|require) (?:photos|media|footage)\b',brief,re.I):
-        if not plan.get('media') and os.getenv('IFX_SELECTED_MEDIA')!='1':
+        if not eligible and not plan.get('media') and os.getenv('IFX_SELECTED_MEDIA')!='1':
             raise ValueError('No matching source media')
         plan['require_media']=True
+    if eligible:
+        from .night import direct_cut
+        direct_cut(plan,recent)
     return plan

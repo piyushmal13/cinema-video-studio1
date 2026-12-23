@@ -53,6 +53,40 @@ class VoiceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Incomplete'):
                 sound.synthesize(self.plan)
 
+    def test_connected_read(self):
+        a=np.sin(np.arange(24000)*.08)*.2
+        data=np.r_[a,np.zeros(4800),a]
+        self.assertIsNone(sound.split_phrase(a,'First.','Next.'))
+        self.assertIsNone(sound.split_phrase(np.r_[a,np.zeros(720),a],'First.','Next.'))
+        self.assertIsNotNone(sound.split_phrase(data,'First.','Next.'))
+        cues=[dict(line=line,role='proof',minimum=.7) for line in ('First.','Next.')]
+        plan=dict(cues=cues,target=4,performance='female',cut='clock')
+        with patch.object(sound,'neural_take',return_value=data) as generate:
+            takes=sound.synthesize(plan,60)
+            generate.assert_called_once()
+        self.assertEqual([c['connected'] for c in cues],['head','tail'])
+        self.assertEqual([c['voice'] for c in cues],['af_heart','af_heart'])
+        self.assertEqual(cues[1]['start'],cues[0]['frames'])
+        self.assertLess(cues[1]['start']/60-len(takes[0])/48000,.2)
+        self.assertEqual(cues[1]['start']+cues[1]['frames'],240)
+
+    def test_speaker_and_cpu_bounds(self):
+        for ix in range(3):
+            self.assertEqual(sound.voice_for('male',{'line':'Why?'},ix,3),'am_michael')
+            self.assertEqual(sound.voice_for('female',{'line':'Why?'},ix,3),'af_heart')
+        with patch.object(os,'cpu_count',return_value=4),patch.dict(os.environ,IFX_CPU_THREADS='100'):
+            self.assertEqual(sound.speech_threads(),3)
+        with patch.object(os,'cpu_count',return_value=1),patch.dict(os.environ,IFX_CPU_THREADS='bad'):
+            self.assertEqual(sound.speech_threads(),1)
+
+    def test_no_join_across_speakers(self):
+        a=np.sin(np.arange(24000)*.08)*.2
+        cues=[dict(line=line,role='proof',minimum=.7) for line in ('A win.','Another.','Final.')]
+        with patch.object(sound,'neural_take',return_value=a) as generate:
+            sound.synthesize(dict(cues=cues,performance='duet'))
+        self.assertEqual(generate.call_count,3)
+        self.assertEqual([c['voice'] for c in cues],['af_heart','am_michael','af_heart'])
+
     def test_real_mix(self):
         self.folder.mkdir(parents=True)
         for i,sr in enumerate([24000,44100,48000]):

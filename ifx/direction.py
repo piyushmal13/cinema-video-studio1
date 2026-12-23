@@ -126,12 +126,21 @@ def choose(text,root=ROOT):
     cut=requested[1].lower() if requested else max(eligible,key=lambda k:
         weights.get(k,.35)+.23*(fav==k)+secrets.randbelow(30)/100)
     direction=CUTS[cut][0]+(' A related public topic is active. Address its practical stakes without claiming breaking news.' if hits else '')
+    # Vary the structure independently from the palette or voice.
+    structures={'macro':'Show one physical clue, then reconstruct the decision that produced it.',
+        'clock':'Tell the events in reverse order. Reveal the first mistake last.',
+        'handoff':'Demonstrate a real task. Make each spoken phrase correspond to one visible action.',
+        'friction':'Use an inner monologue. Interrupt it with the question a friend would ask.',
+        'montage':'Contrast two decisions. Repeat one phrase once with a different ending.'}
+    direction+=' '+structures[cut]
     return dict(cut=cut,bpm=CUTS[cut][1],research=signals,prior=weights,angle=direction),subject,recent
 
 
 def remember(decision,plan,root=ROOT):
     # Store only identifiers and a fingerprint of the spoken hook.
     value=dict(cut=decision['cut'],hook=hook_key(plan['cues'][0]['line']))
+    for key in ('blocking','edition'):
+        if key in plan:value[key]=plan[key]
     with (root/'out'/'edits.jsonl').open('a',encoding='utf8') as out:
         print(json.dumps(value),file=out)
 

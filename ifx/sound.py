@@ -66,6 +66,40 @@ def neural_take(path,generate):
     return result
 
 
+def split_phrase(data,first,second):
+    """Return two takes only if there is a clear pause near a sentence boundary."""
+    # 10 ms windows at Kokoro's 24 kHz sample rate. Keep consonants and breaths.
+    windows=np.max(np.abs(data[:len(data)//240*240].reshape(-1,240)),axis=1)
+    quiet=windows<max(.003,np.max(windows)*.015)
+    edges=np.flatnonzero(np.diff(np.r_[False,quiet,False].astype(int)))
+    a,b=[len(re.sub(r"[^A-Za-z0-9]","",part)) for part in (first,second)]
+    if not a or not b:
+        return None
+    center=len(windows)*a/(a+b)
+    gaps=[(hi-lo,lo,hi) for lo,hi in edges.reshape(-1,2)
+          if hi-lo>=8 and lo>=38 and hi<=len(windows)-38
+          and abs((lo+hi)/2-center)<=min(55,len(windows)*.14)]
+    if not gaps:
+        return None
+    _,lo,hi=max(gaps)
+    return data[:(lo+3)*240],data[(hi-3)*240:]
+
+
+def speech_threads():
+    available=max(1,(os.cpu_count() or 2)-1)
+    try:
+        limit=int(os.getenv('IFX_CPU_THREADS','6'))
+    except ValueError:
+        limit=6
+    return min(max(1,limit),available,12)
+
+
+def voice_for(profile,cue,index,total):
+    lead=profile=='female' or (profile=='duet' and
+        (cue['line'].endswith('?') or index==0 or index==total-1))
+    return 'af_heart' if lead else 'am_michael'
+
+
 def synthesize(plan, fps=30):
     # Only match a complete, locally prepared script. No brief-controlled paths.
     script='\n'.join(c['line'] for c in plan['cues'])
@@ -84,15 +118,27 @@ def synthesize(plan, fps=30):
     pos=0
     takes=[]
     profile=plan.get('performance','male')
-    for j,cue in enumerate(plan['cues']):
+    pending=None
+    cues=plan['cues']
+    def speak(text,voice,speed):
+        key=hashlib.sha256(str((voice,text,speed)).encode()).hexdigest()
+        def generate():
+            nonlocal engine
+            if engine is None:
+                from kokoro_onnx import Kokoro
+                import onnxruntime as ort
+                opts=ort.SessionOptions()
+                opts.intra_op_num_threads=speech_threads()
+                opts.inter_op_num_threads=1
+                engine=Kokoro.from_session(ort.InferenceSession(str(CACHE/'kokoro-v1.0.onnx'),opts,
+                    providers=['CPUExecutionProvider']),str(CACHE/'voices-v1.0.bin'))
+            return engine.create(text,voice=voice,speed=speed,lang='en-us')
+        return neural_take(folder/(key+'.npy'),generate)
+
+    for j,cue in enumerate(cues):
         question=cue['line'].endswith('?')
-        lead=profile=='female' or (profile=='duet' and (question or j==0 or j==len(plan['cues'])-1))
-        cue['voice']='af_bella' if lead else 'am_michael'
-        if plan.get('cut'):
-            pair={'clock':('af_heart','am_fenrir'),'macro':('af_bella','am_michael'),
-                  'handoff':('af_nova','am_onyx'),'friction':('af_heart','am_michael'),
-                  'montage':('af_bella','am_fenrir')}[plan['cut']]
-            cue['voice']=pair[0 if lead else 1]
+        cue['voice']=voice_for(profile,cue,j,len(cues))
+        cue.pop('connected',None)
         base={'warm':1.06,'energy':1.19}.get(plan.get('tone'),1.13)
         cue['speed']=round(base+(.045 if question else -.045 if j==len(plan['cues'])-1 else 0),3)
         if cue.get('role'):
@@ -101,8 +147,6 @@ def synthesize(plan, fps=30):
             dense=any(ch.isdigit() for ch in cue['line'])
             cue['speed']=round(rate+{'hook':.025,'proof':0,'payoff':-.045,'close':-.025}[cue['role']]-(.025 if dense else 0),3)
         spoken=spoken_text(cue['line'])
-        key=hashlib.sha256(str((cue['voice'],spoken,cue['speed'])).encode()).hexdigest()
-        path=folder/(key+'.npy')
         if recorded:
             sr,raw=wavfile.read(recordings/(key_name(j)))
             if sr not in (24000,44100,48000) or raw.dtype!=np.int16 or raw.ndim!=1 or not .35*sr<=len(raw)<=15*sr:
@@ -112,19 +156,29 @@ def synthesize(plan, fps=30):
                 raise ValueError('Clipping or quiet recording')
             x=resample_poly(clean_take(data,sr),RATE,sr)
             cue.update(voice='recorded',speed=1.)
+        elif pending is not None:
+            data,cue['speed']=pending
+            pending=None
+            cue['connected']='tail'
+            x=resample_poly(data,2,1)
         else:
-            def generate():
-                nonlocal engine
-                if engine is None:
-                    from kokoro_onnx import Kokoro
-                    import onnxruntime as ort
-                    opts=ort.SessionOptions()
-                    opts.intra_op_num_threads=3
-                    opts.inter_op_num_threads=1
-                    engine=Kokoro.from_session(ort.InferenceSession(str(CACHE/'kokoro-v1.0.onnx'),opts,
-                        providers=['CPUExecutionProvider']),str(CACHE/'voices-v1.0.bin'))
-                return engine.create(spoken,voice=cue['voice'],speed=cue['speed'],lang='en-us')
-            x=resample_poly(neural_take(path,generate),2,1)
+            following=cues[j+1] if j+1<len(cues) else None
+            pair=None
+            if (cue.get('role')=='proof' and following and following.get('role')=='proof'
+                    and voice_for(profile,following,j+1,len(cues))==cue['voice']
+                    and spoken.endswith('.') and len(spoken)+len(following['line'])<=112
+                    and not re.search(r'[.!?] ',spoken)):
+                second=spoken_text(following['line'])
+                if not re.search(r'[.!?] ',second):
+                    phrase=speak(spoken+' '+second,cue['voice'],cue['speed'])
+                    pair=split_phrase(phrase,spoken,second)
+            if pair is not None:
+                data,tail=pair
+                pending=(tail,cue['speed'])
+                cue['connected']='head'
+            else:
+                data=speak(spoken,cue['voice'],cue['speed'])
+            x=resample_poly(data,2,1)
         x=sosfilt(butter(2,78,fs=RATE,btype='highpass',output='sos'),x)
         x+=.06*sosfilt(butter(2,[1600,5600],fs=RATE,btype='bandpass',output='sos'),x)
         x=de_ess(x)
@@ -137,7 +191,11 @@ def synthesize(plan, fps=30):
         x[-600:]*=np.linspace(1,0,600)
         pause=.36
         if cue.get('role'):
-            pause=.53 if question else .48 if cue['role']=='payoff' else .31
+            pause=.43 if question else .42 if cue['role']=='payoff' else .235
+            if cue.get('connected')=='head':
+                pause=.17
+            if cue['role']=='close':
+                pause=.54
         frames=math.ceil(max(cue['minimum'],len(x)/RATE+pause)*fps)
         cue.update(start=pos,frames=frames,voice_seconds=round(len(x)/RATE,3))
         takes.append(x)
@@ -145,17 +203,23 @@ def synthesize(plan, fps=30):
     if plan.get('target'):
         target=plan['target']*fps
         if plan.get('tight'):
-            target=min(target,pos+round(.16*fps*len(takes)))
+            target=min(target,pos+round(.06*fps*len(takes)))
         if pos>target:
             # Never truncate a take. Permit limited natural overrun.
             if pos>target+max(3*fps,target*.12):
                 raise ValueError('Spoken script exceeds brief')
         else:
-            for i,c in enumerate(plan['cues']):
-                before=round((target-pos)*i/len(takes))
-                after=round((target-pos)*(i+1)/len(takes))
+            # Do not stretch a connected read just to equalize every cut.
+            weights=[0 if c.get('connected')=='head' else
+                     2 if c['line'].endswith('?') or c.get('role') in ('payoff','close') else 1
+                     for c in cues]
+            total=sum(weights)
+            before=0
+            for i,c in enumerate(cues):
+                after=round((target-pos)*sum(weights[:i+1])/total)
                 c['start']+=before
                 c['frames']+=after-before
+                before=after
             pos=target
     plan.update(fps=fps,frames=pos)
     return takes
@@ -218,10 +282,24 @@ def mix(plan,takes,path):
             at=starts[c['shot']]
             if c.get('role'):
                 duration=c['frames']/plan['fps']
-                if c['role']=='hook' and plan['cut']=='clock':
+                if c.get('style') in ('type','delete','order','alert','word'):
+                    style=c['style']
+                    times={'word':[.12,.65],'order':[.04,.2,.4],'alert':[.08],
+                           'type':[.03,.12,.19,.31,.39,.52,.63,.69],
+                           'delete':[.16,.26,.37,.44,.59]}[style]
+                    for cue_time in times:
+                        t=clock(.085)
+                        tap=rng.normal(size=len(t))*np.exp(-135*t)+.53*np.sin(tau*790*t)*np.exp(-95*t)
+                        put(fx,at+duration*cue_time,.042*tap,.08)
+                    if style=='delete':
+                        swipe(at+duration*.74,-.13)
+                    if style=='alert':
+                        chime(at+.09,546,.038,.08)
+                    continue
+                if c['role']=='hook' and plan.get('cut')=='clock':
                     for k in range(6):
                         chime(at+k*duration/6,1150 if k%2 else 840,.06,.16*(-1)**k)
-                elif c['role']=='hook' and plan['cut']=='montage':
+                elif c['role']=='hook' and plan.get('cut')=='montage':
                     for k in range(3):
                         slam(at+k*.099,.18)
                 elif c['role']=='payoff':

@@ -7,7 +7,7 @@ The deployed bot accepts private messages from its configured owner. Windows han
 1. Close the old renderer console and desktop editor first. Keep the existing installation and device key. Extract the whole archive to a new folder.
 2. On 64-bit Windows 11, run **windows\\Install.cmd** as your normal user. Allow Python 3.12, the virtual environment and verified model downloads. A current graphics driver supporting OpenGL 3.3 is needed. Allow at least 8 GB free plus space for masters. The first general script may download another 2.5 GB for Qwen3 4B. The console prints the graphics adapter.
 3. If this PC has already been paired, the installer now detects the encrypted device key automatically, preserves it and starts the worker. It does not ask for a pairing code or bot token. Only a genuinely new PC, a deleted device key or an explicit **/unpairwindows** requires **/pairwindows** once.
-4. Leave the console running after sign-in. To restart it use **IFX Film Studio → Start Telegram worker**. The PC must be signed in, awake and online for Telegram. **/status** shows UTC contact time and the first ten jobs. Idle polling is every 110 seconds. Contact time refreshes about every five minutes when idle. During a long render it can look stale. Allow another minute for queue replication. If it never updates, check the console, pairing and firewall.
+4. The worker starts quietly after sign-in. Open IFX Film Studio to check status. To restart it use **IFX Film Studio → Start**. The PC must be signed in, awake and online for Telegram. **/status** shows UTC contact time and the first ten jobs. Idle polling is every 110 seconds. Contact time refreshes about every five minutes when idle. During a long render it can look stale. Allow another minute for queue replication. If it never updates, check the Studio status, pairing and firewall.
 5. Send a message. The bot acknowledges the queue, then sends an MP4 document after Windows finishes. Verify the job number in the caption against **Telegram renders**. A successful webhook health check alone cannot verify a PC or file.
 6. For a private job, open the desktop editor, paste your prompt, optionally select your approved product stills in filename order, and click **Render on this PC**. This route keeps delivery local. Use research=off with a plain brief to avoid external topic lookups. Complete model downloads first.
 7. To disconnect, send **/unpairwindows**, close the renderer and run **windows\\Disconnect.cmd**. Local films remain.
@@ -47,7 +47,7 @@ The PC is configured with a 12 GB working budget, eight CPU threads and an 8,192
 
 ## December Windows update
 
-Run windows/Install.cmd after extracting the entire folder. Close older renderer windows first. Keep the existing LocalAppData folder. The Seven wins button fills the editor with a worked example that needs no planning model. The standalone windows/Seven-Wins.cmd renders the same example at 30 fps. In Telegram send the following as a fresh job for the 60 fps master.
+Run windows/Install.cmd after extracting the entire folder. Close older renderer windows first. Keep the existing LocalAppData folder. The Next Click button fills the editor with a worked example that needs no planning model. The standalone windows/Seven-Wins.cmd renders the earlier Seven Wins example at 30 fps. In Telegram send the following as a fresh job for the 60 fps master.
 
     seven wins voice=female cut=friction research=off
 
@@ -79,3 +79,21 @@ For rollback stop the worker, reinstall the previously extracted release, and ke
     python -m unittest discover -s tests -p "test_ifx.py"
     python -m unittest discover -s tests -p "test_windows_direction.py"
     python -m unittest discover -s tests -p "test_studio_finish.py"
+
+## The Next Click
+
+Close the old renderer console once before an update. If already on the quiet worker, use Stop after job and wait for Stopped before updating. Extract the whole package, run windows/Install.cmd and keep your LocalAppData folder. The sign-in shortcut uses pythonw. Start and Stop after job are in IFX Film Studio. Stop persists across sign-in until you press Start. The worker polls outbound, opens no incoming port, and cannot run arbitrary commands. Reinstalling retains pairing. Windows must be signed in, awake and online.
+
+Use windows/Next-Click.cmd for a 30 fps private render. For a live test send the following in the paired Telegram chat.
+
+    /film next click
+
+Check /status for a new Windows contact and the corresponding job number. Verify the delivered file opens, has audio, and matches the job number. A paired device or a healthy bridge alone does not verify delivery. The job log stays in %LOCALAPPDATA%\IFX Studio\out\windows\JOB_ID\studio.log. Do not share the device key, token or pairing code.
+
+The example rotates four written cuts after successful exports, with different openings, shot ordering and conclusions. It bypasses the local language model. Real video is downloaded from the fixed Pexels list in ifx/stock.py and checked against file hashes. Allow roughly 80 MB for clips and more for Studio models. No brief goes to this footage service. See FOOTAGE.md for credits. Studio uses synthetic narration unless matching recordings exist.
+
+For new English trading scripts the director selects footage by line and avoids recent compositions. Supplied footage and page media take precedence. Include footage=off to disable the curated stock selection. Automatic clips can fall back to graphics if downloads fail. Other subjects and preset lessons retain their own paths. Review every visual match, all financial claims and the narration before publishing. Use actual measurements in insights.csv to influence future direction. No accounts are scraped.
+
+Run python -m unittest discover -s tests from the repository root with Node installed. The Worker integration test uses mock Telegram transport, in-memory KV and a supplied video if IFX_TEST_MASTER is set. No production request is made by that test.
+
+For a local summary run windows/Check-Connection.cmd. It lists the CPU budget, worker status and up to three local job results without printing pairing data or briefs. It does not poll the queue. Check Telegram separately to confirm the actual receipt.

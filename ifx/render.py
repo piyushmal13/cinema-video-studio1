@@ -79,10 +79,23 @@ def render(brief,folder,master=False,plan=None):
     (folder/'captions.srt').write_text(captions(plan),encoding='utf8')
     wav=folder/'mix.wav'
     mix(plan,takes,wav)
-    film=Film(plan,master)
+    if plan.get('cinema'):
+        from .lens import Cinema
+        try:
+            film=Cinema(plan)
+        except (OSError,ValueError) as exc:
+            if not plan.get('auto_footage') or plan.get('require_media'):
+                raise
+            print('Footage unavailable, using the reviewed graphic edit:',type(exc).__name__)
+            plan['cinema']=False
+            plan['media_fallback']=True
+            (folder/'direction.json').write_text(json.dumps(plan,indent=2),encoding='utf8')
+            film=Film(plan,master)
+    else:
+        film=Film(plan,master)
     selection=folder/'plates.json'
     if selection.exists() and os.getenv('IFX_LOCAL_ONLY')=='1':
-        if plan.get('method') or 'ledger' in plan['cues'][0]:
+        if plan.get('cinema') or plan.get('method') or 'ledger' in plan['cues'][0]:
             raise ValueError('Use a custom brief for selected media. Preset lessons have fixed graphics.')
         film.web=prepare_media(json.loads(selection.read_text(encoding='utf8')),folder,exe,len(plan['cues'])-1)
     if plan.get('media') and not film.web:
@@ -94,7 +107,7 @@ def render(brief,folder,master=False,plan=None):
     tmp=folder/'rendering.mp4'
     limits=[] if local else ['-maxrate',str(min(9500,int(347000*plan['fps']/plan['frames'])))+'k','-bufsize','8M']
     with subprocess.Popen([exe,'-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920',
-                '-r',str(plan['fps']),'-i','-','-i',str(wav),'-c:v','libx264','-preset','slow' if master else 'medium',
+                '-r',str(plan['fps']),'-i','-','-i',str(wav),'-c:v','libx264','-threads',str(min(24,max(1,int(os.environ.get('IFX_CPU_THREADS') or (os.cpu_count() or 4))))),'-preset','slow' if master else 'medium',
                 '-crf','14' if master else '16','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709',
                 '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709',
                 *limits,'-c:a','aac','-b:a','320k' if local else '256k','-af','loudnorm=I=-14:TP=-2:LRA=8',

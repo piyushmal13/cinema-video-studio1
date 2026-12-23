@@ -35,17 +35,30 @@ def start_worker(shell=None):
     import win32com.client
     shell=shell or win32com.client.Dispatch('WScript.Shell')
     link=shell.CreateShortcut(str(Path(shell.SpecialFolders('Startup'))/'IFX Studio.lnk'))
-    link.TargetPath=str(PY)
+    background=PY.with_name('pythonw.exe')
+    link.TargetPath=str(background)
     link.Arguments='-m ifx.login'
     link.WorkingDirectory=str(HOME)
     link.WindowStyle=7
     link.Save()
-    subprocess.Popen([str(PY),'-m','ifx.login'],cwd=HOME,creationflags=subprocess.CREATE_NEW_CONSOLE)
+    if not (HOME/'worker-paused').exists():
+        subprocess.Popen([str(background),'-m','ifx.login'],cwd=HOME,
+                         creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
 
 
 def install():
     if sys.version_info[:2]!=(3,12) or sys.maxsize<=2**32:
         raise RuntimeError('Requires 64-bit Python 3.12')
+    if sys.platform=='win32':
+        import ctypes
+        kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+        kernel.OpenMutexW.restype=ctypes.c_void_p
+        handle=kernel.OpenMutexW(0x00100000,False,r'Local\IFXStudioRenderer')
+        if handle:
+            kernel.CloseHandle(ctypes.c_void_p(handle))
+            raise RuntimeError('Stop the Telegram worker in IFX Film Studio or close the old renderer console before updating.')
+        if ctypes.get_last_error()!=2:
+            raise ctypes.WinError(ctypes.get_last_error())
     HOME.mkdir(exist_ok=True)
     if not (HOME/'insights.csv').exists():
         shutil.copy2(HERE/'insights.csv',HOME/'insights.csv')
@@ -87,7 +100,11 @@ def activate():
     shell=configure_shortcuts()
     if (HOME/'device.dat').is_file():
         start_worker(shell)
-        print('Updated automatically. Existing Windows pairing was preserved. Use /status in Telegram.')
+        print('Updated automatically. Existing Windows pairing was preserved.')
+        if (HOME/'worker-paused').exists():
+            print('Worker remains stopped. Choose Start in IFX Film Studio when ready.')
+        else:
+            print('Worker requested in the background. Check IFX Film Studio and /status in Telegram.')
         return
     pair_new(shell)
 
@@ -108,7 +125,7 @@ def pair_new(shell=None):
     encrypted=win32crypt.CryptProtectData(result.stdout.strip(),'IFX device',None,None,None,1)
     (HOME/'device.dat').write_bytes(encrypted)
     start_worker(shell)
-    print('Paired. Starts at login. Close the renderer window to pause. Files:',HOME)
+    print('Paired. Use IFX Film Studio to start, stop or check the background worker. Files:',HOME)
 
 
 if __name__=='__main__':
