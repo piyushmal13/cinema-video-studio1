@@ -37,6 +37,12 @@ jobs:
           echo "=== BUILD CONFIG ==="
           curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/ifxreelsm" | redact
           echo
+          echo "=== ALL BUILD CONFIGS ==="
+          curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers" | redact
+          echo
+          echo "=== WORKER SCRIPT META ==="
+          curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/ifxreelsm" | head -c 600 | redact
+          echo
           echo "=== RECENT BUILDS ==="
           curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/ifxreelsm/builds?per_page=6" | redact
           echo
