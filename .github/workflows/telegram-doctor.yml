@@ -2,6 +2,11 @@ name: Telegram Doctor
 
 on:
   workflow_dispatch:
+    inputs:
+      windows_test:
+        description: "Send a status reply and one Next Click render to the configured private owner"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,3 +30,11 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
         run: python scripts/telegram_doctor.py
+
+      - name: Controlled private Windows delivery test
+        if: inputs.windows_test && github.run_attempt == '1'
+        env:
+          CINEMA_WORKER_URL: ${{ vars.CINEMA_WORKER_URL }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: python scripts/windows_delivery_probe.py
