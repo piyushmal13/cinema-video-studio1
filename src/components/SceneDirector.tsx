@@ -8,6 +8,18 @@ import {
 } from 'remotion';
 import type { SceneItem, VisualTreatment } from '../types';
 import { readableTextColor } from '../utils/color';
+import {
+  accentChrome,
+  contrastRatio,
+  easingFor,
+  isLightPalette,
+  mixColors,
+  panelSurface,
+  sceneCueFor,
+  textShadowFor,
+  useArtDirection,
+  withAlpha,
+} from '../artDirection';
 import { MinimalKinetic } from './ShortFormEffects';
 import {
   DashboardGrid,
@@ -39,7 +51,21 @@ const HeadlineTimingContext = React.createContext<HeadlineTiming>({
 
 type Align = 'left' | 'center' | 'right';
 
+const SceneCueContext = React.createContext<{
+  reveal: string;
+  align: Align;
+  index: number;
+  light: boolean;
+}>({
+  reveal: 'rise',
+  align: 'left',
+  index: 0,
+  light: false,
+});
+
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+const safeAccentOn = (color: string, background: string, ink: string) =>
+  contrastRatio(color, background) >= 2.6 ? color : mixColors(color, ink, 0.42);
 
 const reveal = (
   frame: number,
@@ -101,15 +127,21 @@ const MarketStamp: React.FC<{ scene: SceneItem; isLandscape?: boolean }> = ({
   isLandscape = false,
 }) => {
   const frame = useCurrentFrame();
+  const ad = useArtDirection();
   if (!scene.marketSymbol || typeof scene.marketPrice !== 'number') return null;
+  const light = isLightPalette(ad);
+  const p = ad.typography;
   const reveal = interpolate(frame, [6, 18], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
+    easing: easingFor(ad.motion.easing),
   });
   const change = scene.marketChangePct;
   const changeColor = change === undefined
-    ? '#94A3B8'
-    : change >= 0 ? '#34D399' : '#F87171';
+    ? ad.palette.muted
+    : change >= 0
+      ? (light ? '#15803D' : '#34D399')
+      : (light ? '#B91C1C' : '#F87171');
   const changeLabel = change === undefined
     ? ''
     : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
@@ -133,14 +165,13 @@ const MarketStamp: React.FC<{ scene: SceneItem; isLandscape?: boolean }> = ({
       maxWidth: isLandscape ? '42%' : '58%',
     }}>
       <div style={{
+        ...panelSurface(ad, changeColor),
         display: 'flex',
         alignItems: 'baseline',
         gap: 8,
         padding: '7px 11px',
-        borderRadius: 8,
-        background: 'rgba(3,7,13,0.82)',
-        border: `1px solid ${changeColor}55`,
-        boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+        borderRadius: Math.min(10, Math.max(2, ad.layout.cardRadius)),
+        border: `1px solid ${withAlpha(changeColor, 0.42)}`,
       }}>
         <span style={{
           width: 6,
@@ -151,25 +182,33 @@ const MarketStamp: React.FC<{ scene: SceneItem; isLandscape?: boolean }> = ({
           alignSelf: 'center',
         }} />
         <span style={{
-          font: '700 12px "JetBrains Mono", monospace',
+          fontFamily: p.labelFamily,
+          fontWeight: p.labelWeight,
+          fontSize: 12,
           letterSpacing: '0.08em',
-          color: '#E2E8F0',
+          color: ad.palette.muted,
         }}>{scene.marketSymbol}</span>
         <span style={{
-          font: '700 14px "JetBrains Mono", monospace',
-          color: '#F8FAFC',
+          fontFamily: p.labelFamily,
+          fontWeight: p.labelWeight,
+          fontSize: 14,
+          color: ad.palette.ink,
         }}>{formatStampPrice(scene.marketPrice, scene.marketSymbol)}</span>
         {changeLabel && (
           <span style={{
-            font: '700 12px "JetBrains Mono", monospace',
+            fontFamily: p.labelFamily,
+            fontWeight: p.labelWeight,
+            fontSize: 12,
             color: changeColor,
           }}>{changeLabel}</span>
         )}
       </div>
       <div style={{
-        font: '500 9px "JetBrains Mono", monospace',
+        fontFamily: p.labelFamily,
+        fontWeight: 500,
+        fontSize: 9,
         letterSpacing: '0.06em',
-        color: 'rgba(226,232,240,0.62)',
+        color: withAlpha(ad.palette.ink, 0.62),
         textAlign: 'right',
         lineHeight: 1.4,
       }}>
@@ -189,8 +228,78 @@ const AnimatedKicker: React.FC<{
 }> = ({ children, color, align = 'left', delay = 0, marginBottom = 12 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
+  const cue = useContext(SceneCueContext);
   if (!children) return null;
   const p = reveal(frame, fps, delay, 20, 130);
+  const revealKind = cue.reveal || ad.motion.reveal;
+  const typography = ad.typography;
+  const styleName = ad.layout.kickerStyle || 'plain';
+  const textColor = safeAccentOn(color, ad.palette.background, ad.palette.ink);
+  const labelStyle: React.CSSProperties = {
+    color: textColor,
+    fontFamily: typography.labelFamily,
+    fontWeight: typography.labelWeight,
+    fontSize: 12,
+    letterSpacing: typography.labelTracking,
+    textTransform: typography.labelTransform as React.CSSProperties['textTransform'],
+    whiteSpace: 'nowrap',
+    textShadow: textShadowFor(ad),
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 8,
+  };
+  let content: React.ReactNode = <span style={labelStyle}>{children}</span>;
+  if (styleName === 'highlight') {
+    content = (
+      <span style={{ ...labelStyle, color: readableTextColor(color), background: color, padding: '4px 10px', borderRadius: Math.min(5, Math.max(1, ad.layout.cardRadius)) }}>
+        {children}
+      </span>
+    );
+  } else if (styleName === 'pill') {
+    content = (
+      <span style={{ ...labelStyle, color: textColor, background: withAlpha(color, 0.14), border: `1px solid ${withAlpha(color, 0.5)}`, padding: '4px 11px', borderRadius: 999 }}>
+        {children}
+      </span>
+    );
+  } else if (styleName === 'bracket') {
+    content = (
+      <span style={{ ...labelStyle, gap: 7 }}>
+        <span style={{ color, opacity: 0.9 }}>[</span>
+        <span>{children}</span>
+        <span style={{ color, opacity: 0.9 }}>]</span>
+      </span>
+    );
+  } else if (styleName === 'index') {
+    content = (
+      <span style={{ ...labelStyle, gap: 0 }}>
+        <span style={{ width: 18, height: 18, background: color, color: readableTextColor(color), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, borderRadius: Math.min(4, ad.layout.cardRadius), marginRight: 9 }}>◆</span>
+        <span>{children}</span>
+        <span style={{ width: 26, height: 1.5, background: withAlpha(color, 0.7), marginLeft: 9, display: 'inline-block' }} />
+      </span>
+    );
+  } else if (styleName === 'tick') {
+    content = (
+      <span style={{ ...labelStyle, gap: 9 }}>
+        <span style={{ width: 3, height: 13, background: color, display: 'inline-block', borderRadius: 1 }} />
+        <span>{children}</span>
+      </span>
+    );
+  } else if (styleName === 'mono') {
+    content = (
+      <span style={labelStyle}>
+        <span style={{ color, opacity: 0.7 }}>//</span>
+        <span>{children}</span>
+      </span>
+    );
+  }
+  const transform = revealKind === 'mask'
+    ? `translateY(${(1 - p) * 16}px)`
+    : revealKind === 'scale'
+      ? `scale(${0.84 + p * 0.16})`
+      : revealKind === 'wipe'
+        ? `translateX(${(1 - p) * (align === 'right' ? 18 : -18)}px)`
+        : `translateY(${(1 - p) * 10}px)`;
   return (
     <div style={{
       display: 'flex',
@@ -198,17 +307,11 @@ const AnimatedKicker: React.FC<{
       justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
       gap: 10,
       marginBottom,
-      opacity: p,
-      transform: `translateY(${(1 - p) * 10}px)`,
+      opacity: revealKind === 'wipe' ? 1 : p,
+      clipPath: revealKind === 'wipe' ? `inset(0 ${(1 - p) * 100}% 0 0)` : undefined,
+      transform,
     }}>
-      <span style={{
-        color,
-        font: '700 12px "JetBrains Mono", monospace',
-        letterSpacing: '0.2em',
-        textTransform: 'uppercase',
-        whiteSpace: 'nowrap',
-        textShadow: '0 2px 10px rgba(0,0,0,0.9)',
-      }}>{children}</span>
+      {content}
     </div>
   );
 };
@@ -227,19 +330,25 @@ const AnimatedHeadline: React.FC<{
   text,
   size,
   align = 'left',
-  color = '#F8FAFC',
+  color,
   accentColor,
-  fontFamily = '"Montserrat", "Arial Black", system-ui, sans-serif',
+  fontFamily,
   uppercase = false,
   layout = 'stacked',
   delay = 2,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
+  const cue = useContext(SceneCueContext);
   const timing = useContext(HeadlineTimingContext);
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
 
+  const typo = ad.typography;
+  const revealKind = cue.reveal || ad.motion.reveal || 'rise';
+  const resolvedColor = color || ad.palette.ink;
+  const resolvedFont = typo.displayFamily || fontFamily || '"Montserrat", sans-serif';
   const accentIndex = timing.accent !== undefined
     ? Math.min(timing.accent, words.length - 1)
     : words.reduce((best, word, index) => (
@@ -250,6 +359,16 @@ const AnimatedHeadline: React.FC<{
   // turning into one oversized word per row, which wasted the portrait canvas
   // and looked like a broken caption card.
   const stacked = layout === 'stacked' && words.length <= 3 && text.trim().length <= 18;
+  const finalTracking = Number.parseFloat(typo.displayTracking || '-0.02') || -0.02;
+  const trackingProgress = revealKind === 'tracking'
+    ? interpolate(frame, [delay, delay + 22], [0, 1], {
+      extrapolateLeft: 'clamp',
+      extrapolateRight: 'clamp',
+      easing: easingFor(ad.motion.easing),
+    })
+    : 1;
+  const tracking = finalTracking + (1 - trackingProgress) * 0.17;
+  const useUpper = uppercase || typo.displayUppercase;
 
   return (
     <h1 style={{
@@ -264,20 +383,21 @@ const AnimatedHeadline: React.FC<{
       // "Inflation"/"and" as overlapping text).
       columnGap: `${Math.max(10, size * 0.3)}px`,
       rowGap: stacked ? 0 : `${Math.max(0, size * 0.015)}px`,
-      fontFamily: serif ? '"Noto Serif", Georgia, "Times New Roman", serif' : fontFamily,
+      fontFamily: resolvedFont,
       fontSize: size,
-      fontWeight: serif ? 700 : 900,
-      lineHeight: serif ? 1.02 : 0.96,
-      letterSpacing: serif ? '-0.025em' : '-0.03em',
-      color,
+      fontWeight: typo.displayWeight,
+      fontStyle: 'normal',
+      lineHeight: serif ? Math.max(1.0, typo.displayLineHeight) : typo.displayLineHeight,
+      letterSpacing: `${tracking}em`,
+      color: resolvedColor,
       textAlign: align,
-      textTransform: uppercase ? 'uppercase' : 'none',
+      textTransform: useUpper ? 'uppercase' : 'none',
       textWrap: 'balance',
       overflowWrap: 'break-word',
       wordBreak: 'normal',
       maxWidth: '100%',
       margin: 0,
-      textShadow: `0 4px 30px rgba(0,0,0,0.94), 0 2px 8px rgba(0,0,0,0.82)`,
+      textShadow: textShadowFor(ad),
       zIndex: 2,
     }}>
       {words.map((word, index) => {
@@ -293,19 +413,43 @@ const AnimatedHeadline: React.FC<{
           timing.stagger ? 175 : 145,
         );
         const markerScale = clamp01(p);
+        const innerReveal = revealKind === 'mask' || revealKind === 'wipe';
+        const baseTransform = revealKind === 'blur'
+          ? `translateY(${(1 - p) * size * 0.16}px)`
+          : revealKind === 'scale'
+            ? `translateY(${(1 - p) * size * 0.14}px) scale(${0.7 + p * 0.3})`
+            : revealKind === 'mask'
+              ? `translateY(${(1 - p) * 118}%)`
+              : revealKind === 'wipe'
+                ? 'none'
+                : revealKind === 'tracking'
+                  ? `translateY(${(1 - p) * size * 0.16}px)`
+                  : `translateY(${(1 - p) * size * 0.42}px) rotate(${(1 - p) * (index % 2 ? 2 : -2)}deg) scale(${0.9 + p * 0.1})`;
+        const wordStyle: React.CSSProperties = {
+          position: 'relative',
+          display: 'inline-block',
+          flex: '0 0 auto',
+          padding: marker ? '0 0.11em' : 0,
+          opacity: innerReveal ? 1 : clamp01(p * (revealKind === 'blur' ? 1.3 : 1.7)),
+          transform: innerReveal ? undefined : baseTransform,
+          overflow: revealKind === 'mask' ? 'hidden' : undefined,
+          transformOrigin: align === 'right' ? 'right bottom' : 'left bottom',
+        };
+        const innerStyle: React.CSSProperties = {
+          position: 'relative',
+          zIndex: 1,
+          display: 'inline-block',
+          color: marker ? readableTextColor(accentColor) : outline ? 'transparent' : isAccent ? accentColor : resolvedColor,
+          WebkitTextStroke: outline ? `2px ${accentColor}` : undefined,
+          fontStyle: typo.displayItalic && isAccent ? 'italic' : undefined,
+          textShadow: outline || marker ? 'none' : undefined,
+          transform: innerReveal ? baseTransform : undefined,
+          clipPath: revealKind === 'wipe' ? `inset(0 ${(1 - p) * 100}% 0 0)` : undefined,
+          filter: revealKind === 'blur' ? `blur(${(1 - p) * 12}px)` : undefined,
+          opacity: innerReveal ? (p > 0.01 ? 1 : 0) : 1,
+        };
         return (
-          <span
-            key={`${index}-${word}`}
-            style={{
-              position: 'relative',
-              display: 'inline-block',
-              flex: '0 0 auto',
-              padding: marker ? '0 0.11em' : 0,
-              opacity: clamp01(p * 1.7),
-              transform: `translateY(${(1 - p) * size * 0.42}px) rotate(${(1 - p) * (index % 2 ? 2 : -2)}deg) scale(${0.9 + p * 0.1})`,
-              transformOrigin: align === 'right' ? 'right bottom' : 'left bottom',
-            }}
-          >
+          <span key={`${index}-${word}`} style={wordStyle}>
             {marker && (
               <span style={{
                 position: 'absolute',
@@ -313,22 +457,15 @@ const AnimatedHeadline: React.FC<{
                 right: '-0.06em',
                 top: '0.09em',
                 bottom: '0.04em',
-                borderRadius: 5,
+                borderRadius: Math.min(8, Math.max(0, ad.layout.cardRadius)),
                 background: accentColor,
                 transform: `skewX(-9deg) scaleX(${markerScale})`,
                 transformOrigin: 'left center',
-                boxShadow: `0 0 26px ${accentColor}44`,
+                boxShadow: `0 0 26px ${withAlpha(accentColor, 0.28)}`,
                 zIndex: 0,
               }} />
             )}
-            <span style={{
-              position: 'relative',
-              zIndex: 1,
-              color: marker ? readableTextColor(accentColor) : outline ? 'transparent' : isAccent ? accentColor : color,
-              WebkitTextStroke: outline ? `2px ${accentColor}` : undefined,
-              fontStyle: serif && isAccent ? 'italic' : undefined,
-              textShadow: outline || marker ? 'none' : undefined,
-            }}>{word}</span>
+            <span style={innerStyle}>{word}</span>
           </span>
         );
       })}
@@ -345,21 +482,36 @@ const AnimatedRule: React.FC<{
 }> = ({ color, width = 90, align = 'left', delay = 12, height = 3 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
+  const cue = useContext(SceneCueContext);
+  const ruleStyle = ad.layout.ruleStyle || 'gradient';
   const p = reveal(frame, fps, delay, 22, 100);
+  if (ruleStyle === 'none') return null;
+  const revealKind = cue.reveal || ad.motion.reveal;
+  const animatedWidth = interpolate(p, [0, 1], [0, width]);
+  const justify = align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start';
+  const lineBase: React.CSSProperties = {
+    width: animatedWidth,
+    height,
+    borderRadius: 2,
+    background: `linear-gradient(90deg, ${color}, ${withAlpha(color, 0.15)})`,
+    boxShadow: `0 0 18px ${withAlpha(color, 0.34)}`,
+    clipPath: revealKind === 'wipe' ? `inset(0 ${(1 - p) * 100}% 0 0)` : undefined,
+    transform: revealKind === 'scale' ? `scaleX(${clamp01(p)})` : undefined,
+    transformOrigin: align === 'right' ? 'right center' : align === 'center' ? 'center' : 'left center',
+  };
   return (
-    <div style={{
-      display: 'flex',
-      justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
-      marginTop: 18,
-      marginBottom: 4,
-    }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: justify, justifyContent: justify, marginTop: 18, marginBottom: 4, gap: ruleStyle === 'double' ? 4 : 0 }}>
       <div style={{
-        width: interpolate(p, [0, 1], [0, width]),
-        height,
-        borderRadius: 2,
-        background: `linear-gradient(90deg, ${color}, ${color}22)`,
-        boxShadow: `0 0 18px ${color}55`,
+        ...lineBase,
+        background: ruleStyle === 'solid' ? color : ruleStyle === 'dashed' ? 'transparent' : lineBase.background,
+        borderTop: ruleStyle === 'dashed' ? `${Math.max(2, height)}px dashed ${withAlpha(color, 0.85)}` : undefined,
+        borderBottom: ruleStyle === 'double' ? `1px solid ${withAlpha(color, 0.55)}` : undefined,
+        boxShadow: ruleStyle === 'solid' ? `0 0 14px ${withAlpha(color, 0.3)}` : ruleStyle === 'dashed' ? 'none' : lineBase.boxShadow,
       }} />
+      {ruleStyle === 'double' && (
+        <div style={{ width: animatedWidth * 0.82, height: Math.max(1, height * 0.5), background: withAlpha(color, 0.6), borderRadius: 2 }} />
+      )}
     </div>
   );
 };
@@ -376,24 +528,34 @@ const Subline: React.FC<{
   size,
   align = 'left',
   delay = 16,
-  color = 'rgba(241,245,249,0.94)',
+  color,
   maxWidth = 620,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
+  const cue = useContext(SceneCueContext);
   if (!children) return null;
   const p = reveal(frame, fps, delay, 20, 110);
+  const revealKind = cue.reveal || ad.motion.reveal;
+  const typography = ad.typography;
   return (
     <p style={{
-      color,
-      font: `500 ${size}px "Inter", system-ui, sans-serif`,
-      lineHeight: 1.34,
+      color: color || withAlpha(ad.palette.ink, 0.92),
+      fontFamily: typography.bodyFamily,
+      fontWeight: typography.bodyWeight,
+      fontSize: size,
+      lineHeight: typography.bodyLineHeight,
       maxWidth,
       margin: '12px 0 0',
       textAlign: align,
       opacity: p,
-      transform: `translateY(${(1 - p) * 14}px)`,
-      textShadow: '0 3px 18px rgba(0,0,0,0.96)',
+      transform: revealKind === 'tracking'
+        ? `translateY(${(1 - p) * 10}px)`
+        : revealKind === 'scale'
+          ? `translateY(${(1 - p) * 10}px) scale(${0.96 + p * 0.04})`
+          : `translateY(${(1 - p) * 14}px)`,
+      textShadow: textShadowFor(ad),
     }}>{children}</p>
   );
 };
@@ -406,7 +568,32 @@ const BulletList: React.FC<{
 }> = ({ items, color, horizontal = false, align = 'left' }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
+  const cue = useContext(SceneCueContext);
   if (!items?.length) return null;
+  const typography = ad.typography;
+  const bulletStyle = ad.layout.bulletStyle || 'dot';
+  const chrome = accentChrome(ad, color, horizontal ? 'top' : 'left');
+  const revealKind = cue.reveal || ad.motion.reveal;
+  const markerFor = (index: number) => {
+    if (bulletStyle === 'number') {
+      return (
+        <span style={{ color, fontFamily: typography.labelFamily, fontWeight: typography.labelWeight, fontSize: 11, flexShrink: 0, marginTop: 3, letterSpacing: '0.06em' }}>
+          {String(index + 1).padStart(2, '0')}
+        </span>
+      );
+    }
+    if (bulletStyle === 'box') {
+      return <span style={{ width: 9, height: 9, border: `2px solid ${color}`, borderRadius: Math.min(3, ad.layout.cardRadius), flexShrink: 0, marginTop: 5, display: 'inline-block' }} />;
+    }
+    if (bulletStyle === 'dash') {
+      return <span style={{ color, fontFamily: typography.bodyFamily, fontWeight: 700, fontSize: 15, flexShrink: 0, marginTop: 1, lineHeight: 1.2 }}>—</span>;
+    }
+    if (bulletStyle === 'line') {
+      return <span style={{ width: 2, alignSelf: 'stretch', background: withAlpha(color, 0.75), flexShrink: 0, marginRight: 2, borderRadius: 1 }} />;
+    }
+    return <span style={{ color, fontSize: 11, flexShrink: 0, marginTop: 3, lineHeight: 1 }}>●</span>;
+  };
   return (
     <div style={{
       display: 'flex',
@@ -421,29 +608,25 @@ const BulletList: React.FC<{
         const p = reveal(frame, fps, 18 + index * 4, 18, 120);
         return (
           <div key={`${index}-${item}`} style={{
+            ...panelSurface(ad, color),
+            ...chrome,
             flex: horizontal ? 1 : undefined,
             minWidth: 0,
             display: 'flex',
             alignItems: 'flex-start',
             gap: 11,
-            padding: horizontal ? '11px 12px' : '9px 13px',
-            borderLeft: horizontal ? undefined : `2px solid ${color}`,
-            borderTop: horizontal ? `2px solid ${color}` : undefined,
-            background: 'rgba(3,7,13,0.76)',
-            borderRadius: horizontal ? 6 : '0 7px 7px 0',
-            color: '#F1F5F9',
+            padding: horizontal ? '11px 12px' : '10px 13px',
+            color: ad.palette.ink,
+            fontFamily: typography.bodyFamily,
+            fontWeight: typography.bodyWeight,
             fontSize: horizontal ? 15 : 17,
-            fontWeight: 600,
             lineHeight: 1.25,
             opacity: p,
-            transform: `translateX(${(1 - p) * (align === 'right' ? 22 : -22)}px)`,
+            transform: revealKind === 'wipe'
+              ? `translateX(${(1 - p) * (align === 'right' ? 22 : -22)}px)`
+              : `translateY(${(1 - p) * 12}px)`,
           }}>
-            <span style={{
-              color,
-              font: '800 11px "JetBrains Mono", monospace',
-              flexShrink: 0,
-              marginTop: 3,
-            }}>•</span>
+            {markerFor(index)}
             <span style={{ overflowWrap: 'break-word' }}>{item}</span>
           </div>
         );
@@ -461,7 +644,9 @@ const StatValue: React.FC<{
 }> = ({ value, color, size, align = 'left', delay = 8 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
   if (!value) return null;
+  const typography = ad.typography;
   const p = reveal(frame, fps, delay, 18, 90);
   const match = value.match(/^(.*?)(-?[\d,]+(?:\.\d+)?)(.*)$/);
   const animated = match
@@ -469,6 +654,7 @@ const StatValue: React.FC<{
       maximumFractionDigits: 2,
     })}${match[3]}`
     : value;
+  const light = isLightPalette(ad);
   return (
     <div style={{
       display: 'flex',
@@ -476,13 +662,17 @@ const StatValue: React.FC<{
       marginTop: 12,
     }}>
       <div style={{
-        font: `900 ${size}px "Montserrat", "Arial Black", sans-serif`,
-        letterSpacing: '-0.055em',
+        fontFamily: typography.displayFamily,
+        fontWeight: typography.displayWeight,
+        fontSize: size,
+        letterSpacing: typography.displayTracking,
         color,
         lineHeight: 1,
         opacity: clamp01(p * 1.5),
         transform: `translateY(${(1 - p) * 16}px)`,
-        textShadow: `0 0 34px ${color}55, 0 6px 24px rgba(0,0,0,0.8)`,
+        textShadow: light
+          ? `0 2px 12px ${withAlpha(ad.palette.surface, 0.4)}`
+          : `0 0 34px ${withAlpha(color, 0.34)}, 0 6px 24px rgba(0,0,0,0.8)`,
       }}>{animated}</div>
     </div>
   );
@@ -490,7 +680,8 @@ const StatValue: React.FC<{
 
 const ProgressLine: React.FC<{ color: string; width: number }> = ({ color, width }) => {
   const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const ad = useArtDirection();
+  const { durationInFrames } = useVideoConfig();
   const p = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
@@ -502,13 +693,13 @@ const ProgressLine: React.FC<{ color: string; width: number }> = ({ color, width
       bottom: 0,
       width: `${width}%`,
       height: 2,
-      background: 'rgba(255,255,255,0.08)',
+      background: withAlpha(ad.palette.ink, 0.1),
       zIndex: 30,
     }}>
       <div style={{
         width: `${p * 100}%`,
         height: '100%',
-        background: `linear-gradient(90deg, ${color}44, ${color})`,
+        background: `linear-gradient(90deg, ${withAlpha(color, 0.25)}, ${color})`,
       }} />
     </div>
   );
@@ -523,15 +714,37 @@ const SceneDirectorInner: React.FC<Props> = ({
   headingFont = 'sans',
 }) => {
   const frame = useCurrentFrame();
+  const ad = useArtDirection();
+  const light = isLightPalette(ad);
   const { height, width, fps } = useVideoConfig();
   const treatment = treatmentFor(scene);
+  const cue = sceneCueFor(ad, scene, sceneIndex);
+  const titleScale = Math.max(0.82, Math.min(1.34, ad.layout.titleScale || 1));
+  const padScale = Math.max(0.82, Math.min(1.16, ad.layout.paddingScale || 1));
+  const cueAlign: Align | undefined = cue.align === 'center'
+    ? 'center'
+    : cue.align === 'right'
+      ? 'right'
+      : cue.align === 'left'
+        ? 'left'
+        : undefined;
+  const adLayoutAlign: Align = ad.layout.align === 'center'
+    ? 'center'
+    : ad.layout.align === 'right'
+      ? 'right'
+      : 'left';
+  const align: Align = scene.textSide === 'right'
+    ? 'right'
+    : scene.textSide === 'left'
+      ? 'left'
+      : cueAlign || adLayoutAlign;
 
   const baseTitleSize = Math.max(32, Math.min(
-    isLandscape ? 70 : 64,
-    height * (isLandscape ? 0.064 : 0.048),
+    isLandscape ? 84 : 78,
+    height * (isLandscape ? 0.064 : 0.048) * titleScale,
   ));
-  const smallSize = Math.max(19, Math.min(28, height * 0.0165));
-  const maxWidth = Math.min(width * (isLandscape ? 0.74 : 0.9), 1160);
+  const smallSize = Math.max(19, Math.min(29, height * 0.0165));
+  const maxWidth = Math.min(Math.min(width * (isLandscape ? 0.74 : 0.9), 1160) * padScale, 1220);
   const title = scene.headline || '';
   const kicker = scene.kicker || '';
   const subline = scene.subline;
@@ -540,10 +753,14 @@ const SceneDirectorInner: React.FC<Props> = ({
     isLandscape ? 30 : 28,
     Math.round(baseTitleSize * Math.min(1, Math.pow(36 / Math.max(1, titleLength), 0.38))),
   );
-  const align: Align = scene.textSide === 'right' ? 'right' : 'left';
-  const textFont = treatment === 'editorial_cover' || headingFont === 'serif'
-    ? '"Noto Serif", Georgia, serif'
-    : '"Montserrat", "Arial Black", system-ui, sans-serif';
+  const textFont = ad.typography.displayFamily;
+  const panel = panelSurface(ad, themeColor);
+  const scrimBase = light ? ad.palette.surface : mixColors(ad.palette.surface, '#05080F', 0.5);
+  const sideScrim = (right: boolean, strong = 0.86, mid = 0.3, stop = '78%') =>
+    right
+      ? `linear-gradient(270deg, ${withAlpha(scrimBase, strong)} 0%, ${withAlpha(scrimBase, mid)} ${stop}, transparent 100%)`
+      : `linear-gradient(90deg, ${withAlpha(scrimBase, strong)} 0%, ${withAlpha(scrimBase, mid)} ${stop}, transparent 100%)`;
+  const cardRadius = Math.max(0, ad.layout.cardRadius);
 
   const shell: React.CSSProperties = {
     position: 'absolute',
@@ -784,24 +1001,27 @@ const SceneDirectorInner: React.FC<Props> = ({
                       width: 30,
                       height: 30,
                       borderRadius: '50%',
-                      border: `1px solid ${themeColor}99`,
-                      background: '#05080F',
+                      border: `1px solid ${withAlpha(themeColor, 0.6)}`,
+                      background: ad.palette.background,
                       color: themeColor,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      font: '800 11px "JetBrains Mono", monospace',
+                      fontFamily: ad.typography.labelFamily,
+                      fontWeight: ad.typography.labelWeight,
+                      fontSize: 11,
                       flexShrink: 0,
-                      boxShadow: `0 0 18px ${themeColor}22`,
+                      boxShadow: `0 0 18px ${withAlpha(themeColor, 0.14)}`,
                     }}>•</div>
                     <div style={{
                       flex: 1,
                       minWidth: 0,
                       padding: isLandscape ? '9px 10px' : '6px 0 10px',
-                      borderTop: isLandscape ? `1px solid ${themeColor}44` : undefined,
-                      color: '#F1F5F9',
-                      fontSize: isLandscape ? 15 : 17,
+                      borderTop: isLandscape ? `1px solid ${withAlpha(themeColor, 0.27)}` : undefined,
+                      color: ad.palette.ink,
+                      fontFamily: ad.typography.bodyFamily,
                       fontWeight: 600,
+                      fontSize: isLandscape ? 15 : 17,
                       lineHeight: 1.28,
                       overflowWrap: 'break-word',
                     }}>{item}</div>
@@ -820,19 +1040,20 @@ const SceneDirectorInner: React.FC<Props> = ({
   if (treatment === 'comparative_split') {
     const pA = reveal(frame, fps, 4, 18, 100);
     const pB = reveal(frame, fps, 8, 18, 100);
+    const danger = light ? '#B91C1C' : '#F87171';
     const panelA: React.CSSProperties = {
       flex: 1,
       minWidth: 0,
       padding: isLandscape ? '18px 18px' : '15px 16px',
-      background: 'linear-gradient(140deg, rgba(127,29,29,0.82), rgba(10,14,22,0.9))',
-      border: '1px solid rgba(248,113,113,0.58)',
+      background: `linear-gradient(140deg, ${mixColors(ad.palette.surface, danger, light ? 0.12 : 0.34)}, ${ad.palette.surfaceStrong})`,
+      border: `1px solid ${withAlpha(danger, 0.58)}`,
       clipPath: isLandscape ? 'polygon(0 0, 100% 0, 94% 100%, 0 100%)' : 'polygon(0 0, 100% 0, 97% 100%, 0 100%)',
       opacity: pA,
       transform: `translateX(${(1 - pA) * -38}px)`,
     };
     const panelB: React.CSSProperties = {
       ...panelA,
-      background: `linear-gradient(140deg, ${themeColor}3d, rgba(10,14,22,0.94))`,
+      background: `linear-gradient(140deg, ${withAlpha(themeColor, light ? 0.18 : 0.24)}, ${ad.palette.surfaceStrong})`,
       border: `1px solid ${themeColor}`,
       clipPath: isLandscape ? 'polygon(6% 0, 100% 0, 100% 100%, 0 100%)' : 'polygon(3% 0, 100% 0, 100% 100%, 0 100%)',
       opacity: pB,
@@ -860,23 +1081,27 @@ const SceneDirectorInner: React.FC<Props> = ({
           }}>
             <div style={panelA}>
               <div style={{
-                color: '#FCA5A5',
-                font: '800 10px "JetBrains Mono", monospace',
+                color: readableTextColor(danger),
+                fontFamily: ad.typography.labelFamily,
+                fontWeight: ad.typography.labelWeight,
+                fontSize: 10,
                 letterSpacing: '0.2em',
                 marginBottom: 7,
               }}>{scene.leftLabel || 'CONVENTIONAL'}</div>
-              <div style={{ color: '#F8FAFC', fontSize: smallSize, fontWeight: 800, lineHeight: 1.25 }}>
+              <div style={{ color: ad.palette.ink, fontFamily: ad.typography.bodyFamily, fontSize: smallSize, fontWeight: 800, lineHeight: 1.25 }}>
                 {subline || 'Reactive decisions'}
               </div>
             </div>
             <div style={panelB}>
               <div style={{
                 color: themeColor,
-                font: '800 10px "JetBrains Mono", monospace',
+                fontFamily: ad.typography.labelFamily,
+                fontWeight: ad.typography.labelWeight,
+                fontSize: 10,
                 letterSpacing: '0.2em',
                 marginBottom: 7,
               }}>{scene.rightLabel || 'STRATEGIC'}</div>
-              <div style={{ color: '#FFFFFF', fontSize: smallSize, fontWeight: 800, lineHeight: 1.25 }}>
+              <div style={{ color: ad.palette.ink, fontFamily: ad.typography.bodyFamily, fontSize: smallSize, fontWeight: 800, lineHeight: 1.25 }}>
                 {scene.bullets?.[0] || 'Disciplined execution'}
               </div>
             </div>
@@ -887,15 +1112,17 @@ const SceneDirectorInner: React.FC<Props> = ({
               transform: `translate(-50%, -50%) scale(${0.6 + pA * 0.4})`,
               width: 38,
               height: 38,
-              borderRadius: '50%',
-              background: '#05080F',
-              border: `1px solid ${themeColor}aa`,
+              borderRadius: ad.layout.cardStyle === 'none' ? 4 : '50%',
+              background: ad.palette.background,
+              border: `1px solid ${withAlpha(themeColor, 0.67)}`,
               color: themeColor,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              font: '800 11px "JetBrains Mono", monospace',
-              boxShadow: `0 0 26px ${themeColor}44`,
+              fontFamily: ad.typography.labelFamily,
+              fontWeight: ad.typography.labelWeight,
+              fontSize: 11,
+              boxShadow: `0 0 26px ${withAlpha(themeColor, 0.27)}`,
               zIndex: 3,
             }}>VS</div>
           </div>
@@ -942,8 +1169,8 @@ const SceneDirectorInner: React.FC<Props> = ({
               position: 'relative',
               height: isLandscape ? 170 : 215,
               marginTop: 20,
-              borderBottom: `1px solid ${themeColor}66`,
-              backgroundImage: 'linear-gradient(rgba(148,163,184,0.12) 1px, transparent 1px)',
+              borderBottom: `1px solid ${withAlpha(themeColor, 0.4)}`,
+              backgroundImage: `linear-gradient(${withAlpha(ad.palette.muted, light ? 0.22 : 0.12)} 1px, transparent 1px)`,
               backgroundSize: '100% 25%',
             }}>
               <div style={{
@@ -965,7 +1192,8 @@ const SceneDirectorInner: React.FC<Props> = ({
                       justifyContent: 'flex-end',
                     }}>
                       <div style={{
-                        color: '#F8FAFC',
+                        color: ad.palette.ink,
+                        fontFamily: ad.typography.labelFamily,
                         fontSize: 11,
                         fontWeight: 700,
                         marginBottom: 4,
@@ -976,13 +1204,14 @@ const SceneDirectorInner: React.FC<Props> = ({
                         transform: `scaleY(${Math.max(0.01, p)})`,
                         transformOrigin: 'bottom',
                         background: index === bars.length - 1
-                          ? `linear-gradient(180deg, ${themeColor}, ${themeColor}66)`
-                          : 'linear-gradient(180deg, rgba(148,163,184,0.95), rgba(51,65,85,0.72))',
-                        borderTop: `2px solid ${index === bars.length - 1 ? '#FFFFFF' : themeColor}`,
-                        borderRadius: '3px 3px 0 0',
+                          ? `linear-gradient(180deg, ${themeColor}, ${withAlpha(themeColor, 0.4)})`
+                          : `linear-gradient(180deg, ${mixColors(ad.palette.muted, themeColor, 0.18)}, ${withAlpha(ad.palette.muted, 0.46)})`,
+                        borderTop: `2px solid ${index === bars.length - 1 ? ad.palette.ink : themeColor}`,
+                        borderRadius: ad.layout.cardRadius > 0 ? '3px 3px 0 0' : 0,
                       }} />
                       <div style={{
-                        color: '#CBD5E1',
+                        color: ad.palette.muted,
+                        fontFamily: ad.typography.bodyFamily,
                         fontSize: 10,
                         lineHeight: 1.1,
                         marginTop: 5,
@@ -1003,11 +1232,13 @@ const SceneDirectorInner: React.FC<Props> = ({
                 return (
                   <div key={`${index}-${item}`} style={{
                     padding: '8px 12px',
-                    border: `1px solid ${themeColor}55`,
-                    borderRadius: 999,
-                    color: '#E2E8F0',
-                    font: '600 13px "Inter", system-ui, sans-serif',
-                    background: 'rgba(3,7,13,0.72)',
+                    border: `1px solid ${withAlpha(themeColor, 0.36)}`,
+                    borderRadius: ad.layout.cardRadius >= 8 ? 999 : Math.max(2, ad.layout.cardRadius),
+                    color: ad.palette.ink,
+                    fontFamily: ad.typography.bodyFamily,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    background: panel.background,
                     opacity: p,
                     transform: `translateY(${(1 - p) * 10}px)`,
                   }}>{item}</div>
@@ -1036,15 +1267,18 @@ const SceneDirectorInner: React.FC<Props> = ({
         pointerEvents: 'none',
       }}>
         <div style={{
+          ...(ad.layout.cardStyle === 'solid' || ad.layout.cardStyle === 'paper' || ad.layout.cardStyle === 'tinted'
+            ? panel
+            : {}),
           width: isLandscape ? '48%' : '74%',
           maxWidth: maxWidth * 0.78,
           padding: '22px 20px',
           borderLeft: right ? undefined : `4px solid ${themeColor}`,
           borderRight: right ? `4px solid ${themeColor}` : undefined,
-          background: right
-            ? 'linear-gradient(270deg, rgba(3,7,13,0.9) 0%, rgba(3,7,13,0.28) 100%)'
-            : 'linear-gradient(90deg, rgba(3,7,13,0.9) 0%, rgba(3,7,13,0.28) 100%)',
-          borderRadius: 6,
+          background: ad.layout.cardStyle === 'solid' || ad.layout.cardStyle === 'paper' || ad.layout.cardStyle === 'tinted'
+            ? (ad.layout.cardStyle === 'tinted' ? panel.background : withAlpha(ad.palette.surfaceStrong, light ? 0.94 : 0.86))
+            : sideScrim(right, 0.9, 0.28, '100%'),
+          borderRadius: Math.min(8, cardRadius),
         }}>
           <AnimatedKicker color={themeColor} align={right ? 'right' : 'left'}>{kicker}</AnimatedKicker>
           <AnimatedHeadline
@@ -1090,10 +1324,12 @@ const SceneDirectorInner: React.FC<Props> = ({
           padding: serifCover ? '20px 22px' : '16px 20px',
           borderLeft: right ? undefined : `5px solid ${themeColor}`,
           borderRight: right ? `5px solid ${themeColor}` : undefined,
-          background: right
-            ? 'linear-gradient(270deg, rgba(3,7,13,0.88) 0%, rgba(3,7,13,0.34) 78%, transparent 100%)'
-            : 'linear-gradient(90deg, rgba(3,7,13,0.88) 0%, rgba(3,7,13,0.34) 78%, transparent 100%)',
-          borderRadius: right ? '8px 0 0 8px' : '0 8px 8px 0',
+          background: ad.layout.cardStyle === 'solid'
+            ? withAlpha(ad.palette.surfaceStrong, light ? 0.96 : 0.88)
+            : sideScrim(right, 0.88, 0.34, '78%'),
+          borderRadius: ad.layout.cardStyle === 'none'
+            ? 0
+            : (right ? `${Math.min(8, cardRadius)}px 0 0 ${Math.min(8, cardRadius)}px` : `0 ${Math.min(8, cardRadius)}px ${Math.min(8, cardRadius)}px 0`),
         }}>
           {opening && (
             <div style={{
@@ -1104,11 +1340,13 @@ const SceneDirectorInner: React.FC<Props> = ({
               marginBottom: 10,
             }}>
               <span style={{
-                font: '800 10px "JetBrains Mono", monospace',
+                fontFamily: ad.typography.labelFamily,
+                fontWeight: ad.typography.labelWeight,
+                fontSize: 10,
                 letterSpacing: '0.26em',
                 color: themeColor,
               }}>01 / OPENING HOOK</span>
-              <span style={{ width: 42, height: 1, background: `${themeColor}88` }} />
+              <span style={{ width: 42, height: 1, background: withAlpha(themeColor, 0.55) }} />
             </div>
           )}
           <AnimatedKicker color={themeColor} align={right ? 'right' : 'left'}>{kicker}</AnimatedKicker>
@@ -1120,7 +1358,7 @@ const SceneDirectorInner: React.FC<Props> = ({
             )}
             align={right ? 'right' : 'left'}
             accentColor={themeColor}
-            fontFamily={serifCover ? textFont : '"Montserrat", "Arial Black", sans-serif'}
+            fontFamily={textFont}
             layout={serifCover ? 'serif' : 'marker'}
             uppercase={!serifCover}
           />
@@ -1156,15 +1394,19 @@ const SceneDirectorInner: React.FC<Props> = ({
         paddingLeft: immersive ? 0 : 16,
         background: immersive
           ? 'transparent'
-          : 'linear-gradient(90deg, rgba(3,7,13,0.86) 0%, rgba(3,7,13,0.36) 72%, transparent 100%)',
+          : (ad.layout.cardStyle === 'solid' || ad.layout.cardStyle === 'paper')
+            ? withAlpha(ad.palette.surfaceStrong, light ? 0.94 : 0.84)
+            : sideScrim(false, 0.86, 0.36, '72%'),
         paddingTop: 6,
         paddingBottom: 8,
-        borderRadius: '0 7px 7px 0',
+        borderRadius: ad.layout.cardStyle === 'none' ? 0 : `0 ${Math.min(7, cardRadius)}px ${Math.min(7, cardRadius)}px 0`,
       }}>
         {photoEssay && (
           <div style={{
-            color: `${themeColor}cc`,
-            font: '700 9px "JetBrains Mono", monospace',
+            color: withAlpha(themeColor, 0.8),
+            fontFamily: ad.typography.labelFamily,
+            fontWeight: ad.typography.labelWeight,
+            fontSize: 9,
             letterSpacing: '0.3em',
             marginBottom: 7,
           }}></div>
@@ -1192,6 +1434,9 @@ const SceneDirectorInner: React.FC<Props> = ({
  */
 export const SceneDirector: React.FC<Props> = (props) => {
   const { fps } = useVideoConfig();
+  const ad = useArtDirection();
+  const cue = sceneCueFor(ad, props.scene, props.sceneIndex);
+  const cueAlign: Align = cue.align === 'center' ? 'center' : cue.align === 'right' ? 'right' : 'left';
   const craft = props.scene.craft;
   const timing: HeadlineTiming = {
     delays: (craft?.typography?.wordHits ?? []).map((hit) =>
@@ -1202,8 +1447,17 @@ export const SceneDirector: React.FC<Props> = (props) => {
   };
   return (
     <HeadlineTimingContext.Provider value={timing}>
-      <SceneDirectorInner {...props} />
-      <MarketStamp scene={props.scene} isLandscape={props.isLandscape} />
+      <SceneCueContext.Provider
+        value={{
+          reveal: cue.reveal || ad.motion.reveal || 'rise',
+          align: cueAlign,
+          index: props.sceneIndex,
+          light: isLightPalette(ad),
+        }}
+      >
+        <SceneDirectorInner {...props} />
+        <MarketStamp scene={props.scene} isLandscape={props.isLandscape} />
+      </SceneCueContext.Provider>
     </HeadlineTimingContext.Provider>
   );
 };

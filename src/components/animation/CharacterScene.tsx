@@ -5,6 +5,7 @@ import type { SceneItem } from '../../types';
 import { CartoonWorld, resolveMotif } from './CartoonWorld';
 import { Character } from './Character';
 import type { CharacterAction, CharacterStyle } from './rig';
+import { panelSurface, textShadowFor, useArtDirection, withAlpha } from '../../artDirection';
 
 const ACTIONS: CharacterAction[] = ['present', 'point', 'think', 'celebrate'];
 const CASTS_LENGTH = 5;
@@ -32,6 +33,7 @@ export const CharacterScene: React.FC<{
 }> = ({ scene, sceneIndex = 0, accentColor, isLandscape = false, castSeed = 0 }) => {
   const frame = useCurrentFrame();
   const { fps, height } = useVideoConfig();
+  const ad = useArtDirection();
   const t = frame / fps;
   const duration = Math.max(1, (scene.endSec ?? 0) - (scene.startSec ?? 0));
   // Stick figures read as a placeholder on a phone. Keep the authored
@@ -106,7 +108,7 @@ export const CharacterScene: React.FC<{
           width: '78%',
           height: '46%',
           transform: 'translateX(-50%)',
-          background: `radial-gradient(ellipse at 50% 78%, ${accentColor}30 0%, transparent 64%)`,
+          background: `radial-gradient(ellipse at 50% 78%, ${withAlpha(accentColor, 0.22)} 0%, transparent 64%)`,
           filter: 'blur(14px)',
           pointerEvents: 'none',
         }}
@@ -162,19 +164,20 @@ export const CharacterScene: React.FC<{
             position: 'absolute',
             right: isLandscape ? '6%' : '7%',
             top: isLandscape ? '58%' : '46%',
-            maxWidth: isLandscape ? '30%' : '40%',
+              maxWidth: isLandscape ? '30%' : '40%',
+            ...panelSurface(ad, accentColor),
             padding: '14px 18px',
-            borderRadius: 14,
-            background: 'rgba(6,12,22,0.82)',
-            border: `1px solid ${accentColor}77`,
-            boxShadow: `0 18px 46px rgba(0,0,0,0.45), 0 0 30px ${accentColor}33`,
-            color: '#F8FAFC',
-            font: '700 21px "Montserrat", system-ui, sans-serif',
+            border: `1px solid ${withAlpha(accentColor, 0.5)}`,
+            boxShadow: `0 18px 46px ${withAlpha(ad.palette.ink, 0.22)}, 0 0 30px ${withAlpha(accentColor, 0.2)}`,
+            color: ad.palette.ink,
+            fontFamily: ad.typography.bodyFamily,
+            fontSize: 21,
+            fontWeight: 700,
             lineHeight: 1.25,
             letterSpacing: '0.005em',
+            textShadow: textShadowFor(ad),
             opacity: calloutIn,
             transform: `translateY(${(1 - calloutIn) * 16}px) scale(${0.94 + calloutIn * 0.06})`,
-            backdropFilter: 'blur(6px)',
           }}
         >
           <div

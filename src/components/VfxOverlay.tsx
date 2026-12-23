@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { SceneItem } from '../types';
+import { isLightPalette, mixColors, useArtDirection, withAlpha } from '../artDirection';
 
 type Props = {
   scene: SceneItem;
@@ -26,10 +27,19 @@ const hash = (text: string): number => {
 export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = false }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
+  const ad = useArtDirection();
+  const light = isLightPalette(ad);
   const cue = String(scene.vfxCue || '').toLowerCase();
   const seconds = frame / fps;
   const seed = hash(`${scene.headline || scene.beatLabel || cue}:${scene.storyRole || ''}`);
-  const accent = scene.accentColor || themeColor || '#22D3EE';
+  const accent = scene.accentColor || themeColor || ad.palette.accent;
+  const accent2 = ad.palette.accent2 || accent;
+  // Light palette uses the ink token for specular flashes so they never wash out.
+  const glow = ad.palette.highlight || '#FFFFFF';
+  const ink = ad.palette.ink;
+  const dark = light ? ad.palette.background : mixColors(ad.palette.background, '#000000', 0.35);
+  const labelFamily = ad.typography.labelFamily;
+  const panelFill = withAlpha(light ? ad.palette.surfaceStrong : mixColors(ad.palette.surfaceStrong, '#000000', 0.35), 0.86);
   const mod = (value: number, size: number) => ((value % size) + size) % size;
   const flash = (startFrame: number, hold = 5, peak = 0.42) => {
     if (frame < startFrame) return 0;
@@ -44,7 +54,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
   if (cue === 'impact_flash') {
     const alpha = flash(0, 4, 0.42);
     overlays.push(
-      <AbsoluteFill key="flash" style={{ background: `radial-gradient(circle at 50% 46%, #ffffff 0%, ${accent}88 34%, transparent 72%)`, opacity: alpha }} />,
+      <AbsoluteFill key="flash" style={{ background: `radial-gradient(circle at 50% 46%, ${glow} 0%, ${withAlpha(accent, 0.53)} 34%, transparent 72%)`, opacity: alpha }} />,
     );
   }
 
@@ -56,7 +66,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
         position: 'absolute', inset: '-30%',
         transform: `translateX(${x}%) rotate(18deg)`,
         width: '42%', height: '160%',
-        background: `linear-gradient(90deg, transparent, #ffffff30 38%, ${accent}50 50%, #ffffff30 62%, transparent)`,
+        background: `linear-gradient(90deg, transparent, ${withAlpha(glow, 0.19)} 38%, ${withAlpha(accent, 0.31)} 50%, ${withAlpha(glow, 0.19)} 62%, transparent)`,
         filter: 'blur(10px)', opacity: 0.72,
       }} />,
     );
@@ -69,13 +79,13 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
         <div style={{
           position: 'absolute', left: '66%', top: '18%', width: '48%', height: '48%',
           transform: 'translate(-50%, -50%)',
-          background: `radial-gradient(circle, #fff 0%, ${accent}aa 12%, ${accent}30 34%, transparent 68%)`,
+          background: `radial-gradient(circle, ${glow} 0%, ${withAlpha(accent, 0.67)} 12%, ${withAlpha(accent, 0.19)} 34%, transparent 68%)`,
           opacity: pulse, mixBlendMode: 'screen',
         }} />
         <div style={{
           position: 'absolute', left: '48%', top: '21%', width: '56%', height: 3,
           transform: 'rotate(-8deg)',
-          background: `linear-gradient(90deg, transparent, #fff9, ${accent}, #fff9, transparent)`,
+          background: `linear-gradient(90deg, transparent, ${withAlpha(glow, 0.6)}, ${accent}, ${withAlpha(glow, 0.6)}, transparent)`,
           opacity: pulse * 0.8, filter: 'blur(1px)',
         }} />
       </React.Fragment>,
@@ -92,7 +102,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
           position: 'absolute', left: '50%', top: '50%', width: '46%', height: 2,
           transformOrigin: '0 50%',
           transform: `rotate(${angle}deg) translateX(${22 + offset}%)`,
-          background: `linear-gradient(90deg, transparent, ${index % 2 ? '#ffffffcc' : accent})`,
+          background: `linear-gradient(90deg, transparent, ${index % 2 ? withAlpha(glow, 0.8) : accent})`,
           opacity: 0.15 + burst,
         }} />
       );
@@ -113,14 +123,14 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
         <div style={{
           position: 'absolute', left: 0, right: 0, top: isLandscape ? '8.4%' : '7.4%',
           height: 24, overflow: 'hidden',
-          background: 'rgba(5,10,20,0.62)',
-          borderTop: `1px solid ${accent}66`, borderBottom: `1px solid ${accent}33`,
+          background: panelFill,
+          borderTop: `1px solid ${withAlpha(accent, 0.4)}`, borderBottom: `1px solid ${withAlpha(accent, 0.2)}`,
           transform: `translateY(${(1 - slide) * -16}px)`, opacity: slide,
         }}>
           <div style={{
             whiteSpace: 'nowrap',
-            font: '700 11px "JetBrains Mono", monospace',
-            letterSpacing: '0.14em', lineHeight: '24px', color: '#E2E8F0',
+            fontFamily: labelFamily, fontWeight: ad.typography.labelWeight, fontSize: 11,
+            letterSpacing: '0.14em', lineHeight: '24px', color: ink,
             transform: `translateX(${-mod(frame * 2.2, width)}px)`,
           }}>{tickerText.repeat(4)}</div>
         </div>
@@ -142,7 +152,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
         <div style={{
           position: 'absolute', left: '10%', right: '10%',
           top: `${mod(frame * 0.35, height * 0.55) + height * 0.2}px`, height: 1,
-          background: `linear-gradient(90deg, transparent, ${accent}aa, transparent)`,
+          background: `linear-gradient(90deg, transparent, ${withAlpha(accent, 0.67)}, transparent)`,
           opacity: 0.35,
         }} />
       </React.Fragment>,
@@ -166,7 +176,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
           { x: 200, y: 180, show: 0.7 },
         ].map((node, index) => (
           <circle key={index} cx={node.x} cy={node.y} r={progress >= node.show ? 9 : 0}
-            fill={index === 3 ? '#fff' : accent} stroke="#fff" strokeWidth="2" />
+            fill={index === 3 ? glow : accent} stroke={glow} strokeWidth="2" />
         ))}
       </svg>,
     );
@@ -176,7 +186,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
     const pulse = 0.25 + 0.2 * Math.sin(seconds * 3.6);
     overlays.push(
       <AbsoluteFill key="grid" style={{
-        backgroundImage: `linear-gradient(${accent}33 1px, transparent 1px), linear-gradient(90deg, ${accent}33 1px, transparent 1px)`,
+        backgroundImage: `linear-gradient(${withAlpha(accent, 0.2)} 1px, transparent 1px), linear-gradient(90deg, ${withAlpha(accent, 0.2)} 1px, transparent 1px)`,
         backgroundSize: '46px 46px',
         opacity: pulse,
         transform: `perspective(900px) rotateX(52deg) scale(1.45) translateY(${mod(frame * 0.6, 46)}px)`,
@@ -190,8 +200,8 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
     if (active) {
       overlays.push(
         <React.Fragment key="glitch">
-          <div style={{ position: 'absolute', left: '-6%', right: '-6%', top: '36%', height: 7, background: `${accent}bb`, transform: 'translateX(10px)', mixBlendMode: 'screen' }} />
-          <div style={{ position: 'absolute', left: '-6%', right: '-6%', top: '41%', height: 3, background: '#ffffffcc', transform: 'translateX(-14px)', mixBlendMode: 'screen' }} />
+          <div style={{ position: 'absolute', left: '-6%', right: '-6%', top: '36%', height: 7, background: withAlpha(accent, 0.73), transform: 'translateX(10px)', mixBlendMode: 'screen' }} />
+          <div style={{ position: 'absolute', left: '-6%', right: '-6%', top: '41%', height: 3, background: withAlpha(glow, 0.8), transform: 'translateX(-14px)', mixBlendMode: 'screen' }} />
         </React.Fragment>,
       );
     }
@@ -201,7 +211,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
     const open = interpolate(frame, [0, Math.round(fps * 0.4)], [0, 1], { extrapolateRight: 'clamp' });
     overlays.push(
       <React.Fragment key="split">
-        <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${46 * open}%`, background: 'linear-gradient(90deg, rgba(4,8,16,0.34), transparent)' }} />
+        <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${46 * open}%`, background: `linear-gradient(90deg, ${withAlpha(dark, 0.34)}, transparent)` }} />
         <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 2, background: `linear-gradient(180deg, transparent, ${accent}, transparent)`, opacity: 0.8 * open }} />
       </React.Fragment>,
     );
@@ -218,7 +228,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
         <div key={index} style={{
           position: 'absolute', left: `${x}%`, top: `${y + drift * 0.25}%`,
           width: size, height: size, borderRadius: '50%',
-          background: index % 3 === 0 ? '#ffffff' : accent,
+          background: index % 3 === 0 ? glow : accent,
           boxShadow: `0 0 ${size * 3}px ${accent}`,
           opacity: 0.35 + 0.25 * Math.sin(seconds * 2 + index),
           transform: `translate(${drift}px, ${-drift * 0.6}px)`,
@@ -232,7 +242,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
     overlays.push(
       <AbsoluteFill key="grain" style={{
         opacity: 0.11, mixBlendMode: 'overlay',
-        backgroundImage: 'repeating-radial-gradient(circle at 17% 32%, rgba(255,255,255,0.8) 0 1px, transparent 1px 3px)',
+        backgroundImage: `repeating-radial-gradient(circle at 17% 32%, ${withAlpha(light ? ink : '#FFFFFF', 0.8)} 0 1px, transparent 1px 3px)`,
         backgroundSize: `${mod(Math.round(seconds * 24), 3) + 3}px ${mod(Math.round(seconds * 24), 3) + 3}px`,
       }} />,
     );
@@ -247,7 +257,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
       <AbsoluteFill
         key="finalcut-vignette"
         style={{
-          background: 'radial-gradient(ellipse at 50% 44%, transparent 42%, rgba(3,6,12,0.36) 74%, rgba(2,4,10,0.86) 100%)',
+          background: `radial-gradient(ellipse at 50% 44%, transparent 42%, ${withAlpha(dark, 0.36)} 74%, ${withAlpha(dark, 0.86)} 100%)`,
           opacity: 0.46 + shadow * 0.42,
           mixBlendMode: 'multiply',
         }}
@@ -259,7 +269,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
       <AbsoluteFill
         key="finalcut-grade"
         style={{
-          background: `linear-gradient(135deg, ${warm ? 'rgba(255,168,84,0.24)' : 'rgba(255,255,255,0.06)'} 0%, transparent 44%, ${cool ? 'rgba(0,142,172,0.26)' : 'rgba(12,20,40,0.12)'} 100%)`,
+          background: `linear-gradient(135deg, ${warm ? withAlpha(ad.palette.highlight, 0.24) : withAlpha(glow, 0.06)} 0%, transparent 44%, ${cool ? withAlpha(accent2, 0.24) : withAlpha(dark, 0.12)} 100%)`,
           mixBlendMode: 'soft-light',
           opacity: 0.9,
         }}
@@ -282,14 +292,14 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
           {event !== 'particle_burst' && (
             <AbsoluteFill
               style={{
-                background: `radial-gradient(circle at ${event === 'light_pulse' ? '68% 26%' : '50% 44%'}, #ffffff 0%, ${accent}66 24%, transparent 64%)`,
+                background: `radial-gradient(circle at ${event === 'light_pulse' ? '68% 26%' : '50% 44%'}, ${glow} 0%, ${withAlpha(accent, 0.4)} 24%, transparent 64%)`,
                 opacity: fade * (event === 'shadow_shift' ? 0.12 : 0.24),
                 mixBlendMode: 'screen',
               }}
             />
           )}
           {event === 'particle_burst' && (
-            <AbsoluteFill style={{ background: `radial-gradient(circle at 48% 38%, ${accent}44 0%, transparent 54%)`, opacity: fade * 0.55, mixBlendMode: 'screen' }}>
+            <AbsoluteFill style={{ background: `radial-gradient(circle at 48% 38%, ${withAlpha(accent, 0.27)} 0%, transparent 54%)`, opacity: fade * 0.55, mixBlendMode: 'screen' }}>
               {Array.from({ length: 16 }).map((_, index) => {
                 const angle = rand(index) * Math.PI * 2;
                 const distance = (18 + rand(index + 40) * 36) * progress;
@@ -298,7 +308,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
                   <div key={`p-${index}`} style={{
                     position: 'absolute', left: `${48 + Math.cos(angle) * distance}%`, top: `${38 + Math.sin(angle) * distance * 0.72}%`,
                     width: size, height: size, borderRadius: '50%',
-                    background: index % 3 === 0 ? '#ffffff' : accent,
+                    background: index % 3 === 0 ? glow : accent,
                     boxShadow: `0 0 ${size * 2.2}px ${accent}`,
                     opacity: fade * (0.75 + rand(index + 120) * 0.25),
                     transform: `translate(-50%, -50%) scale(${1 - progress * 0.4})`,
@@ -313,7 +323,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
             return (
               <div key={`g-${index}`} style={{
                 position: 'absolute', left: '-6%', right: '-6%', top: `${top}%`,
-                height: 4 + (index % 2) * 5, background: index % 2 ? '#ffffffdd' : `${accent}cc`,
+                height: 4 + (index % 2) * 5, background: index % 2 ? withAlpha(glow, 0.87) : withAlpha(accent, 0.8),
                 transform: `translateX(${shift}px)`, mixBlendMode: 'screen', opacity: fade * 0.85,
               }} />
             );
@@ -327,7 +337,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
                   <div key={`sp-${index}`} style={{
                     position: 'absolute', left: '50%', top: '46%', width: `${24 + rand(index + 320) * 26}%`, height: 2,
                     transformOrigin: '0 50%', transform: `rotate(${angle}deg) translateX(${radius * 0.55}%)`,
-                    background: `linear-gradient(90deg, transparent, ${index % 2 ? '#ffffffe6' : accent})`,
+                    background: `linear-gradient(90deg, transparent, ${index % 2 ? withAlpha(glow, 0.9) : accent})`,
                     opacity: fade * 0.7,
                   }} />
                 );
@@ -337,7 +347,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
           {event === 'shadow_shift' && (
             <AbsoluteFill
               style={{
-                background: `linear-gradient(${115 + progress * 40}deg, transparent 34%, rgba(3,6,12,0.52) 50%, transparent 66%)`,
+                background: `linear-gradient(${115 + progress * 40}deg, transparent 34%, ${withAlpha(dark, 0.52)} 50%, transparent 66%)`,
                 transform: `translateX(${(0.5 - progress) * 22}%)`,
                 opacity: 0.75 * (0.4 + strength * 0.6) * (1 - progress * 0.35),
               }}
@@ -347,7 +357,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
             <div style={{
               position: 'absolute', left: `${62 - progress * 24}%`, top: '22%', width: '36%', height: 3,
               transform: 'rotate(-8deg)',
-              background: `linear-gradient(90deg, transparent, #ffffffdd, ${accent}, transparent)`,
+              background: `linear-gradient(90deg, transparent, ${withAlpha(glow, 0.87)}, ${accent}, transparent)`,
               filter: 'blur(0.6px)', opacity: fade * 0.9,
             }} />
           )}
@@ -359,7 +369,7 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
                 borderRadius: 26,
                 opacity: fade * 0.42,
                 transform: `scale(${0.94 + progress * 0.08})`,
-                boxShadow: `0 0 28px ${accent}55`,
+                boxShadow: `0 0 28px ${withAlpha(accent, 0.33)}`,
               }}
             />
           )}
@@ -368,8 +378,8 @@ export const VfxOverlay: React.FC<Props> = ({ scene, themeColor, isLandscape = f
               style={{
                 position: 'absolute', left: '8%', top: isLandscape ? '18%' : '23%',
                 width: `${6 + progress * 58}%`, height: 5,
-                borderRadius: 3, background: `linear-gradient(90deg, ${accent}, ${accent}cc 55%, transparent)`,
-                boxShadow: `0 0 18px ${accent}88`, opacity: fade * 0.95,
+                borderRadius: 3, background: `linear-gradient(90deg, ${accent}, ${withAlpha(accent, 0.8)} 55%, transparent)`,
+                boxShadow: `0 0 18px ${withAlpha(accent, 0.53)}`, opacity: fade * 0.95,
               }}
             />
           )}
