@@ -68,7 +68,7 @@ class PlannerTest(unittest.TestCase):
 class InstallerTest(unittest.TestCase):
     def test_install_and_update(self):
         with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,LOCALAPPDATA=tmp), \
-             patch.object(sys,'version_info',(3,12)),patch.object(subprocess,'run') as run:
+             patch.object(sys,'version_info',(3,12)),patch.object(sys,'platform','test'),patch.object(subprocess,'run') as run:
             spec=importlib.util.spec_from_file_location('setup_ifx','windows/setup.py')
             setup=importlib.util.module_from_spec(spec)
             spec.loader.exec_module(setup)

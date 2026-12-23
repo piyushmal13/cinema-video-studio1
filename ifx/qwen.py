@@ -10,6 +10,7 @@ import tempfile
 from urllib.request import urlopen
 from pathlib import Path
 from .assets import CACHE
+from .runtime import cpu_threads
 
 MODEL='Qwen3-4B-Q4_K_M.gguf'
 URL='https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/'+MODEL
@@ -43,11 +44,19 @@ def model_path():
     return dest
 
 
+def limits():
+    """Apply the same desktop headroom and manual caps to both CPU backends."""
+    try:
+        context=min(8192,max(4096,int(os.getenv('IFX_QWEN_CONTEXT','7168'))))
+    except ValueError:
+        context=7168
+    return int(cpu_threads()),context
+
+
 @lru_cache(1)
 def model():
     from llama_cpp import Llama
-    threads=min(max(2,(os.cpu_count() or 2)-2),int(os.getenv('IFX_CPU_THREADS','8')))
-    context=min(8192,max(4096,int(os.getenv('IFX_QWEN_CONTEXT','7168'))))
+    threads,context=limits()
     return Llama(model_path=str(model_path()),n_ctx=context,n_threads=threads,n_threads_batch=threads,
                  n_gpu_layers=0,verbose=False,seed=secrets.randbelow(2147483647))
 
@@ -99,13 +108,17 @@ def run_child():
     sys.stdout.write(json.dumps(answer))
 
 
+def chat_prompt(system,user):
+    clean=user.replace('<|','').replace('|>','')[:6000]
+    return ('<|im_start|>system\n'+system+' Return only the requested JSON. /no_think<|im_end|>\n'
+            '<|im_start|>user\n'+clean+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n')
+
+
 def _infer(stage,system,user,count):
     from llama_cpp import LlamaGrammar
     schema=schemas(count)[stage]
     grammar=LlamaGrammar.from_json_schema(json.dumps(schema),verbose=False)
-    clean=user.replace('<|','').replace('|>','')[:6000]
-    prompt=('<|im_start|>system\n'+system+' Return only the requested JSON. /no_think<|im_end|>\n'
-            '<|im_start|>user\n'+clean+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n')
+    prompt=chat_prompt(system,user)
     result=model().create_completion(prompt,grammar=grammar,max_tokens=2800 if stage=='draft' else 470,
                                      temperature=.38,stop=['<|im_end|>'])
     return json.loads(result['choices'][0]['text'])

@@ -56,12 +56,13 @@ class WindowsDirection(TestCase):
 
     def test_review_rejects_duplicate_opening(self):
         from ifx.brief import plan_brief
-        shots=[dict(visual=v,first='Risk',second='At entry',hero='Risk',line='Line '+str(i),voice='af_bella')
+        lines=['What did you risk?', 'Look at your entry.', 'Find the stop.', 'Measure the gap.']
+        shots=[dict(visual=v,first='Risk',second='At entry',hero='Risk',line=lines[i],voice='af_bella')
                for i,v in enumerate(('type','focus','type','brand'))]
         revision=[dict(x) for x in shots]
         revision[0]['line']='How much is on the line?'
         answers=iter([{},dict(shots=shots),dict(approved=True),dict(shots=revision),dict(approved=True)])
-        plan=plan_brief('risk',lambda *a:next(answers),avoid=[d.hook_key('Line 0!')])
+        plan=plan_brief('risk',lambda *a:next(answers),avoid=[d.hook_key('What did you risk!')])
         self.assertEqual(plan['cues'][0]['line'],revision[0]['line'])
 
     def test_local_brief_and_job_receipt(self):

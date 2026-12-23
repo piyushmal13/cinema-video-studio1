@@ -122,8 +122,8 @@ def main():
         if not 1<=len(prompt)<=1750:
             status.config(text='Enter between 1 and 1,750 characters.')
             return
-        folder=ROOT/'out'/'desktop'/time.strftime('%Y%m%d-%H%M%S')
-        folder.mkdir(parents=True,exist_ok=True)
+        folder=ROOT/'out'/'desktop'/(time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()))
+        folder.mkdir(parents=True,exist_ok=False)
         if mode.get()=='film':
             prompt='/film '+prompt.removeprefix('/film ')
         else:

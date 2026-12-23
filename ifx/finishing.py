@@ -41,6 +41,7 @@ def prepare_media(paths,folder,exe,count):
     import cv2
     import subprocess
     from .plates import prepare
+    from .runtime import HIDDEN,cpu_threads
     if len(paths)>count:
         raise ValueError('More selected media than available shots before the logo')
     items={}
@@ -54,7 +55,8 @@ def prepare_media(paths,folder,exe,count):
             '-f','matroska' if src.suffix.lower()=='.webm' else 'mov','-i',str(src.resolve(strict=True)),
             '-map','0:v:0','-an','-t','15','-vf',
             'fps=30,scale=1440:1440:force_original_aspect_ratio=decrease:force_divisible_by=2',
-            '-pix_fmt','yuv420p','-c:v','libx264','-preset','veryfast',str(dest)],check=True,timeout=180)
+            '-pix_fmt','yuv420p','-c:v','libx264','-threads',cpu_threads(),'-preset','veryfast',str(dest)],
+            check=True,timeout=180,creationflags=HIDDEN)
         cap=cv2.VideoCapture(str(dest))
         if not cap.isOpened() or cap.get(cv2.CAP_PROP_FRAME_COUNT)<12:
             cap.release()
