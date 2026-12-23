@@ -1,0 +1,47 @@
+name: CI Worker Build Diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: diagnose
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PIPELINE_CALLBACK_SECRET: ${{ secrets.PIPELINE_CALLBACK_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+    steps:
+      - name: Inspect Workers Builds configuration and logs
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4"
+          auth="Authorization: Bearer ${CLOUDFLARE_API_TOKEN}"
+          redact() {
+            python -c '
+          import os, sys
+          text = sys.stdin.read()
+          for name in ("CLOUDFLARE_API_TOKEN", "PIPELINE_CALLBACK_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"):
+              value = os.environ.get(name, "")
+              if value:
+                  text = text.replace(value, "[REDACTED]")
+          sys.stdout.write(text)
+          '
+          }
+          echo "=== BUILD CONFIG ==="
+          curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/ifxreelsm" | redact
+          echo
+          echo "=== RECENT BUILDS ==="
+          curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/ifxreelsm/builds?per_page=6" | redact
+          echo
+          for uuid in a67725dc-df6d-42e9-addc-b6f831964021 3dfb1520-85ff-4654-ac60-f84ce1fa9c08; do
+            echo "=== LOGS $uuid ==="
+            curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/builds/${uuid}/logs" | redact
+            echo
+          done
