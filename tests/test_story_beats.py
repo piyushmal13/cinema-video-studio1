@@ -9,6 +9,14 @@ from scripts import telegram_doctor
 
 
 class StoryBeats(TestCase):
+    def test_numbers_must_come_from_the_subject_or_an_explicit_hypothetical(self):
+        from ifx.brief import check_figures
+        shot=dict(line='Watch the spokes.',first='Wheel',second='Motion',hero='18')
+        with self.assertRaisesRegex(ValueError,'unsupported numbers'):
+            check_figures([shot],'A spinning wheel in 18 seconds')
+        check_figures([shot],'A wheel with 18 spokes in 20 seconds')
+        check_figures([shot],'Use a hypothetical example')
+
     def test_roles_restore_shot_order(self):
         for n in range(5,17):
             roles=qwen.beats(n)

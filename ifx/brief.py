@@ -58,6 +58,20 @@ def validate_shots(data):
     return shots
 
 
+def check_figures(shots,source):
+    """Reject invented numeric details in a factual local brief."""
+    if re.search(r'\b(?:hypothetical|illustrative|fictional|imaginary|assume|invent)\b',source,re.I):
+        return
+    source=re.sub(r'\b\d+\s*(?:seconds?|secs?|s)\b','',source,flags=re.I)
+    def numbers(text):
+        return set(re.findall(r'\d+(?:[.,]\d+)*%?',text))
+    allowed=numbers(source)
+    for shot in shots:
+        for field in ('line','first','second','hero'):
+            if numbers(shot[field])-allowed:
+                raise ValueError('Use qualitative comparisons. Remove unsupported numbers from speech and graphics')
+
+
 def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=(), avoid_bodies=()):
     sports=bool(re.search(r'\b(f1|formula (?:1|one)|pit stop|motorsport|tyres?)\b',brief,re.I))
     if ask is None:
@@ -112,6 +126,7 @@ def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=(), avoid_bodies
     goal+=(" Open inside one specific decision. Use everyday contractions. Carry the same example through the answer. "
            "Show the missing detail by shot three. Give the viewer a check they can repeat before the logo. "
            "Avoid generic intros, suspense filler, guru language and repeated narration in captions.")
+    goal+=' Keep specific numbers grounded in the supplied facts. Never invent counts or measurements.'
     if finance and not sports and not re.search(r'no (?:cta|follow|promotion)',brief,re.I):
         goal+=" Resolve the question on the penultimate shot. On the logo invite one follow for more on this topic."
     if evidence:
@@ -151,7 +166,7 @@ def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=(), avoid_bodies
         # Reject unusable local drafts before spending another inference on review.
         if os.getenv('IFX_LOCAL_ONLY')=='1' and os.getenv('IFX_CPU_PLAN')=='1':
             try:
-                validate_shots(draft)
+                check_figures(validate_shots(draft),brief)
             except ValueError as exc:
                 print('Editorial pass',attempt+1,'requires revision:',str(exc),flush=True)
                 if attempt==3:
