@@ -2,6 +2,15 @@ name: CI Worker Build Diagnostic
 
 on:
   workflow_dispatch:
+    inputs:
+      action:
+        description: "inspect or disable-broken-builds"
+        required: true
+        default: inspect
+        type: choice
+        options:
+          - inspect
+          - disable-broken-builds
 
 permissions:
   contents: read
@@ -18,7 +27,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
     steps:
-      - name: Inspect Workers Builds configuration and logs
+      - name: Inspect Workers Builds configuration
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4"
@@ -34,25 +43,35 @@ jobs:
           sys.stdout.write(text)
           '
           }
-          echo "=== BUILD CONFIG ==="
-          curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/ifxreelsm" | redact
-          echo
-          echo "=== ALL BUILD CONFIGS ==="
-          curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers" | redact
-          echo
-          echo "=== PREVIEWS ==="
-          curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/previews" | redact
-          echo
+          for tag in ifxreelsm 59f57c1a40ed42b7b2d205a548109e87; do
+            echo "=== GET BUILD CONFIG $tag ==="
+            curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/${tag}" | redact
+            echo
+          done
           for uuid in a67725dc-df6d-42e9-addc-b6f831964021 3dfb1520-85ff-4654-ac60-f84ce1fa9c08; do
             echo "=== BUILD META $uuid ==="
             curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/builds/${uuid}" | redact
             echo
           done
-          echo "=== RECENT BUILDS ==="
-          curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/ifxreelsm/builds?per_page=6" | redact
+
+      - name: Disable broken Workers Builds auto-deploy
+        if: inputs.action == 'disable-broken-builds'
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4"
+          auth="Authorization: Bearer ${CLOUDFLARE_API_TOKEN}"
+          tag=59f57c1a40ed42b7b2d205a548109e87
+          response=$(curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/${tag}")
+          printf '%s\n' "$response" | python -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          if not data.get("success"):
+              raise SystemExit("No build config found for tag")
+          text = json.dumps(data.get("result") or {})
+          if "cinema-video-studio1" not in text:
+              raise SystemExit("Build config does not belong to cinema-video-studio1")
+          print("Confirmed broken cinema-video-studio1 build configuration")
+          '
+          echo "=== DELETE BUILD CONFIG $tag ==="
+          curl -sS -X DELETE -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/${tag}"
           echo
-          for uuid in a67725dc-df6d-42e9-addc-b6f831964021 3dfb1520-85ff-4654-ac60-f84ce1fa9c08; do
-            echo "=== LOGS $uuid ==="
-            curl -sS -H "$auth" "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/builds/${uuid}/logs" | redact
-            echo
-          done
