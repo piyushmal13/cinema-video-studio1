@@ -23,6 +23,21 @@ updates:
         update-types:
           - minor
           - patch
+    # Remotion 4.0.546 pins React 18 and @react-three/fiber 8; major bumps of
+    # these packages fail `npm ci` with ERESOLVE peer conflicts.
+    ignore:
+      - dependency-name: "@react-three/drei"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@react-three/fiber"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
 
@@ -39,6 +54,10 @@ updates:
         update-types:
           - minor
           - patch
+    # Test CI runs Python 3.11; librosa >= 1.0.1 requires Python >= 3.12.
+    ignore:
+      - dependency-name: "librosa"
+        versions: [">=1.0.1"]
     commit-message:
       prefix: "chore(deps)"
 

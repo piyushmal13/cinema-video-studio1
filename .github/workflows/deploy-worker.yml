@@ -1,5 +1,11 @@
 name: Deploy Telegram Worker
 
+# This is the authoritative deployment path for the ifxreelsm Telegram Worker.
+# The repository root is a Remotion studio (its `npm run build` renders video),
+# not a Worker project, so Cloudflare Workers Builds auto-deploy is intentionally
+# disabled. Use this workflow instead: it deploys cloudflare-worker/ with the KV
+# binding and Worker secrets, then verifies the webhook and health endpoint.
+
 on:
   push:
     branches: [main]
