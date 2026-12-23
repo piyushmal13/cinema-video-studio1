@@ -148,6 +148,17 @@ def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=(), avoid_bodies
                     if shot.get('visual')==previous:
                         shot['visual']='focus' if previous=='ticket' else 'ticket'
                     previous=shot.get('visual')
+        # Reject unusable local drafts before spending another inference on review.
+        if os.getenv('IFX_LOCAL_ONLY')=='1' and os.getenv('IFX_CPU_PLAN')=='1':
+            try:
+                validate_shots(draft)
+            except ValueError as exc:
+                print('Editorial pass',attempt+1,'requires revision:',str(exc),flush=True)
+                if attempt==3:
+                    break
+                draft=ask('Write a fresh '+genre+'. Fix this fault: '+str(exc)+'. '+schema+goal,
+                          json.dumps([brief,intent]))
+                continue
         critic=ask('Review as a subject expert and motion editor. Check calculations, claims and relevance. '
                    'Check four things: viewer curiosity, factual accuracy, natural spoken cadence and whether the image explains the idea. Require a clear payoff. Reject repeated claims, unsupported figures and filler. JSON only, keys reason, approved (boolean), '
                    'corrections (empty list for approval, otherwise list of factual errors). '+goal,

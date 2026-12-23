@@ -7,7 +7,6 @@ import os
 import sys
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -38,11 +37,17 @@ def telegram_api(token: str, method: str, attempts: int = 3) -> dict:
     raise last_error
 
 
-def origin_of(url: str) -> str:
-    if not url:
-        return ""
-    parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
+def health_summary(body: bytes) -> dict:
+    """Only publish known states in the public Actions log."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return {"error": "invalid response"}
+    if not isinstance(data, dict):
+        return {"error": "invalid response"}
+    return {"ready": data.get("status") == "ready",
+            "windows_only": data.get("production") == "windows-only",
+            "queue_configured": data.get("job_store_configured") is True}
 
 
 def main() -> int:
@@ -52,53 +57,39 @@ def main() -> int:
         return 2
 
     try:
-        me = telegram_api(token, "getMe")
+        telegram_api(token, "getMe")
         webhook = telegram_api(token, "getWebhookInfo")
     except (HTTPError, URLError, RuntimeError, ValueError) as error:
-        print(f"Telegram API check failed: {error}", file=sys.stderr)
+        print(f"Telegram API check failed ({type(error).__name__})", file=sys.stderr)
         return 1
 
     webhook_url = str(webhook.get("url") or "")
     report = {
-        "bot_username": me.get("username"),
-        "bot_id": me.get("id"),
         "webhook_configured": bool(webhook_url),
-        "webhook_origin": origin_of(webhook_url),
-        "webhook_path_present": bool(urlsplit(webhook_url).path.strip("/")),
         "pending_update_count": webhook.get("pending_update_count", 0),
         "last_error_date": webhook.get("last_error_date"),
-        "last_error_message": webhook.get("last_error_message"),
+        "has_delivery_error": bool(webhook.get("last_error_message")),
         "max_connections": webhook.get("max_connections"),
-        "allowed_updates": webhook.get("allowed_updates"),
+        "allows_messages": not webhook.get("allowed_updates") or "message" in webhook["allowed_updates"],
     }
 
     worker_url = os.environ.get("CINEMA_WORKER_URL", "").strip().rstrip("/")
     if worker_url:
+        report["webhook_matches_worker"] = webhook_url.rstrip("/") == worker_url
         try:
             health_request = Request(
                 f"{worker_url}/healthz",
                 headers={"User-Agent": "cinema-telegram-doctor/1.0"},
             )
             with urlopen(health_request, timeout=20) as response:
-                status = response.status
-                raw_body = response.read().decode("utf-8", errors="replace")
-            report["worker_health_http_status"] = status
-            try:
-                report["worker_health"] = json.loads(raw_body)
-            except ValueError:
-                report["worker_health"] = {
-                    "error": "non-JSON health response",
-                    "body": raw_body[:200],
-                }
+                report["worker_health_http_status"] = response.status
+                report["worker_health"] = health_summary(response.read(65536))
         except HTTPError as error:
             report["worker_health_http_status"] = error.code
-            try:
-                report["worker_health"] = json.load(error)
-            except (ValueError, OSError):
-                report["worker_health"] = {"error": "non-JSON health response"}
-        except (URLError, ValueError) as error:
+            report["worker_health"] = health_summary(error.read(65536))
+        except (URLError, ValueError, OSError) as error:
             report["worker_health_http_status"] = None
-            report["worker_health"] = {"error": str(error)}
+            report["worker_health"] = {"error": type(error).__name__}
     else:
         report["worker_health"] = "skipped: CINEMA_WORKER_URL is not configured"
 

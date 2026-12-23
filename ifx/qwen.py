@@ -69,6 +69,15 @@ def text(length):
     return dict(type='string',minLength=1,maxLength=length)
 
 
+def beats(count):
+    """Give each shot a distinct narrative job under constrained decoding."""
+    middle=['visible_change','cause','comparison','counterexample','consequence','test','result',
+            'detail','exception','decision','second_test','finding']
+    if not 5<=count<=16:
+        raise ValueError('Unsupported story length')
+    return ['opening_question','concrete_example',*middle[:count-4],'answer','viewer_action']
+
+
 def schemas(count):
     from .brief import STYLES
     shot=obj(line=text(100),first=text(22),second=text(22),hero=text(10),
@@ -77,13 +86,25 @@ def schemas(count):
     return {
         'intent':obj(audience=text(60),idea=text(150),hooks=dict(type='array',items=text(85),minItems=3,maxItems=3)),
         'draft':obj(title=text(54),palette=dict(enum=['gold','silver']),
-                    shots=dict(type='array',items=shot,minItems=count,maxItems=count)),
+                    **dict.fromkeys(beats(count),shot)),
         'review':obj(reason=text(180),approved=dict(type='boolean'),
                      corrections=dict(type='array',items=text(135),maxItems=3)),
     }
 
 
 def ask(stage,system,user,count):
+    if stage!='draft':
+        return _request(stage,system,user,count)
+    roles=beats(count)
+    system=system.replace('shots (array)', 'one shot object for each named beat')
+    system+=' Write each beat exactly once in order: '+', '.join(roles)+'. Each line must add a NEW fact or observation. Never repeat a sentence.'
+    result=_request(stage,system,user,count)
+    if not isinstance(result,dict) or any(not isinstance(result.get(k),dict) for k in roles):
+        raise ValueError('Missing narrative beat')
+    return dict(title=result.get('title'),palette=result.get('palette'),shots=[result[k] for k in roles])
+
+
+def _request(stage,system,user,count):
     from .compat import native,local_chat,isolated
     global _failed
     if sys.platform!='win32':
