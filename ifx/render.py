@@ -14,6 +14,25 @@ from .continuity import check_frame
 from .runtime import HIDDEN,render_slot,video_encoder
 
 
+def validate_pcm(pcm):
+    if not len(pcm) or not np.isfinite(pcm).all():
+        raise ValueError('Missing or nonfinite decoded audio')
+
+
+def dialogue_levels(speech,shot):
+    """Measure the mix during a dialogue interval, including any backing bed."""
+    if not len(speech):
+        raise ValueError('Empty dialogue interval')
+    mid=(speech[:,0]+speech[:,1])*.5
+    side=(speech[:,0]-speech[:,1])*.5
+    spread=np.std(mid)
+    if spread<.025 or np.std(side)>spread*.6:
+        raise ValueError(f"Unstable dialogue image {shot}")
+    rms_dbfs=10*np.log10(np.mean(mid*mid,dtype=np.float64))
+    correlation=np.corrcoef(speech.T)[0,1]
+    return float(rms_dbfs),float(correlation)
+
+
 def audit(video,plan,exe):
     cap=cv2.VideoCapture(str(video))
     count=0
@@ -42,8 +61,10 @@ def audit(video,plan,exe):
         raise ValueError('Wrong duration')
     pcm=np.frombuffer(subprocess.check_output([exe,'-v','error','-i',str(video),'-map','0:a:0','-ar','48000',
         '-ac','2','-f','f32le','-'],creationflags=HIDDEN),'<f4').reshape(-1,2)
+    validate_pcm(pcm)
     if abs(len(pcm)/48000-count/plan['fps'])>.06 or np.max(abs(pcm))>=1:
         raise ValueError('Audio duration or peak outside spec')
+    levels=[]
     for c in plan['cues']:
         start=c['start']
         end=start+c['frames']
@@ -51,13 +72,13 @@ def audit(video,plan,exe):
         # Measure the spoken interval in mono, excluding musical lead-in and tail.
         first=round(.125*48000)
         speech=audio[first:first+round(c['voice_seconds']*48000)]
-        mid=(speech[:,0]+speech[:,1])*.5
-        side=(speech[:,0]-speech[:,1])*.5
-        if np.std(mid)<.025 or np.std(side)>np.std(mid)*.6:
-            raise ValueError(f"Unstable dialogue image {c['shot']}")
+        levels.append(dialogue_levels(speech,c['shot']))
         if np.std(audio)<.015 or max(diff[start:end-1])<.22:
             raise ValueError(f"Silent or stationary shot {c['shot']}")
-    return dict(frames=count,peak=float(np.max(abs(pcm))),seconds=count/plan['fps'],passed=True)
+    rms,correlation=zip(*levels)
+    return dict(frames=count,peak=float(np.max(abs(pcm))),seconds=count/plan['fps'],passed=True,
+                dialogue_mix_rms_dbfs=[round(min(rms),2),round(max(rms),2)],
+                dialogue_stereo_corr_min=round(min(correlation),4))
 
 
 def render(brief,folder,master=False,plan=None):

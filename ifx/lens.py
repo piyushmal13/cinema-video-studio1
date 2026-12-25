@@ -181,7 +181,12 @@ class Cinema:
         if f==c['frames']-1:
             self.last=frame
         layer=Image.new('RGBA',(1080,1920))
-        copy(layer,c,t,secs,i/fps)
+        if (self.plan.get('method')=='tradebook_demo' and self.plan.get('motion_only')
+                and mode in ('overview','pathA','pathB','compare') and not c.get('comparison')):
+            from .device_shot import shot
+            shot(layer,c,t,self.plan['cues'].index(c)-2,4,1 if self.plan['edit_seed']%2 else -1)
+        else:
+            copy(layer,c,t,secs,i/fps)
         result=Image.fromarray(frame)
         result.paste(layer,mask=layer.getchannel('A'))
         if i==self.plan['frames']-1 and self.cap is not None:self.cap.release()
