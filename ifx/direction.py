@@ -19,13 +19,28 @@ CUTS={
     'handoff':('Start on the desired outcome. Trace one real input through a tool to a concrete output. Close on how to check it.',116,'#c5a5ff'),
     'montage':('Open with a fast contrast in short words. Slow down to prove a single claim. End with a useful action.',144,'#bbec75')
 }
-STRUCTURES={
-    'clue':'Follow one physical clue back to its cause. Show where the viewer can spot it again.',
-    'test':'Test a plausible explanation. Use a visible result to show where it breaks down.',
-    'walkthrough':'Follow one person through a task. Pair each spoken step with one visible change.',
-    'question':'Interrupt an inner monologue with a skeptical question. Answer it by showing the evidence.',
-    'contrast':'Compare two outcomes from the same starting point. Change one detail and explain the difference.'
+WORLDS={
+    'code':dict(color='#b59cff',tint=(.53,.35,.95),bpm=136,
+               angle='Build a living system map. Let syntax, dependency and output become visible in that order.'),
+    'crypto':dict(color='#6bd9ff',tint=(.18,.55,1.0),bpm=128,
+                  angle='Treat the market as a moving network. Contrast signal, noise and consequence with one readable proof.'),
+    'finance':dict(color='#ffc76b',tint=(1.0,.58,.18),bpm=116,
+                   angle='Make one risk decision legible. Contrast the attractive result with the hidden cost before the CTA.'),
+    'product':dict(color='#ff9878',tint=(1.0,.32,.18),bpm=108,
+                   angle='Reveal one tactile product action. Move from close detail to the user outcome and one verification step.'),
+    'documentary':dict(color='#86e6ba',tint=(.2,.75,.55),bpm=100,
+                       angle='Open on a human-scale question. Change scale only when the evidence changes, then leave one useful action.')
 }
+
+def classify_world(subject):
+    """Choose a visual/audio grammar from the topic, not from a fixed template."""
+    subject=str(subject or '')
+    return 'code' if re.search(r'\b(code|coding|python|javascript|api|software|debug|github|vscode|developer)\b',subject,re.I) else (
+        'crypto' if re.search(r'\b(bitcoin|btc|crypto|ethereum|blockchain|wallet|defi)\b',subject,re.I) else
+        'finance' if re.search(r'\b(trades?|trading|gold|risk|stock|forex|spread|market|invest)\b',subject,re.I) else
+        'product' if re.search(r'\b(app|product|platform|feature|mobile|iphone|android|tool|website)\b',subject,re.I) else
+        'documentary')
+
 TRENDS='https://trends.google.com/trending/rss?geo=IN'
 WIRE='https://ifxtrades-api.onrender.com/api/news'
 IGNORE=words('reel video explanation explain make create use please cinematic energy woman voice female male seconds about trades trading tutorial beginner punchy short')
@@ -126,40 +141,23 @@ def choose(text,root=ROOT):
                     recent.append(data)
             except (KeyError,TypeError,ValueError):
                 continue
+    world=classify_world(subject)
     fav='clock' if re.search(r'\b(time|deadline|open|session|when|speed)\b',subject,re.I) else (
         'macro' if re.search(r'\b(mobile|phone|detail|camera|watch)\b',subject,re.I) else
         'handoff' if 'https://' in subject else 'friction' if hits else 'montage')
     eligible=set(CUTS)-{x['cut'] for x in recent[-2:]}
     cut=requested[1].lower() if requested else max(eligible,key=lambda k:
         weights.get(k,.35)+.23*(fav==k)+secrets.randbelow(30)/100)
-    direction=CUTS[cut][0]+(' A related public topic is active. Address its practical stakes without claiming breaking news.' if hits else '')
-    # A requested cut controls the opening and tempo. Rotate how the story proves its point.
-    used=[x['structure'] for x in recent if 'structure' in x]
-    previous=next((x['structure'] for x in reversed(recent) if x['cut']==cut and 'structure' in x),None)
-    structure=secrets.choice([s for s in STRUCTURES if s not in used[-3:] and s!=previous])
-    direction+=' '+STRUCTURES[structure]
-    return dict(cut=cut,bpm=CUTS[cut][1],research=signals,prior=weights,angle=direction,
-                structure=structure),subject,recent
+    direction=WORLDS[world]['angle']+' '+CUTS[cut][0]+(' A related public topic is active. Address its practical stakes without claiming breaking news.' if hits else '')
+    return dict(cut=cut,world=world,bpm=WORLDS[world]['bpm'],world_color=WORLDS[world]['color'],research=signals,prior=weights,angle=direction),subject,recent
 
 
 def remember(decision,plan,root=ROOT):
-    # The local history contains identifiers and digests only, never the narration.
-    cues=plan['cues']
-    value=dict(cut=decision['cut'],hook=hook_key(cues[0]['line']))
-    if len(cues)>=4 and not plan.get('method') and 'ledger' not in cues[0] and 'edition' not in plan:
-        value['body']=body_key(cues)
-        if decision.get('structure') in STRUCTURES:
-            value['structure']=decision['structure']
-    for key in ('blocking','edition','product_cut','product_style'):
-        if key in plan:value[key]=plan[key]
+    # Store only identifiers and a fingerprint of the spoken hook.
+    value=dict(cut=decision['cut'],hook=hook_key(plan['cues'][0]['line']))
     with (root/'out'/'edits.jsonl').open('a',encoding='utf8') as out:
         print(json.dumps(value),file=out)
 
 
 def hook_key(line):
     return hashlib.sha256(' '.join(re.findall('[a-z0-9]+',line.lower())).encode()).hexdigest()
-
-
-def body_key(cues):
-    """Changing only the hook, shot boundaries or logo line is still the same story."""
-    return hook_key(' '.join(c['line'] for c in cues[1:-1]))
