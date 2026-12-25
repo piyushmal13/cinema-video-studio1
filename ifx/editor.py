@@ -40,9 +40,15 @@ def edit(text,ask=None):
     tone='warm' if re.search(r'\b(warm|calm|gentle)\b',text,re.I) else 'energy' if re.search(r'\b(energetic|fast|punchy|energy)\b',text,re.I) else 'natural'
     brief=re.sub(r'\b(?:voice=(?:female|male|duet)|tone=(?:warm|energy|natural))\b','',text,flags=re.I).strip()
     local=(os.getenv('IFX_LOCAL_ONLY')=='1' or os.getenv('IFX_CLOUD')=='1')
+    from .direction import WORLDS, classify_world
     if local:
         from .direction import choose
         decision,brief,recent=choose(brief)
+    else:
+        # Cloud renders do not run the local trend/history loop, but keep the
+        # same topic-specific visual and audio grammar.
+        world=classify_world(brief)
+        decision=dict(world=world,bpm=WORLDS[world]['bpm'],world_color=WORLDS[world]['color'])
     page=None
     if url:
         target=url[0].rstrip('.,);')
@@ -62,8 +68,8 @@ def edit(text,ask=None):
     plan=plan_brief(brief,ask,evidence=evidence,angle=angle,
                     avoid=[item.get('hook') for item in recent] if local else (),
                     avoid_bodies=[item['body'] for item in recent if 'body' in item] if local else ())
+    plan.update(decision)
     if local:
-        plan.update(decision)
         if not plan.get('method'):
             if plan['cut']=='clock' and tone=='natural':
                 tone='energy'
