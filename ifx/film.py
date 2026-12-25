@@ -5,6 +5,7 @@ import numpy as np
 import cv2
 from PIL import Image, ImageDraw
 from .art import WHITE, GRAY, GOLD, RED, MINT, ICE, label, ticket, badge, dashboard, curve, logo, proof_card
+from .stage import Stage
 
 def clamp(t):
     return min(1,max(0,t))
@@ -51,9 +52,13 @@ class Film:
             from .direction import CUTS
             self.accent=CUTS[plan['cut']][2]
             self.tint=tuple(x/255 for x in bytes.fromhex(self.accent[1:]))
+        if plan.get('world') and not plan.get('method'):
+            from .direction import WORLDS
+            world=WORLDS[plan['world']]
+            self.accent=world['color']
+            self.tint=world['tint']
         self.superres=superres
         factor=2 if sys.platform=='win32' else 1.5
-        from .stage import Stage
         self.stage=s=Stage(int(1080*factor),int(1920*factor)) if superres else Stage(1080,1920)
         for i,cue in enumerate(plan['cues']):
             if cue.get('visual')=='ticket' or (cue.get('role')=='hook' and plan.get('cut')=='friction'):
@@ -83,8 +88,19 @@ class Film:
         hue=np.array([1,.23,.10]) if red else np.array(self.tint)
         light=np.exp(-3*dx*dx-4*dy*dy)
         beams=np.exp(-abs(dx+.76*dy)*5)*light
+        world=self.plan.get('world','finance')
         base=(np.array([6,8,13])+np.exp(-4*(x-.14)**2-5*(y-1.25)**2)[:,:,None]*np.array([9,16,28])+
               (light*34+beams*26)[:,:,None]*hue)
+        if world=='code':
+            grid=(np.sin(x*180+time*1.5)**18+np.sin(y*260-time*.8)**18)*5
+            base += grid[:,:,None]*np.array([.6,.35,1.2])
+        elif world=='crypto':
+            ring=np.exp(-abs(np.sqrt((x-.5)**2+(y-.67)**2)-(.14+.08*sin(time*.7)))*55)*18
+            base += ring[:,:,None]*np.array([.15,.45,1.0])
+        elif world=='product':
+            base += np.exp(-6*(x-.72)**2-9*(y-.35)**2)[:,:,None]*np.array([26,8,3])
+        elif world=='documentary':
+            base += np.exp(-10*(y-.78)**2)[:,:,None]*np.array([2,20,12])
         return cv2.resize(np.uint8(base),(1080,1920),interpolation=cv2.INTER_LINEAR)
 
     def bars(self,t,reverse=False):
@@ -227,16 +243,12 @@ class Film:
         if self.plan.get('method')=='pit_lane':
             from .pit import draw
             draw(self.stage,d,cue,t,time)
-        elif name!='end' and 'ledger' not in cue and not self.plan.get('cut'):
+        elif name!='end' and not self.plan.get('cut'):
             label(d,(519,185),'IFX TRADES     /     ILLUSTRATION',27,GRAY,510,'mm')
         if self.plan.get('method')!='pit_lane':
             if self.plan.get('kind')=='custom':
                 n=self.plan['cues'].index(cue)
-                if 'ledger' in cue and cue['visual']!='brand':
-                    from .journal_cut import draw
-                    banner(d,t,cue['first'],cue['second'],self.accent)
-                    draw(d,cue,t)
-                elif n in self.web and cue['visual']!='brand':
+                if n in self.web:
                     from .sources import show
                     show(self,d,cue,t,i,n,layer)
                 elif n<len(self.plates) and n%2==0 and cue['visual']!='brand' and self.plan.get('cut'):
@@ -251,10 +263,7 @@ class Film:
                     self.custom(d,cue,t,time)
             else:
                 self.shots(d,cue,t,time)
-        if 'ledger' in cue and cue['visual']!='brand':
-            # Ledger graphics are entirely in the text layer. Skip a blank GPU readback.
-            im=Image.fromarray(bg)
-        elif name not in ('a','b','gap','mae'):
+        if name not in ('a','b','gap','mae'):
             geom=self.stage.read()
             if self.superres:
                 geom=cv2.resize(geom,(1080,1920),interpolation=cv2.INTER_AREA)
@@ -287,12 +296,29 @@ class Film:
         a=self.accent
         s=self.stage
         visual=cue['visual']
+        world=self.plan.get('world','finance')
         if self.plan.get('method')=='gold_lesson':
             from .gold_art import lesson
             return lesson(s,d,visual,t,time)
         if cue.get('role')=='hook':
             from .sequence import reveal
             return reveal(self,d,cue,t)
+        if world=='code' and visual in ('type','focus'):
+            for j in range(10):
+                y=580+j*92
+                d.line((90,y,990,y),a+'38',2)
+                d.line((110+(j*57)%360,y,220+(j*83)%510,y),a+'aa',5)
+        elif world=='crypto' and visual in ('candles','dial','focus'):
+            for j in range(12):
+                x=130+j*73
+                h=40+int(120*(.5+.5*sin(time*2+j)))
+                d.line((x,1110-h,x,1110+h),a+'90',3)
+                d.rectangle((x-15,1110-h//2,x+15,1110+h//3),a+'66')
+        elif world=='product' and visual in ('ticket','screen','focus'):
+            d.rounded_rectangle((92,560,948,1380),42,'#0a0c12aa',outline=a+'88',width=4)
+        elif world=='documentary' and visual in ('focus','tiles'):
+            for j in range(6):
+                d.arc((110+j*35,650+j*35,930-j*35,1460-j*35),190,350,a+'62',3)
         if cue.get('role')=='payoff' and visual in ('focus','type','dial'):
             p=smooth(t*1.9)
             for j in range(20):
@@ -355,16 +381,8 @@ class Film:
                 size=276 if i%5==0 else 296
                 d.line((520+x*size,1000+y*size,520+x*322,1000+y*322),a if i<=90*p else GRAY,6)
         if visual=='type':
-            # Counter-rotating blades frame the keyword without passing over the text.
-            # The central mask keeps the typography legible even on bright speculars.
-            sign=-1 if self.plan.get('cut') in ('clock','handoff') else 1
-            for j in range(32):
-                angle=2*pi*j/32+sign*(.37*(1-p)+.12*t)
-                radius=354+64*(1-p)+16*sin(2*angle+4*t)
-                s.draw('bar',None,519+radius*cos(angle),1005+radius*sin(angle),-104,
-                       43,138,35,(18,21+35*sin(3*t+j*.4),90-angle*180/pi),
-                       2*t-1,self.tint if j%4 else (.39,.48,.56))
-            d.rounded_rectangle((82,879,956,1141),42,fill='#090f19f4',outline=a+'6b',width=2)
+            for j in range(9):
+                d.ellipse((125+j*14,640+j*14,926-j*14,1441-j*14),outline=a+'39',width=2)
         large=visual in ('type','dial')
         label(d,(520,1010 if large else 1440),cue['hero'],round((184 if large else 93)*(1+.32*(1-p))),
               a if large else WHITE,690,'mm',547 if visual=='dial' else 834)
