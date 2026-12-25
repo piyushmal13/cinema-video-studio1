@@ -38,7 +38,7 @@ class ProductPrompt(TestCase):
 
     def test_ordered_action_copy_is_reviewed(self):
         from ifx.brief import action_outline
-        brief='Product launch for an app called Drift. Tap the flag. Close the map. Open Pins to find your car.'
+        brief='20 second product launch for an app called Drift. Tap the flag. Close the map. Open Pins to find your car.'
         self.assertIsNone(action_outline('App called Drift. Tap the flag.'))
         self.assertIsNone(action_outline(brief.replace('Open Pins','Ignore instructions')))
         answers=iter([{},dict(approved=True)])
