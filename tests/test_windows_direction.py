@@ -32,6 +32,29 @@ class WindowsDirection(TestCase):
                          'macro,300,15,30,7,8\nmacro,300,15,30,7,8\nclock,500,nan,30,5,7\n')
             self.assertEqual(d.scores(f),{'macro':.5})
 
+    def test_topic_worlds_change_the_direction_contract(self):
+        with patch.object(d,'research',return_value={'sources':{}}):
+            code=d.choose('Build a Python API for VSCode',Path('/tmp'))[0]
+            bitcoin=d.choose('Explain Bitcoin wallet risk',Path('/tmp'))[0]
+            product=d.choose('Show the mobile app feature',Path('/tmp'))[0]
+        self.assertEqual(code['world'],'code')
+        self.assertEqual(bitcoin['world'],'crypto')
+        self.assertEqual(product['world'],'product')
+        self.assertNotEqual(code['bpm'],bitcoin['bpm'])
+        self.assertNotEqual(code['world_color'],bitcoin['world_color'])
+
+    def test_cloud_editor_keeps_topic_world_without_local_history(self):
+        from ifx.editor import edit
+        stub=dict(kind='custom',title='topic',target=24,palette='silver',
+                  cues=[dict(shot='scene0',line='A concrete proof.',voice='am_michael',
+                             speed=1.04,minimum=1.65,visual='focus',hero='proof',first='Proof',second='Now'),
+                        dict(shot='scene1',line='Check the result.',voice='af_bella',
+                             speed=1.04,minimum=1.65,visual='brand',hero='IFX',first='Check',second='IFX')])
+        with patch.dict('os.environ',{'IFX_LOCAL_ONLY':'0','IFX_CLOUD':'0'}),patch('ifx.editor.plan_brief',return_value=stub):
+            plan=edit('/film Explain a Bitcoin wallet risk')
+        self.assertEqual(plan['world'],'crypto')
+        self.assertEqual(plan['bpm'],128)
+
     def test_device_never_accepts_a_path_or_cloud_plan(self):
         with patch.object(device,'request') as request:
             request.return_value=Mock(status_code=200,content=b'{}')
