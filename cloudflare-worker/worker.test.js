@@ -820,5 +820,12 @@ test('explicit cloud fallback is available without moving normal briefs off Wind
   assert.match(queued,/^telegram-/);
   assert.match(messages.join('\n'),/Cloud production queued/);
   assert.equal((await worker.fetch(filmRequest('24 second reel on risk',89),env)).status,200);
-  assert.match(messages.join('\n'),/Windows only/);
+  assert.match(messages.join('\n'),/pair Windows/);
+  await worker.fetch(filmRequest('/reel example',90),env);
+  assert.equal(queued,'telegram-90');
+  const callback=new Request('https://worker.example/internal/progress',{method:'POST',
+    headers:{Authorization:'Bearer callback'},body:JSON.stringify({request_id:queued,stage:'assembly',notify:false})});
+  assert.equal((await worker.fetch(callback,env)).status,200);
+  await worker.fetch(filmRequest('/status',91),env);
+  assert.match(messages.at(-1),/Latest cloud reel: assembly/);
 });

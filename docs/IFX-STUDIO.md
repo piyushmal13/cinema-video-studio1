@@ -1,13 +1,15 @@
 # IFX Trades on Windows
 
-The deployed bot accepts private messages from its configured owner. Windows handles research, writing, voice synthesis, animation, encoding and checks. Telegram carries messages and files. Cloudflare verifies the webhook, holds pending briefs for up to seven days and relays the MP4. There is no automatic GitHub render or WhatsApp intake in this mode. The GitHub production and benchmark workflows remain separate manual tools.
+With the updated Worker, use **/reel tradebook promo** or **/cloud** followed by a public brief to run on GitHub Actions with the PC off. Workflow metadata can be public. Keep confidential material out of cloud prompts. /status shows the latest cloud stage and Windows contact. History uses cached digests and style identifiers. Eviction or concurrent runs can allow repeats.
+
+Plain text and /film queue on Windows for up to seven days. For sensitive work use the desktop editor with research=off.
 
 ## Install or upgrade
 
 1. Close the old renderer console and desktop editor first. Keep the existing installation and device key. Extract the whole archive to a new folder.
 2. On 64-bit Windows 11, run **windows\\Install.cmd** as your normal user. Allow Python 3.12, the virtual environment and verified model downloads. A current graphics driver supporting OpenGL 3.3 is needed. Allow at least 8 GB free plus space for masters. The first general script may download another 2.5 GB for Qwen3 4B. The console prints the graphics adapter.
 3. If this PC has already been paired, the installer now detects the encrypted device key automatically, preserves it and starts the worker. It does not ask for a pairing code or bot token. Only a genuinely new PC, a deleted device key or an explicit **/unpairwindows** requires **/pairwindows** once.
-4. The worker starts quietly after sign-in. Open IFX Film Studio to check status. To restart it use **IFX Film Studio → Start**. The PC must be signed in, awake and online for Telegram. **/status** shows UTC contact time and the first ten jobs. Idle polling is every 110 seconds. Contact time refreshes about every five minutes when idle. During a long render it can look stale. Allow another minute for queue replication. If it never updates, check the Studio status, pairing and firewall.
+4. The worker starts quietly after sign-in. Open IFX Film Studio to check status. To restart it use **IFX Film Studio → Start**. The PC must be signed in, awake and online for Windows jobs. **/status** shows UTC contact time and the first ten jobs. Idle polling is every 110 seconds. Contact time refreshes about every five minutes when idle. During a long render it can look stale. Allow another minute for queue replication. If it never updates, check the Studio status, pairing and firewall.
 5. Send a message. The bot acknowledges the queue, then sends an MP4 document after Windows finishes. Verify the job number in the caption against **Telegram renders**. A successful webhook health check alone cannot verify a PC or file.
 6. For a private job, open the desktop editor, paste your prompt, optionally select your approved product stills in filename order, and click **Render on this PC**. This route keeps delivery local. Use research=off with a plain brief to avoid external topic lookups. Complete model downloads first.
 7. To disconnect, send **/unpairwindows**, close the renderer and run **windows\\Disconnect.cmd**. Local films remain.
@@ -18,7 +20,7 @@ Use **/film tradebook promo** for a short Tradebook Pro product demonstration. O
 
 For custom product briefs include product, launch, promo, app demo or marketing. The local director rotates three approaches based on completed history. A workflow version cuts rapidly from friction to a longer demonstration. A device version anchors one product while each headline changes. A comparison version opens with a question and resolves it on a shared example. Supply approved product media for actual screen demonstrations. Review features, figures and claims before publication. The reference movies are not part of the runtime.
 
-Send plain text, **/film** or **/reel**. Use English, Hindi or Hinglish instructions. Current speech and on-screen text are English. Use 18–60 seconds. The exact spoken duration can run slightly over to preserve complete words.
+Send plain text or **/film** for Windows. Use English, Hindi or Hinglish instructions. Current speech and on-screen text are English. Use 18–60 seconds. The exact spoken duration can run slightly over to preserve complete words.
 
 If the PC is offline, send **/cloud** followed by the brief. This is an explicit shared GitHub Actions fallback and sends the result to Telegram when complete. It uses the cloud renderer's limits and does not create the same local Windows master. Ordinary messages never fall back automatically, so a cloud render is never started unexpectedly.
 
@@ -98,9 +100,9 @@ Use windows/Next-Click.cmd for a 30 fps private render. For a live test send the
 
 Check /status for a new Windows contact and the corresponding job number. Verify the delivered file opens, has audio, and matches the job number. A paired device or a healthy bridge alone does not verify delivery. The job log stays in %LOCALAPPDATA%\IFX Studio\out\windows\JOB_ID\studio.log. Do not share the device key, token or pairing code.
 
-The example rotates four written cuts after successful exports, with different openings, shot ordering and conclusions. It bypasses the local language model. Real video is downloaded from the fixed Pexels list in ifx/stock.py and checked against file hashes. Allow roughly 80 MB for clips and more for Studio models. No brief goes to this footage service. See FOOTAGE.md for credits. Studio uses synthetic narration unless matching recordings exist.
+The example rotates four written cuts after successful exports, with different openings, shot ordering and conclusions. It bypasses the local language model. Motion graphics are the default. With footage=stock, real video is downloaded from the fixed Pexels list in ifx/stock.py and checked against file hashes. Allow roughly 80 MB for clips and more for Studio models. No brief goes to this footage service. See FOOTAGE.md for credits. Studio uses synthetic narration unless matching recordings exist.
 
-For new English trading scripts the director selects footage by line and avoids recent compositions. Supplied footage and page media take precedence. Include footage=off to disable the curated stock selection. Automatic clips can fall back to graphics if downloads fail. Other subjects and preset lessons retain their own paths. Review every visual match, all financial claims and the narration before publishing. Use actual measurements in insights.csv to influence future direction. No accounts are scraped.
+With footage=stock on English trading scripts the director selects footage by line and avoids recent compositions. Supplied footage and page media take precedence. Omit the flag to skip curated stock. Automatic clips can fall back to graphics if downloads fail. Other subjects and preset lessons retain their own paths. Review every visual match, all financial claims and the narration before publishing. Use actual measurements in insights.csv to influence future direction. No accounts are scraped.
 
 Run python -m unittest discover -s tests from the repository root with Node installed. The Worker integration test uses mock Telegram transport, in-memory KV and a supplied video if IFX_TEST_MASTER is set. No production request is made by that test.
 

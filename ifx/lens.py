@@ -130,7 +130,7 @@ class Cinema:
         self.cap=None
         self.index=-1
         self.last=None
-        self.paths={k:str(source(k)) for k in {c['clip'] for c in plan['cues']}}
+        self.paths={} if plan.get('motion_only') else {k:str(source(k)) for k in {c['clip'] for c in plan['cues']}}
         self.vignette=np.uint8(255*np.clip(.97-.29*np.linspace(-1,1,1080)[None,:]**2-.3*np.linspace(-1,1,1920)[:,None]**2,0,1))
         self.vignette=cv2.cvtColor(self.vignette,cv2.COLOR_GRAY2RGB)
         self.lut=np.uint8(np.clip((np.arange(256)/255.)**.9*253,0,255))
@@ -141,29 +141,33 @@ class Cinema:
         fps=self.plan['fps']
         t=f/c['frames']
         secs=f/fps
-        if self.index!=c['start']:
-            if self.cap is not None:self.cap.release()
-            self.index=c['start']
-            cap=self.cap=cv2.VideoCapture(self.paths[c['clip']])
-            frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-            if frames<12:raise ValueError('Missing footage frames')
-            self.rate=min(.98*cap.get(cv2.CAP_PROP_FPS)/fps,(frames-2)/c['frames'])
-            start=int((frames-1-self.rate*c['frames'])*c['offset'])
-            cap.set(cv2.CAP_PROP_POS_FRAMES,start)
-            self.read=-1
-        while self.read<int(f*self.rate):
-            ok,self.pic=self.cap.read()
-            if not ok:raise ValueError('Video decode stopped')
-            self.read+=1
-        h,w=self.pic.shape[:2]
-        zoom=1.02+.087*(t if c['travel']==1 else 1-t)+.036*(1-ease(secs*2))
-        hh=int(min(h,w*16/9)/zoom)
-        ww=round(hh*9/16)
-        center={'7578640':.489,'7033786':.545,'4496268':.522,'8554164':.47}.get(c['clip'],.5)
-        x=int(np.clip(w*(center+.047*c['travel']*(t-.5))-ww/2,0,w-ww))
-        y=int((h-hh)*.45)
-        frame=cv2.resize(self.pic[y:y+hh,x:x+ww],(1080,1920))
-        frame=cv2.cvtColor(cv2.LUT(frame,self.lut),cv2.COLOR_BGR2RGB)
+        if self.plan.get('motion_only'):
+            from .motion import backdrop
+            frame=backdrop(self.plan,c,t,i/fps)
+        else:
+            if self.index!=c['start']:
+                if self.cap is not None:self.cap.release()
+                self.index=c['start']
+                cap=self.cap=cv2.VideoCapture(self.paths[c['clip']])
+                frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                if frames<12:raise ValueError('Missing footage frames')
+                self.rate=min(.98*cap.get(cv2.CAP_PROP_FPS)/fps,(frames-2)/c['frames'])
+                start=int((frames-1-self.rate*c['frames'])*c['offset'])
+                cap.set(cv2.CAP_PROP_POS_FRAMES,start)
+                self.read=-1
+            while self.read<int(f*self.rate):
+                ok,self.pic=self.cap.read()
+                if not ok:raise ValueError('Video decode stopped')
+                self.read+=1
+            h,w=self.pic.shape[:2]
+            zoom=1.02+.087*(t if c['travel']==1 else 1-t)+.036*(1-ease(secs*2))
+            hh=int(min(h,w*16/9)/zoom)
+            ww=round(hh*9/16)
+            center={'7578640':.489,'7033786':.545,'4496268':.522,'8554164':.47}.get(c['clip'],.5)
+            x=int(np.clip(w*(center+.047*c['travel']*(t-.5))-ww/2,0,w-ww))
+            y=int((h-hh)*.45)
+            frame=cv2.resize(self.pic[y:y+hh,x:x+ww],(1080,1920))
+            frame=cv2.cvtColor(cv2.LUT(frame,self.lut),cv2.COLOR_BGR2RGB)
         mode=c['style']
         dark=.77 if mode in ('question','alert','order','sign','lower') else .52
         if mode in ('order','alert','delete','aside','type'):
@@ -180,5 +184,5 @@ class Cinema:
         copy(layer,c,t,secs,i/fps)
         result=Image.fromarray(frame)
         result.paste(layer,mask=layer.getchannel('A'))
-        if i==self.plan['frames']-1:self.cap.release()
+        if i==self.plan['frames']-1 and self.cap is not None:self.cap.release()
         return np.asarray(result)

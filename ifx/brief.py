@@ -185,7 +185,7 @@ def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=(), avoid_bodies
                         shot['visual']='focus' if previous=='ticket' else 'ticket'
                     previous=shot.get('visual')
         # Reject unusable local drafts before spending another inference on review.
-        if os.getenv('IFX_LOCAL_ONLY')=='1' and os.getenv('IFX_CPU_PLAN')=='1':
+        if (os.getenv('IFX_LOCAL_ONLY')=='1' or os.getenv('IFX_CLOUD')=='1') and os.getenv('IFX_CPU_PLAN')=='1':
             try:
                 check_figures(validate_shots(draft),brief)
                 check_story(draft['shots'],subject)
@@ -217,6 +217,11 @@ def plan_brief(brief, ask=None, *, evidence="", angle="", avoid=(), avoid_bodies
                         ('line','first','second','hero','voice','visual')}) for i,s in enumerate(shots)],
                     intent=intent,review=critic)
             reason='Address review'
+            if attempt==1:
+                draft=ask('Write a fresh '+genre+'. Discard the previous treatment. '+schema+goal+
+                          ' Use one observable example. Apply the reviewer corrections.',
+                          json.dumps([brief,critic]))
+                continue
         except ValueError as exc:
             reason=str(exc)
         # Only log a category, never raw commercial briefs or model output.
