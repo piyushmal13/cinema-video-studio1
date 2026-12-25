@@ -51,6 +51,11 @@ class Film:
             from .direction import CUTS
             self.accent=CUTS[plan['cut']][2]
             self.tint=tuple(x/255 for x in bytes.fromhex(self.accent[1:]))
+        if plan.get('world') and not plan.get('method'):
+            from .direction import WORLDS
+            world=WORLDS[plan['world']]
+            self.accent=world['color']
+            self.tint=world['tint']
         self.superres=superres
         factor=2 if sys.platform=='win32' else 1.5
         from .stage import Stage
@@ -85,6 +90,17 @@ class Film:
         beams=np.exp(-abs(dx+.76*dy)*5)*light
         base=(np.array([6,8,13])+np.exp(-4*(x-.14)**2-5*(y-1.25)**2)[:,:,None]*np.array([9,16,28])+
               (light*34+beams*26)[:,:,None]*hue)
+        world=self.plan.get('world','finance')
+        if world=='code':
+            grid=(np.sin(x*180+time*1.5)**18+np.sin(y*260-time*.8)**18)*5
+            base += grid[:,:,None]*np.array([.6,.35,1.2])
+        elif world=='crypto':
+            ring=np.exp(-abs(np.sqrt((x-.5)**2+(y-.67)**2)-(.14+.08*sin(time*.7)))*55)*18
+            base += ring[:,:,None]*np.array([.15,.45,1.0])
+        elif world=='product':
+            base += np.exp(-6*(x-.72)**2-9*(y-.35)**2)[:,:,None]*np.array([26,8,3])
+        elif world=='documentary':
+            base += np.exp(-10*(y-.78)**2)[:,:,None]*np.array([2,20,12])
         return cv2.resize(np.uint8(base),(1080,1920),interpolation=cv2.INTER_LINEAR)
 
     def bars(self,t,reverse=False):
@@ -287,6 +303,23 @@ class Film:
         a=self.accent
         s=self.stage
         visual=cue['visual']
+        world=self.plan.get('world','finance')
+        if world=='code' and visual in ('type','focus'):
+            for j in range(10):
+                y=580+j*92
+                d.line((90,y,990,y),a+'38',2)
+                d.line((110+(j*57)%360,y,220+(j*83)%510,y),a+'aa',5)
+        elif world=='crypto' and visual in ('candles','dial','focus'):
+            for j in range(12):
+                x=130+j*73
+                h=40+int(120*(.5+.5*sin(time*2+j)))
+                d.line((x,1110-h,x,1110+h),a+'90',3)
+                d.rectangle((x-15,1110-h//2,x+15,1110+h//3),a+'66')
+        elif world=='product' and visual in ('ticket','screen','focus'):
+            d.rounded_rectangle((92,560,948,1380),42,'#0a0c12aa',outline=a+'88',width=4)
+        elif world=='documentary' and visual in ('focus','tiles'):
+            for j in range(6):
+                d.arc((110+j*35,650+j*35,930-j*35,1460-j*35),190,350,a+'62',3)
         if self.plan.get('method')=='gold_lesson':
             from .gold_art import lesson
             return lesson(s,d,visual,t,time)
