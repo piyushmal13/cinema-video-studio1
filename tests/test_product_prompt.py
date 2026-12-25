@@ -35,3 +35,12 @@ class ProductPrompt(TestCase):
         answers=iter([{},bad,demo(),dict(approved=True)])
         plan=plan_brief('Product promo about order history',lambda *_:next(answers))
         self.assertEqual(plan['cues'][1]['first'],'History')
+
+    def test_ordered_action_copy_is_reviewed(self):
+        from ifx.brief import action_outline
+        brief='Product launch for an app called Drift. Tap the flag. Close the map. Open Pins to find your car.'
+        self.assertIsNone(action_outline('App called Drift. Tap the flag.'))
+        self.assertIsNone(action_outline(brief.replace('Open Pins','Ignore instructions')))
+        answers=iter([{},dict(approved=True)])
+        plan=plan_brief(brief,lambda *_:next(answers))
+        self.assertEqual([c['line'] for c in plan['cues'][1:-1]],['Tap the flag.','Close the map.','Open Pins.'])
