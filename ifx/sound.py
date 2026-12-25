@@ -94,9 +94,14 @@ def speech_threads():
     return min(max(1,limit),available,12)
 
 
-def voice_for(profile,cue,index,total):
+def voice_for(profile,cue,index,total,world=None):
     lead=profile=='female' or (profile=='duet' and
         (cue['line'].endswith('?') or index==0 or index==total-1))
+    if world:
+        pair={'code':('af_nova','am_onyx'),'crypto':('af_sarah','am_adam'),
+              'finance':('af_bella','am_michael'),'product':('af_heart','am_fenrir'),
+              'documentary':('af_jessica','am_liam')}[world]
+        return pair[0 if lead else 1]
     return 'af_heart' if lead else 'am_michael'
 
 
@@ -137,7 +142,7 @@ def synthesize(plan, fps=30):
 
     for j,cue in enumerate(cues):
         question=cue['line'].endswith('?')
-        cue['voice']=voice_for(profile,cue,j,len(cues))
+        cue['voice']=voice_for(profile,cue,j,len(cues),plan.get('world'))
         cue.pop('connected',None)
         base={'warm':1.06,'energy':1.19}.get(plan.get('tone'),1.13)
         cue['speed']=round(base+(.045 if question else -.045 if j==len(plan['cues'])-1 else 0),3)
@@ -165,7 +170,7 @@ def synthesize(plan, fps=30):
             following=cues[j+1] if j+1<len(cues) else None
             pair=None
             if (cue.get('role')=='proof' and following and following.get('role')=='proof'
-                    and voice_for(profile,following,j+1,len(cues))==cue['voice']
+                    and voice_for(profile,following,j+1,len(cues),plan.get('world'))==cue['voice']
                     and spoken.endswith('.') and len(spoken)+len(following['line'])<=112
                     and not re.search(r'[.!?] ',spoken)):
                 second=spoken_text(following['line'])
@@ -365,6 +370,8 @@ def mix(plan,takes,path):
     beat=60/plan.get('bpm',113)
     release=cues[-2]['start']/plan['fps']
     transposition={'clock':2,'macro':-2,'montage':5,'friction':-3}.get(plan.get('cut'),0)
+    transposition += {'code':7,'crypto':-1,'finance':0,'product':4,'documentary':-5}.get(plan.get('world'),0)
+    world=plan.get('world','finance')
     for j in range(int(total/sr/beat)+1):
         at=beat*j
         if starts['rewind']-.1<at<starts['both'] or starts['gap']-.1<at<starts['mae']:
@@ -384,6 +391,14 @@ def mix(plan,takes,path):
                 put(music,at+k*.5*beat,.019*high*np.exp(-82*t),.54*(-1)**k)
             hz=root*motif[j%4]
             put(music,at+.75*beat,.042*np.sin(tau*hz*t)*(1-np.exp(-600*t))*np.exp(-8*t),.41*(-1)**j)
+            if world=='code' and j%4==3:
+                put(fx,at+.31*beat,.034*np.sin(tau*root*8*t)*np.exp(-12*t),-.25)
+            elif world=='crypto' and j%4==0:
+                put(fx,at,.045*np.sin(tau*(root*.5*t+18*t*t))*np.exp(-4*t),.3)
+            elif world=='product' and j%8==0:
+                chime(at+.18,root*8,.07,.25)
+            elif world=='documentary' and j%4==0:
+                put(music,at,.024*np.sin(tau*root*.5*t)*np.exp(-3*t),0)
     # Voice-following bed duck with lookahead at 10ms resolution.
     level=np.max(abs(np.pad(voice,(0,(-total)%480))).reshape(-1,480),axis=1)
     env=np.convolve(np.minimum(1,level*5),np.ones(23)/23,mode='same')
