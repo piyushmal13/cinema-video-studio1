@@ -76,8 +76,16 @@ def shot(layer,cue,t,index,count,side=1):
                 d.ellipse((x-9,y-9,x+9,y+9),color)
             label(d,(46+j*287,998),('A' if not j else 'B')+'   -$'+str(low),42,color,640)
     else:
-        label(d,(320,583),cue['hero'],142,WHITE,740,'mm',546)
-        d.rounded_rectangle((60,735,60+round(520*ease(t*2)),741),3,MINT)
+        # Snap the active control into the focal plane on each spoken action.
+        enter=ease(t/.18)
+        active=ease((t-.2)/.14)
+        y=round(401+204*(1-enter))
+        d.rounded_rectangle((32,y,608,y+336),54,'#193049',outline=MINT,width=4)
+        label(d,(320,y+168),cue['hero'],142,WHITE,740,'mm',536)
+        radius=round(28+88*active)
+        if 0<active<1:
+            d.ellipse((481-radius,706-radius,481+radius,706+radius),outline=MINT,width=8)
+        d.rounded_rectangle((60,798,60+round(520*ease(t*2)),806),3,MINT)
         label(d,(320,939),cue['second'],46,WHITE,550,'mm',532)
     if demo and mode=='compare':
         lift=round(130*ease((t-.08)*2.4))
