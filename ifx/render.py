@@ -131,7 +131,7 @@ def render(brief,folder,master=False,plan=None):
     result=audit(tmp,plan,exe)
     (folder/'audit.json').write_text(json.dumps(result))
     tmp.replace(folder/'final.mp4')
-    if plan.get('cut') and os.getenv('IFX_LOCAL_ONLY')=='1':
+    if plan.get('cut') and (os.getenv('IFX_LOCAL_ONLY')=='1' or os.getenv('IFX_CLOUD')=='1'):
         from .direction import remember
         try:
             remember(plan,plan)

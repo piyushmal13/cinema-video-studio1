@@ -12,12 +12,18 @@ ANGLES=('Open on the surprising result and rewind to its cause.',
 
 
 def edit(text,ask=None):
+    stock=bool(re.search(r'(?i)\bfootage=stock\b',text)) and 'footage=off' not in text.lower()
+    text=re.sub(r'(?i)\bfootage=(stock|off)\b','',text).strip()
+    def finish(p):
+        if not stock:
+            p['motion_only']=True
+        return p
     example=re.sub(r'(?i)\b(?:voice=(?:male|female|duet)|research=off|tone=warm)\b','',text).strip().casefold()
     if example in ('tradebook promo','tradebook pro promo','tradebook ad'):
         from .product import plan
         from .direction import choose
         _,_,recent=choose('tradebook research=off')
-        return plan(recent,'male' if 'voice=male' in text.lower() else 'duet' if 'voice=duet' in text.lower() else 'female')
+        return finish(plan(recent,'male' if 'voice=male' in text.lower() else 'duet' if 'voice=duet' in text.lower() else 'female'))
     if example in ('next click','the next click'):
         from .night import schedule,story
         from .direction import choose
@@ -27,13 +33,13 @@ def edit(text,ask=None):
         p=story(edition)
         p.update(edition=edition)
         p['performance']='male' if 'voice=male' in text.lower() else 'duet' if 'voice=duet' in text.lower() else 'female'
-        return schedule(p,191 if last==-1 else None)
+        return finish(schedule(p,191 if last==-1 else None))
     url=re.search(r'https://[^\s<>"]+',text)
     voice=re.search(r'\b(?:voice\s*=\s*)?(female|male|duet|woman|man|two voices)\b',text,re.I)
     profile={'woman':'female','man':'male','two voices':'duet'}.get(voice[1].lower(),voice[1].lower()) if voice else 'male'
     tone='warm' if re.search(r'\b(warm|calm|gentle)\b',text,re.I) else 'energy' if re.search(r'\b(energetic|fast|punchy|energy)\b',text,re.I) else 'natural'
     brief=re.sub(r'\b(?:voice=(?:female|male|duet)|tone=(?:warm|energy|natural))\b','',text,flags=re.I).strip()
-    local=os.getenv('IFX_LOCAL_ONLY')=='1'
+    local=(os.getenv('IFX_LOCAL_ONLY')=='1' or os.getenv('IFX_CLOUD')=='1')
     if local:
         from .direction import choose
         decision,brief,recent=choose(brief)
@@ -65,7 +71,7 @@ def edit(text,ask=None):
                 cue['role']='hook' if not i else 'close' if i==len(plan['cues'])-1 else 'payoff' if i==len(plan['cues'])-2 else 'proof'
     plan.update(performance=profile,tone=tone,tight=not bool(re.search(r'\d+\s*(?:sec|s\b|सेकंड)',brief,re.I)))
     auto_search=local and os.getenv('IFX_SELECTED_MEDIA')!='1' and 'research=off' not in text.lower() and 'search=off' not in text.lower()
-    if not page and not re.search(r'\b(trader|trading|trade|trades|forex|drawdown)\b',brief,re.I) and not plan.get('method') and 'ledger' not in plan['cues'][0] and (auto_search or os.getenv('GITHUB_ACTIONS')=='true') and not ask:
+    if not page and not stock and not plan.get('method') and 'ledger' not in plan['cues'][0] and auto_search and not ask:
         # Query only a short, public topic from the approved script.
         idea=plan['title']
         if re.fullmatch(r'[A-Za-z0-9 -]{3,68}',idea):
@@ -77,7 +83,7 @@ def edit(text,ask=None):
     if page:
         plan['media']=match(page,plan['cues'])
     eligible=(local and not plan.get('method') and not plan.get('media') and 'ledger' not in plan['cues'][0]
-              and os.getenv('IFX_SELECTED_MEDIA')!='1' and not url and 'footage=off' not in text.lower()
+              and os.getenv('IFX_SELECTED_MEDIA')!='1' and not url and stock
               and re.search(r'\b(trader|trading|trade|trades|forex|drawdown|revenge trading)\b',brief,re.I))
     if re.search(r'\b(?:must use|require) (?:photos|media|footage)\b',brief,re.I):
         if not eligible and not plan.get('media') and os.getenv('IFX_SELECTED_MEDIA')!='1':

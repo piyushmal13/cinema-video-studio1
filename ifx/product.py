@@ -59,6 +59,29 @@ def panel(im,c,t):
     dy=round(340*(1-ease(t*3))) if mode=='overview' else 0
     def text(x,y,s,size,color=INK,weight=580,width=800):
         label(d,(x,y+dy),s,size,color,weight,'lm',width)
+    if mode=='compare' and c.get('comparison')!='bars' and t>.16:
+        # Carry the revealed curve into a device, anchored at its low point.
+        from PIL import Image
+        u=smooth((t-.16)/.32)
+        layer=Image.new('RGBA',im.size)
+        panel(layer,c,.16)
+        card=layer.crop((70,480,992,1422))
+        w,h=round(922-308*u),round(942-314*u)
+        x,y=round(70+148*u),round(480+150*u)
+        rim=round(25*u)
+        top=y-round(222*u)
+        bottom=y+h+round(208*u)
+        d.rounded_rectangle((x-rim,top,x+w+rim,bottom),round(52+36*u),
+                            fill='#07111c',outline='#abb9c5',width=4)
+        if u>.65:
+            d.rounded_rectangle((448,top+26,602,top+58),16,fill='#020509')
+            d.rounded_rectangle((430,bottom-36,620,bottom-29),3,fill=INK)
+        im.alpha_composite(card.resize((w,h),Image.Resampling.LANCZOS),(x,y))
+        text(112,341-round(46*u),c['first'],54,GOLD,630)
+        if u==1:
+            text(265,554,'ILLUSTRATIVE TRADE',30,MINT,690)
+            text(263,1342,'$200 - $192 = $8',53,GOLD,660,520)
+        return
     if c.get('comparison')=='bars':
         text(105,425,c['first'],51,GOLD)
         text(102,536,c['second'],86,INK,720)
