@@ -24,6 +24,13 @@ class ManualDiagnostic(TestCase):
             self.assertEqual(p['message']['chat'],{'type':'private','id':100})
             self.assertEqual(p['message']['from']['id'],100)
 
+    def test_only_one_cloud_request(self):
+        with patch.dict(probe.os.environ, IFX_CLOUD_TEST='true'):
+            probe.run()
+        request=self.conn.return_value.request
+        request.assert_called_once()
+        self.assertEqual(json.loads(request.call_args.args[2])['message']['text'],'/reel tradebook promo')
+
     def test_no_retry_or_redirect(self):
         self.response.status=302
         with self.assertRaises(RuntimeError):
