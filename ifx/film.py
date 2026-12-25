@@ -263,6 +263,10 @@ class Film:
                     banner(d,t,cue['first'],cue['second'],self.accent)
                     compose(layer,self.plates[n],t,n)
                     label(d,(510,1460),cue['hero'],75,self.accent,620,'mm',826)
+                elif (self.plan.get('product_style')=='device' and 0<n<=min(3,len(self.plan['cues'])-2)
+                      and cue['visual']!='brand' and not self.plan.get('method')):
+                    from .device_shot import shot
+                    shot(layer,cue,t,n-1,min(3,len(self.plan['cues'])-2))
                 else:
                     self.custom(d,cue,t,time)
             else:

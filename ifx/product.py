@@ -44,7 +44,7 @@ def plan(recent,voice):
     if index:
         for c in cues[2:6]:
             c['comparison']='bars'
-    return schedule(dict(kind='custom',method='tradebook_demo',cinema=True,cues=cues,
+    return schedule(dict(kind='custom',method='tradebook_demo',world='product',cinema=True,cues=cues,
         title='Two winners',target=32,tight=True,performance=voice,tone='natural',
         cut=['friction','clock'][index],bpm=[112,124][index],palette='silver',product_cut=index))
 

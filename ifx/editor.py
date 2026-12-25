@@ -60,9 +60,10 @@ def edit(text,ask=None):
     if page:
         evidence=(page.title+'\n'+' '.join(dict.fromkeys(page.copy)))[:1450]
     angle=decision['angle'] if local else secrets.choice(ANGLES)
-    if local and re.search(r'\b(product|launch|promo|advert|ad|app demo|marketing)\b',brief,re.I):
+    if local and re.search(r'\b(product|launch|promo|advert|ad|app demo|marketing|commercial|advertisement)\b',brief,re.I):
         from .product import approach,APPROACHES
-        style=decision['product_style']=approach(recent)
+        style=decision['product_style']='device' if re.search(r'\b(phone|smartphone|iphone|android|handset)\b',brief,re.I) else approach(recent)
+        decision.update(world='product',world_color=WORLDS['product']['color'],bpm=WORLDS['product']['bpm'])
         angle=APPROACHES[style]+' Demonstrate one visible action and its consequence. Match each caption to a different step. End with one invitation. Never invent features or metrics.'
         decision['angle']=angle
     plan=plan_brief(brief,ask,evidence=evidence,angle=angle,
